@@ -250,7 +250,7 @@ export function ConsoleShell({ children }: { children: React.ReactNode }) {
   const handleLogout = () => {
     logout();
     queryClient.clear();
-    router.replace("/login");
+    window.location.replace("/login");
   };
 
   return (

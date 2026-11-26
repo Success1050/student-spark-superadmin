@@ -63,6 +63,11 @@ export default function SuperAdminLoginPage() {
           res.session.refresh_token || null,
           res.user,
         );
+        setStep("CREDENTIALS");
+        setPassword("");
+        setOtpCode("");
+        setTempTicket("");
+        setMaskedEmail("");
         toast.success(`Welcome back, ${res.user.fullName}`);
         router.replace("/dashboard");
         return;
@@ -98,6 +103,11 @@ export default function SuperAdminLoginPage() {
         res.session.refresh_token || null,
         res.user,
       );
+      setStep("CREDENTIALS");
+      setPassword("");
+      setOtpCode("");
+      setTempTicket("");
+      setMaskedEmail("");
       toast.success(`Authenticated as ${res.user.fullName}`);
       router.replace("/dashboard");
     } catch (err) {
