@@ -3,9 +3,16 @@
 import React, { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
+import GameAccessSettingsCard, {
+  gameAccessConfigKey,
+} from "@/components/features/subscriptions/GameAccessSettingsCard";
+import GroupBattleSettingsCard, {
+  groupBattleConfigKey,
+} from "@/components/features/subscriptions/GroupBattleSettingsCard";
 import {
   CheckCircle2,
   Cpu,
+  Gamepad2,
   Globe2,
   KeyRound,
   Plus,
@@ -24,7 +31,7 @@ import { UserAvatar } from "@/components/ui/Avatars";
 import { ModalDialog } from "@/components/ui/ModalDialog";
 import { DataTableSkeleton, ErrorState } from "@/components/ui/DataState";
 
-type SettingsTab = "AI_MODELS" | "SOURCES" | "FINANCIAL_SAFETY" | "OPERATORS";
+type SettingsTab = "AI_MODELS" | "SOURCES" | "FINANCIAL_SAFETY" | "ARCADE" | "OPERATORS";
 
 export default function PlatformSettingsPage() {
   const queryClient = useQueryClient();
@@ -263,6 +270,7 @@ export default function PlatformSettingsPage() {
           { key: "AI_MODELS", label: "AI Provider & Models (OpenAI / Gemini)", icon: Cpu },
           { key: "SOURCES", label: "Verified Scraper & Book Sources", icon: Globe2 },
           { key: "FINANCIAL_SAFETY", label: "Fees, Commissions & Safety", icon: Shield },
+          { key: "ARCADE", label: "Arcade & Group Battles", icon: Gamepad2 },
           { key: "OPERATORS", label: "SuperAdmin Operators Team", icon: ShieldCheck },
         ].map((item) => {
           const Icon = item.icon;
@@ -557,6 +565,24 @@ export default function PlatformSettingsPage() {
             </button>
           </div>
         </div>
+      )}
+
+      {/* ARCADE: LIVE GROUP BATTLES */}
+      {tab === "ARCADE" && (
+        <GameAccessSettingsCard
+          key={gameAccessConfigKey(settingsData?.config)}
+          config={settingsData?.config}
+          saving={saving}
+          onSave={handleSaveSettings}
+        />
+      )}
+      {tab === "ARCADE" && (
+        <GroupBattleSettingsCard
+          key={groupBattleConfigKey(settingsData?.config)}
+          config={settingsData?.config}
+          saving={saving}
+          onSave={handleSaveSettings}
+        />
       )}
 
       {/* TAB 2: RESEARCH & BOOK SOURCES */}

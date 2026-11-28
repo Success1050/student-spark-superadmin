@@ -869,6 +869,21 @@ export interface PlatformSettingsResponse {
     largeNotePageThreshold?: number;
     /** Free-plan students need a subscription for scanned PDFs / photos that require OCR. */
     requireSubscriptionForOcr?: boolean;
+    /** Per-game locks: { [gameKey]: { enabled, subscribersOnly, freeDailyPlays } }. Missing = open. */
+    gameAccessJson?: Record<string, { enabled?: boolean; subscribersOnly?: boolean; freeDailyPlays?: number }> | null;
+    /** Live group battles (Arcade). Daily limits: 0 = unlimited. */
+    groupBattleEnabled?: boolean;
+    /** Off (launch): everyone gets the standard limits. On: free-plan students get the free limits. */
+    groupBattleTieToSubscription?: boolean;
+    groupBattleMinPlayers?: number;
+    groupBattleMaxPlayers?: number;
+    groupBattleDailyHosts?: number;
+    groupBattleDailyPlays?: number;
+    groupBattleFreeCanHost?: boolean;
+    groupBattleJoinRequiresSubscription?: boolean;
+    groupBattleFreeMaxPlayers?: number;
+    groupBattleFreeDailyHosts?: number;
+    groupBattleFreeDailyPlays?: number;
   };
   supportedAiModels: {
     OPENAI: string[];
