@@ -6,6 +6,7 @@ import {
   commerceApi,
   commsApi,
   institutionsApi,
+  jobsApi,
   settingsApi,
   subscriptionsApi,
 } from "@/lib/api/super-admin.api";
@@ -46,7 +47,22 @@ export const saKeys = {
   broadcasts: (page: number) => ["sa", "comms", "broadcasts", page] as const,
   settings: () => ["sa", "settings", "platform"] as const,
   operators: () => ["sa", "settings", "operators"] as const,
+  jobs: () => ["sa", "jobs"] as const,
 };
+
+/**
+ * Background tasks for the header indicator. Polls every 4 s while something is
+ * running, every 30 s otherwise, and on window focus.
+ */
+export function useAdminJobs(enabled = true) {
+  return useQuery({
+    queryKey: saKeys.jobs(),
+    queryFn: () => jobsApi.listAdminJobs(),
+    refetchInterval: (query) => ((query.state.data?.running ?? 0) > 0 ? 4_000 : 30_000),
+    refetchOnWindowFocus: true,
+    enabled,
+  });
+}
 
 export function useDashboardAnalytics(range: AnalyticsRange) {
   return useQuery({

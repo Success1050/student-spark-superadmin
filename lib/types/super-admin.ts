@@ -902,3 +902,40 @@ export interface SuperAdminOperatorRow {
   lastLoginAt?: string | null;
   createdAt: string;
 }
+
+// ---------------------------------------------------------------------------
+// Background admin jobs (onboarding, AI research) shown in the header indicator
+// ---------------------------------------------------------------------------
+export type AdminJobType = "ONBOARD_INSTITUTION" | "AI_RESEARCH";
+export type AdminJobStatus = "RUNNING" | "DONE" | "FAILED";
+
+export interface AdminJob {
+  id: string;
+  type: AdminJobType;
+  title: string;
+  status: AdminJobStatus;
+  summary: string | null;
+  error: string | null;
+  createdAt: string;
+  finishedAt: string | null;
+  viewedAt: string | null;
+  /** True while one-time credentials are waiting to be viewed. */
+  hasSecret: boolean;
+}
+
+export interface AdminJobsResponse {
+  jobs: AdminJob[];
+  running: number;
+}
+
+export interface AdminJobDetail extends Omit<AdminJob, "hasSecret"> {
+  /** One-time payload (credentials handover for onboarding). Null once viewed. */
+  secret: CredentialsHandoverPack | null;
+  secretAlreadyViewed: boolean;
+}
+
+export interface EnqueuedAdminJob {
+  jobId: string;
+  status: AdminJobStatus;
+  title: string;
+}

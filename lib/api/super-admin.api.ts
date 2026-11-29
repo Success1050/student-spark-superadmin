@@ -1,9 +1,12 @@
 import { apiClient } from "./client";
 import type {
+  AdminJobDetail,
+  AdminJobsResponse,
   AnalyticsRange,
   BillingEnforcementConfig,
   CredentialsHandoverPack,
   DashboardAnalyticsResponse,
+  EnqueuedAdminJob,
   IndependentFeatureMeta,
   IndependentPlan,
   InstitutionDetailsResponse,
@@ -140,14 +143,17 @@ export const institutionsApi = {
     return data;
   },
 
+  /**
+   * Starts onboarding as a background job and returns immediately. The credentials
+   * handover is fetched once from `jobsApi.getAdminJob` when the job is DONE;
+   * validation problems (duplicate email, etc.) surface as a FAILED job.
+   */
   onboard: async (payload: OnboardInstitutionPayload) => {
-    const { data } = await apiClient.post<{
-      success: boolean;
-      message: string;
-      school: any;
-      credentialsHandover: CredentialsHandoverPack;
-    }>("/super-admin/institutions/onboard", payload);
-    return data;
+    const { data } = await apiClient.post<{ success: boolean; data: EnqueuedAdminJob }>(
+      "/super-admin/institutions/onboard",
+      payload,
+    );
+    return data.data;
   },
 
   getDetails: async (id: string) => {
@@ -575,16 +581,40 @@ export const commerceApi = {
   },
 };
 
+/** Background tasks started by the signed-in operator (last 24 h, newest first). */
+export const jobsApi = {
+  listAdminJobs: async () => {
+    const { data } = await apiClient.get<{ success: boolean; data: AdminJobsResponse }>(
+      "/super-admin/jobs",
+    );
+    return data.data;
+  },
+
+  /**
+   * Job detail. For a DONE onboarding job the credentials are returned ONCE: the
+   * server wipes them after this call, so later calls get `secret: null`.
+   */
+  getAdminJob: async (id: string) => {
+    const { data } = await apiClient.get<{ success: boolean; data: AdminJobDetail }>(
+      `/super-admin/jobs/${id}`,
+    );
+    return data.data;
+  },
+};
+
 export const commsApi = {
   triggerResearch: async (payload: {
     categories?: string[];
     customQuery?: string;
     maxPerSource?: number;
   }) => {
-    const { data } = await apiClient.post(
-      "/super-admin/opportunities/research/trigger",
-      payload,
-    );
+    const { data } = await apiClient.post<{
+      success: boolean;
+      started: boolean;
+      alreadyRunning?: boolean;
+      jobId?: string;
+      message: string;
+    }>("/super-admin/opportunities/research/trigger", payload);
     return data;
   },
 

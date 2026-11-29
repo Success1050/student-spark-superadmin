@@ -1,6 +1,6 @@
 "use client";
 
-import React, { Suspense, useState } from "react";
+import React, { Suspense, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -19,6 +19,10 @@ import {
 import { commsApi } from "@/lib/api/super-admin.api";
 import { extractApiError } from "@/lib/api/client";
 import { saKeys, useOpportunitiesList } from "@/hooks/useSuperAdminQueries";
+import {
+  refreshAdminJobs,
+  trackBackgroundJob,
+} from "@/hooks/useBackgroundJobNotifications";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import type { CuratedOpportunityRow } from "@/lib/types/super-admin";
 import { formatDate, formatRelativeTime, decodeHtmlEntities } from "@/lib/utils/format";
@@ -100,7 +104,28 @@ function ResearchAndCommsContent() {
     queryKey: saKeys.oppRuns(),
     queryFn: () => commsApi.listResearchRuns(),
     enabled: section === "OPPORTUNITIES",
+    // A research run happens in the background on the server: poll while one is running.
+    refetchInterval: (query) => {
+      const runs = (query.state.data as { runs?: { status?: string }[] } | undefined)?.runs || [];
+      return runs.some((r) => r.status === "RUNNING") ? 5000 : false;
+    },
   });
+
+  // When a running research run finishes, refresh the opportunities list. The
+  // completion toast comes from the global background-task watcher in the shell
+  // (useBackgroundJobNotifications), so this only covers the page's own data
+  // (including runs started by another operator or the scheduler).
+  const runningRunIdsRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    const runs: { id: string; status?: string }[] = runsData?.runs || [];
+    const nowRunning = new Set(runs.filter((r) => r.status === "RUNNING").map((r) => r.id));
+    const finished = [...runningRunIdsRef.current].some((id) => !nowRunning.has(id));
+    if (finished) {
+      void queryClient.invalidateQueries({ queryKey: ["sa", "comms"] });
+      void queryClient.invalidateQueries({ queryKey: ["sa", "dashboard"] });
+    }
+    runningRunIdsRef.current = nowRunning;
+  }, [runsData, queryClient]);
 
   const statusCounts = oppData?.statusCounts || {
     PENDING_REVIEW: 0,
@@ -118,9 +143,17 @@ function ResearchAndCommsContent() {
         customQuery: resQuery.trim() || undefined,
         maxPerSource: resMaxPerSource,
       });
-      toast.success(res.message);
+      if (res.alreadyRunning || !res.started) {
+        toast.info(res.message);
+      } else {
+        toast.success(res.message);
+        trackBackgroundJob(res.jobId);
+        void refreshAdminJobs(queryClient);
+      }
       setResearchModalOpen(false);
       setStatus("PENDING_REVIEW");
+      // The run continues in the background; start polling its status right away.
+      void queryClient.invalidateQueries({ queryKey: saKeys.oppRuns() });
       void queryClient.invalidateQueries({ queryKey: ["sa", "comms"] });
       void queryClient.invalidateQueries({ queryKey: ["sa", "dashboard"] });
     } catch (err) {

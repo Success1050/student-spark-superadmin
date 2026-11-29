@@ -39,6 +39,9 @@ import { cn } from "@/lib/utils/format";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { startGlobalNavigation } from "@/components/ui/GlobalLoader";
 import { SchoolLogo, UserAvatar } from "@/components/ui/Avatars";
+import { useBackgroundJobNotifications } from "@/hooks/useBackgroundJobNotifications";
+import { JobCredentialsModal } from "@/components/features/jobs/JobCredentialsModal";
+import { BackgroundTasksIndicator } from "./BackgroundTasksIndicator";
 
 function NavPendingIndicator({
   isPending,
@@ -119,6 +122,7 @@ export function ConsoleShell({ children }: { children: React.ReactNode }) {
   const [cmdOpen, setCmdOpen] = useState(false);
   const [cmdQuery, setCmdQuery] = useState("");
   const [pendingHref, setPendingHref] = useState<string | null>(null);
+  const [credentialsJobId, setCredentialsJobId] = useState<string | null>(null);
   const debouncedCmd = useDebouncedValue(cmdQuery, 250);
 
   useEffect(() => {
@@ -167,6 +171,10 @@ export function ConsoleShell({ children }: { children: React.ReactNode }) {
   const isAuthed = Boolean(hydrated && accessToken && user?.role === "SUPER_ADMIN");
   const { data: dashData } = useDashboardAnalytics("30d");
   const { data: settingsData } = usePlatformSettings(isAuthed);
+  useBackgroundJobNotifications({
+    enabled: isAuthed,
+    onViewCredentials: setCredentialsJobId,
+  });
 
   const { data: cmdSearchResults, isFetching: cmdLoading } = useQuery({
     queryKey: ["sa", "cmd-search", debouncedCmd],
@@ -477,6 +485,9 @@ export function ConsoleShell({ children }: { children: React.ReactNode }) {
               <span>AI: {activeAiProvider}</span>
             </Link>
 
+            {/* Background Tasks (onboarding, AI research) */}
+            <BackgroundTasksIndicator onViewCredentials={setCredentialsJobId} />
+
             {/* Theme Toggle */}
             <button
               type="button"
@@ -512,6 +523,12 @@ export function ConsoleShell({ children }: { children: React.ReactNode }) {
           </main>
         </div>
       </div>
+
+      {/* One-time credentials from a finished onboarding task */}
+      <JobCredentialsModal
+        jobId={credentialsJobId}
+        onClose={() => setCredentialsJobId(null)}
+      />
 
       {/* Cmd/Ctrl + K Quick Search Modal */}
       {cmdOpen && (
