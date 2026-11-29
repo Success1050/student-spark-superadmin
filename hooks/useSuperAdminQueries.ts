@@ -5,12 +5,16 @@ import {
   analyticsApi,
   commerceApi,
   commsApi,
+  creditsApi,
   institutionsApi,
   jobsApi,
   settingsApi,
   subscriptionsApi,
 } from "@/lib/api/super-admin.api";
-import type { AnalyticsRange } from "@/lib/types/super-admin";
+import type {
+  AnalyticsRange,
+  InstitutionBillingCycle,
+} from "@/lib/types/super-admin";
 
 export const saKeys = {
   dashboard: (range: AnalyticsRange) => ["sa", "dashboard", range] as const,
@@ -29,6 +33,10 @@ export const saKeys = {
   enforcement: () => ["sa", "subscriptions", "enforcement"] as const,
   independentCatalog: () => ["sa", "subscriptions", "ind-catalog"] as const,
   independentPlans: () => ["sa", "subscriptions", "ind-plans"] as const,
+  tierQuote: (tierId: string, params: Record<string, unknown>) =>
+    ["sa", "subscriptions", "quote", tierId, params] as const,
+  creditSettings: () => ["sa", "credits", "settings"] as const,
+  creditSummary: (days: number) => ["sa", "credits", "summary", days] as const,
   revenue: (range: AnalyticsRange) => ["sa", "commerce", "revenue", range] as const,
   withdrawals: (params: Record<string, any>) =>
     ["sa", "commerce", "withdrawals", params] as const,
@@ -174,6 +182,40 @@ export function useIndependentPlans(enabled = true) {
   return useQuery({
     queryKey: saKeys.independentPlans(),
     queryFn: () => subscriptionsApi.listIndependentPlans(),
+    enabled,
+  });
+}
+
+/** Live price quote for a tier (and optionally a specific school). */
+export function useTierQuote(
+  tierId: string | undefined,
+  params: {
+    schoolId?: string;
+    terms?: number;
+    billingCycle?: InstitutionBillingCycle;
+  },
+  enabled = true,
+) {
+  return useQuery({
+    queryKey: saKeys.tierQuote(tierId || "", params),
+    queryFn: () => subscriptionsApi.quoteTier(tierId as string, params),
+    enabled: enabled && Boolean(tierId),
+    staleTime: 30_000,
+  });
+}
+
+export function useCreditSettings(enabled = true) {
+  return useQuery({
+    queryKey: saKeys.creditSettings(),
+    queryFn: () => creditsApi.getSettings(),
+    enabled,
+  });
+}
+
+export function useCreditSummary(days = 30, enabled = true) {
+  return useQuery({
+    queryKey: saKeys.creditSummary(days),
+    queryFn: () => creditsApi.getSummary(days),
     enabled,
   });
 }

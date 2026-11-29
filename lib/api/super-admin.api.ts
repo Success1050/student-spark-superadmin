@@ -4,19 +4,24 @@ import type {
   AdminJobsResponse,
   AnalyticsRange,
   BillingEnforcementConfig,
+  CreditSettings,
+  CreditSummary,
   CredentialsHandoverPack,
   DashboardAnalyticsResponse,
   EnqueuedAdminJob,
   IndependentFeatureMeta,
   IndependentPlan,
+  InstitutionBillingCycle,
   InstitutionDetailsResponse,
   ModuleCatalogItem,
   OnboardInstitutionPayload,
   PlatformSettingsResponse,
+  RecommendedSetupResponse,
   RevenueLedgerResponse,
   SchoolUsersGrowthResponse,
   SubscriptionTier,
   SuperAdminOperatorRow,
+  TierQuote,
   SuperAdminUser,
   SystemHealthResponse,
   UserFullDetailsResponse,
@@ -292,7 +297,9 @@ export const subscriptionsApi = {
     tierId: string;
     schoolIds?: string[];
     institutionCategory?: "ALL" | "TERTIARY" | "NON_TERTIARY";
-    billingCycle?: "free" | "monthly" | "yearly";
+    billingCycle?: InstitutionBillingCycle;
+    /** Number of terms (1-6) when billingCycle is "termly". */
+    terms?: number;
     startDate?: string;
     endDate?: string;
     durationDays?: number;
@@ -318,7 +325,8 @@ export const subscriptionsApi = {
     schoolId: string,
     payload: {
       durationDays?: number;
-      billingCycle?: "monthly" | "yearly";
+      billingCycle?: "monthly" | "yearly" | "termly";
+      terms?: number;
       amountPaidNaira?: number;
       notes?: string;
     },
@@ -326,6 +334,32 @@ export const subscriptionsApi = {
     const { data } = await apiClient.post(
       `/super-admin/subscriptions/institutions/${schoolId}/renew`,
       payload,
+    );
+    return data;
+  },
+
+  /** Price preview for a school (or a student count) on a tier. */
+  quoteTier: async (
+    tierId: string,
+    params: {
+      schoolId?: string;
+      studentCount?: number;
+      terms?: number;
+      billingCycle?: InstitutionBillingCycle;
+    },
+  ) => {
+    const { data } = await apiClient.get<TierQuote>(
+      `/super-admin/subscriptions/tiers/${tierId}/quote`,
+      { params },
+    );
+    return data;
+  },
+
+  /** dryRun: true previews the changes; false applies them. Never touches FREE LAUNCH MODE. */
+  recommendedSetup: async (dryRun: boolean) => {
+    const { data } = await apiClient.post<RecommendedSetupResponse>(
+      "/super-admin/subscriptions/recommended-setup",
+      { dryRun },
     );
     return data;
   },
@@ -412,6 +446,47 @@ export const subscriptionsApi = {
   ) => {
     const { data } = await apiClient.post(
       `/super-admin/subscriptions/independent/users/${userId}/custom-features`,
+      payload,
+    );
+    return data;
+  },
+};
+
+export const creditsApi = {
+  getSettings: async () => {
+    const { data } = await apiClient.get<{ success?: boolean } & CreditSettings>(
+      "/super-admin/credits/settings",
+    );
+    return data;
+  },
+
+  updateSettings: async (
+    payload: Partial<Pick<CreditSettings, "enabled" | "packs" | "costs">>,
+  ) => {
+    const { data } = await apiClient.put<{ success?: boolean } & CreditSettings>(
+      "/super-admin/credits/settings",
+      payload,
+    );
+    return data;
+  },
+
+  getSummary: async (days = 30) => {
+    const { data } = await apiClient.get<CreditSummary>(
+      "/super-admin/credits/summary",
+      { params: { days } },
+    );
+    return data;
+  },
+
+  /** Gift (positive) or remove (negative) credits for one user. */
+  grant: async (payload: {
+    email?: string;
+    userId?: string;
+    credits: number;
+    note?: string;
+  }) => {
+    const { data } = await apiClient.post<{ balance: number; delta: number }>(
+      "/super-admin/credits/grant",
       payload,
     );
     return data;

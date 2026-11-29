@@ -123,8 +123,68 @@ export interface SubscriptionTier {
   trialDays: number;
   enabledModules: string[];
   isActive: boolean;
+  /** FLAT = monthly / yearly price; PER_STUDENT_TERM = price per student per term. */
+  pricingModel?: TierPricingModel;
+  pricePerStudentPerTermNaira?: number;
+  minBillableStudents?: number;
   _count?: { schools: number };
   createdAt?: string;
+}
+
+export type TierPricingModel = "FLAT" | "PER_STUDENT_TERM";
+
+export type InstitutionBillingCycle = "free" | "monthly" | "yearly" | "termly";
+
+/** GET /super-admin/subscriptions/tiers/:id/quote */
+export interface TierQuote {
+  pricingModel: TierPricingModel | string;
+  students: number;
+  billableStudents: number;
+  terms: number;
+  amountNaira: number;
+  durationDays?: number;
+  breakdown: string;
+  pricePerStudentPerTermNaira?: number;
+}
+
+/** POST /super-admin/subscriptions/recommended-setup */
+export interface RecommendedSetupResponse {
+  success: boolean;
+  dryRun: boolean;
+  changes: string[];
+}
+
+export type CreditActionKey =
+  | "note_upload"
+  | "study_plan_generate"
+  | "quiz_generate"
+  | "pq_generate"
+  | "past_question_upload"
+  | "game_play"
+  | "game_hint";
+
+export interface CreditPack {
+  id: string;
+  credits: number;
+  priceNaira: number;
+  label: string;
+  badge?: string | null;
+}
+
+export interface CreditSettings {
+  enabled: boolean;
+  packs: CreditPack[];
+  costs: Record<CreditActionKey, number>;
+  actions: { key: CreditActionKey; label: string }[];
+}
+
+export interface CreditSummary {
+  purchases: number;
+  revenueNaira: number;
+  creditsSold: number;
+  creditsSpent: number;
+  creditsOutstanding: number;
+  spentByAction: { action: string; label: string; credits: number }[];
 }
 
 export type IndependentFeatureKey =

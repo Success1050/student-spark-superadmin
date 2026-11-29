@@ -9,6 +9,7 @@ import {
   CalendarClock,
   Check,
   CheckCircle2,
+  Coins,
   Edit3,
   Gift,
   History,
@@ -34,9 +35,11 @@ import {
   useModuleCatalog,
   useSubscriptionHistory,
   useSubscriptionTiers,
+  useTierQuote,
 } from "@/hooks/useSuperAdminQueries";
 import type {
   IndependentPlan,
+  InstitutionBillingCycle,
   SubscriptionTier,
 } from "@/lib/types/super-admin";
 import { formatDate, formatNaira } from "@/lib/utils/format";
@@ -45,22 +48,33 @@ import { SchoolLogo, UserAvatar } from "@/components/ui/Avatars";
 import { DataTableSkeleton, ErrorState, PaginationBar } from "@/components/ui/DataState";
 import { TierBuilderModal } from "@/components/features/subscriptions/TierBuilderModal";
 import { IndependentPlanModal } from "@/components/features/subscriptions/IndependentPlanModal";
+import { SubscriptionGuideCard } from "@/components/features/subscriptions/SubscriptionGuideCard";
+import { SparkCreditsPanel } from "@/components/features/subscriptions/SparkCreditsPanel";
+import {
+  RenewSchoolModal,
+  type RenewableSchool,
+} from "@/components/features/subscriptions/RenewSchoolModal";
+import {
+  QuoteSummary,
+  isPerStudentTier,
+  perTermPriceLabel,
+} from "@/components/features/subscriptions/QuoteSummary";
 
 type SubTab = "PLANS" | "ASSIGN" | "OVERRIDES" | "RENEWALS";
 type IndTab = "IND_PLANS" | "IND_ASSIGN" | "IND_OVERRIDES";
+type Audience = "INSTITUTIONS" | "INDEPENDENT" | "CREDITS";
 
 function SubscriptionsContent() {
   const searchParams = useSearchParams();
   const queryClient = useQueryClient();
 
   const initialSchoolId = searchParams.get("schoolId") || "";
-  const initialAudience =
-    searchParams.get("audience") === "INDEPENDENT"
-      ? "INDEPENDENT"
+  const audienceParam = searchParams.get("audience");
+  const initialAudience: Audience =
+    audienceParam === "INDEPENDENT" || audienceParam === "CREDITS"
+      ? audienceParam
       : "INSTITUTIONS";
-  const [audience, setAudience] = useState<"INSTITUTIONS" | "INDEPENDENT">(
-    initialAudience,
-  );
+  const [audience, setAudience] = useState<Audience>(initialAudience);
   const [tab, setTab] = useState<SubTab>(initialSchoolId ? "OVERRIDES" : "PLANS");
   const [indTab, setIndTab] = useState<IndTab>("IND_PLANS");
   const [builderOpen, setBuilderOpen] = useState(false);
@@ -73,7 +87,7 @@ function SubscriptionsContent() {
 
   useEffect(() => {
     const aud = searchParams.get("audience");
-    if (aud === "INDEPENDENT" || aud === "INSTITUTIONS") {
+    if (aud === "INDEPENDENT" || aud === "INSTITUTIONS" || aud === "CREDITS") {
       setAudience(aud);
     }
   }, [searchParams]);
@@ -122,14 +136,56 @@ function SubscriptionsContent() {
     "SELECTED" | "ALL_TERTIARY" | "ALL_NON_TERTIARY" | "ALL_SCHOOLS"
   >("SELECTED");
   const [selectedSchoolIds, setSelectedSchoolIds] = useState<string[]>([]);
-  const [assignCycle, setAssignCycle] = useState<"free" | "monthly" | "yearly">(
+  const [assignCycle, setAssignCycle] = useState<InstitutionBillingCycle>(
     "monthly",
   );
+  const [assignTerms, setAssignTerms] = useState(1);
+  /** null = use the quoted amount (single school) or let the backend price each school. */
+  const [assignAmountOverride, setAssignAmountOverride] = useState<string | null>(
+    null,
+  );
+  const [renewSchool, setRenewSchool] = useState<RenewableSchool | null>(null);
   const [assignStartDate, setAssignStartDate] = useState(
     new Date().toISOString().slice(0, 10),
   );
   const [assignDurationDays, setAssignDurationDays] = useState(30);
   const [assignNotes, setAssignNotes] = useState("");
+
+  const assignTier = tiers.find((t) => t.id === assignTierId) || null;
+  const singleAssignSchoolId =
+    assignMode === "SELECTED" && selectedSchoolIds.length === 1
+      ? selectedSchoolIds[0]
+      : undefined;
+  // Per-student quotes are always per term, so only quote them on the termly cycle.
+  const assignIsPaid =
+    assignCycle !== "free" &&
+    !assignTier?.isDefaultFree &&
+    !(isPerStudentTier(assignTier) && assignCycle !== "termly");
+  const assignQuoteQuery = useTierQuote(
+    assignTierId || undefined,
+    {
+      schoolId: singleAssignSchoolId,
+      terms: assignCycle === "termly" ? assignTerms : 1,
+      billingCycle: assignCycle,
+    },
+    Boolean(singleAssignSchoolId) && assignIsPaid,
+  );
+  const assignQuote = singleAssignSchoolId ? assignQuoteQuery.data : undefined;
+  const assignAmountValue =
+    assignAmountOverride ?? (assignQuote ? String(assignQuote.amountNaira) : "");
+
+  /** Pick a tier in the assign form; per-student tiers default to termly billing. */
+  const chooseAssignTier = (t: SubscriptionTier | null) => {
+    setAssignTierId(t?.id || "");
+    setAssignAmountOverride(null);
+    if (!t) return;
+    if (t.isDefaultFree) setAssignCycle("free");
+    else if (isPerStudentTier(t)) setAssignCycle("termly");
+    else {
+      setAssignCycle("monthly");
+      setAssignDurationDays(30);
+    }
+  };
 
   // Custom Free Feature Overrides Form State (Institutions)
   const [overrideSchoolId, setOverrideSchoolId] = useState(initialSchoolId);
@@ -351,13 +407,21 @@ function SubscriptionsContent() {
                 ? "ALL"
                 : undefined,
         billingCycle: assignCycle,
+        terms: assignCycle === "termly" ? assignTerms : undefined,
         startDate: assignStartDate || undefined,
-        durationDays: assignDurationDays,
+        // Termly: the backend works out the length from the number of terms.
+        durationDays: assignCycle === "termly" ? undefined : assignDurationDays,
+        // Only a single school gets an explicit amount; otherwise the backend prices each school.
+        amountPaidNaira:
+          singleAssignSchoolId && assignIsPaid && assignAmountValue.trim() !== ""
+            ? Number(assignAmountValue)
+            : undefined,
         notes: assignNotes.trim() || undefined,
       });
       toast.success(res.message);
       setSelectedSchoolIds([]);
       setAssignNotes("");
+      setAssignAmountOverride(null);
       invalidateAll();
     } catch (err) {
       toast.error(extractApiError(err));
@@ -449,18 +513,32 @@ function SubscriptionsContent() {
                   {t.description || "Modular feature subscription tier"}
                 </p>
 
-                <div className="mt-4 flex items-baseline gap-2">
-                  <span className="text-2xl font-extrabold text-slate-900 dark:text-white tabular-nums">
-                    {t.monthlyPriceNaira === 0
-                      ? "Free"
-                      : formatNaira(t.monthlyPriceNaira)}
-                  </span>
-                  {t.monthlyPriceNaira > 0 && (
-                    <span className="text-xs text-slate-400">
-                      /mo · {formatNaira(t.yearlyPriceNaira)}/yr
+                {isPerStudentTier(t) && !t.isDefaultFree ? (
+                  <div className="mt-4">
+                    <div className="flex items-baseline gap-1.5">
+                      <span className="text-2xl font-extrabold text-slate-900 dark:text-white tabular-nums">
+                        {formatNaira(t.pricePerStudentPerTermNaira || 0)}
+                      </span>
+                      <span className="text-xs text-slate-400">/ student / term</span>
+                    </div>
+                    <p className="text-[11px] font-semibold text-indigo-600 dark:text-indigo-400">
+                      {perTermPriceLabel(t)}
+                    </p>
+                  </div>
+                ) : (
+                  <div className="mt-4 flex items-baseline gap-2">
+                    <span className="text-2xl font-extrabold text-slate-900 dark:text-white tabular-nums">
+                      {t.monthlyPriceNaira === 0
+                        ? "Free"
+                        : formatNaira(t.monthlyPriceNaira)}
                     </span>
-                  )}
-                </div>
+                    {t.monthlyPriceNaira > 0 && (
+                      <span className="text-xs text-slate-400">
+                        /mo · {formatNaira(t.yearlyPriceNaira)}/yr
+                      </span>
+                    )}
+                  </div>
+                )}
 
                 <p className="mt-1 text-[11px] font-medium text-slate-500">
                   {t.maxStudentSeats.toLocaleString()} student seats ·{" "}
@@ -486,8 +564,7 @@ function SubscriptionsContent() {
                 <button
                   type="button"
                   onClick={() => {
-                    setAssignTierId(t.id);
-                    setAssignCycle(t.isDefaultFree ? "free" : "monthly");
+                    chooseAssignTier(t);
                     setTab("ASSIGN");
                   }}
                   className="font-bold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
@@ -538,6 +615,8 @@ function SubscriptionsContent() {
 
   return (
     <div className="space-y-6">
+      <SubscriptionGuideCard />
+
       {/* 1-Click Free Launch Mode / Billing Enforcement Control Banner */}
       <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-gradient-to-br from-slate-50 via-white to-indigo-50/40 dark:from-slate-900 dark:via-slate-900 dark:to-indigo-950/30 p-5 shadow-xs space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -675,8 +754,23 @@ function SubscriptionsContent() {
             <UserCheck className="h-4 w-4" />
             Independent Learners ({indPlans.length || 3} Tiers)
           </button>
+          <button
+            type="button"
+            onClick={() => setAudience("CREDITS")}
+            className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 font-bold transition-colors cursor-pointer ${
+              audience === "CREDITS"
+                ? "bg-amber-500 text-white shadow-xs"
+                : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
+            }`}
+          >
+            <Coins className="h-4 w-4" />
+            Spark Credits
+          </button>
         </div>
       </div>
+
+      {/* AUDIENCE 3: SPARK CREDITS */}
+      {audience === "CREDITS" && <SparkCreditsPanel />}
 
       {/* AUDIENCE 2: INDEPENDENT LEARNERS SUBSCRIPTIONS */}
       {audience === "INDEPENDENT" && (
@@ -1327,13 +1421,18 @@ function SubscriptionsContent() {
               <select
                 required
                 value={assignTierId}
-                onChange={(e) => setAssignTierId(e.target.value)}
+                onChange={(e) =>
+                  chooseAssignTier(tiers.find((t) => t.id === e.target.value) || null)
+                }
                 className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm"
               >
                 <option value="">Choose a plan...</option>
                 {tiers.map((t) => (
                   <option key={t.id} value={t.id}>
                     [{t.institutionCategory}] {t.name}
+                    {isPerStudentTier(t) && !t.isDefaultFree
+                      ? ` (${formatNaira(t.pricePerStudentPerTermNaira || 0)}/student/term)`
+                      : ""}
                   </option>
                 ))}
               </select>
@@ -1347,30 +1446,88 @@ function SubscriptionsContent() {
                 <select
                   value={assignCycle}
                   onChange={(e) => {
-                    const c = e.target.value as any;
+                    const c = e.target.value as InstitutionBillingCycle;
                     setAssignCycle(c);
-                    setAssignDurationDays(c === "yearly" ? 365 : 30);
+                    setAssignAmountOverride(null);
+                    if (c !== "termly") setAssignDurationDays(c === "yearly" ? 365 : 30);
                   }}
                   className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2"
                 >
                   <option value="free">Free</option>
+                  <option value="termly">Termly (per term)</option>
                   <option value="monthly">Monthly</option>
                   <option value="yearly">Yearly</option>
                 </select>
               </div>
-              <div>
-                <label className="block font-semibold text-slate-600 dark:text-slate-300 mb-1">
-                  Duration (Days)
-                </label>
-                <input
-                  type="number"
-                  min={1}
-                  value={assignDurationDays}
-                  onChange={(e) => setAssignDurationDays(Number(e.target.value))}
-                  className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 tabular-nums"
-                />
-              </div>
+              {assignCycle === "termly" ? (
+                <div>
+                  <label className="block font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                    Number of Terms
+                  </label>
+                  <select
+                    value={assignTerms}
+                    onChange={(e) => {
+                      setAssignTerms(Number(e.target.value));
+                      setAssignAmountOverride(null);
+                    }}
+                    className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2"
+                  >
+                    {[1, 2, 3, 4, 5, 6].map((n) => (
+                      <option key={n} value={n}>
+                        {n} term{n === 1 ? "" : "s"}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              ) : (
+                <div>
+                  <label className="block font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                    Duration (Days)
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    value={assignDurationDays}
+                    onChange={(e) => setAssignDurationDays(Number(e.target.value))}
+                    className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 tabular-nums"
+                  />
+                </div>
+              )}
             </div>
+
+            {assignTierId && assignIsPaid && (
+              singleAssignSchoolId ? (
+                <>
+                  <QuoteSummary
+                    quote={assignQuote}
+                    loading={assignQuoteQuery.isLoading}
+                    error={assignQuoteQuery.isError}
+                  />
+                  <div>
+                    <label className="block font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                      Amount Paid (₦)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      value={assignAmountValue}
+                      onChange={(e) => setAssignAmountOverride(e.target.value)}
+                      placeholder="Leave blank to use the plan price"
+                      className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 tabular-nums"
+                    />
+                    <p className="mt-1 text-[11px] text-slate-400">
+                      Filled in from the quote. Change it if the school paid a different amount.
+                    </p>
+                  </div>
+                </>
+              ) : (
+                <p className="rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 p-3 text-slate-600 dark:text-slate-300">
+                  {isPerStudentTier(assignTier) && assignCycle === "termly"
+                    ? "Each school is charged for its own student count (students × price × terms). Pick a single school to see its quote."
+                    : "Each school is recorded at the plan price. Pick a single school to see a quote and enter the amount paid."}
+                </p>
+              )
+            )}
 
             <div>
               <label className="block font-semibold text-slate-600 dark:text-slate-300 mb-1">
@@ -1565,6 +1722,15 @@ function SubscriptionsContent() {
                     <button
                       type="button"
                       disabled={busy}
+                      onClick={() => setRenewSchool(s)}
+                      className="inline-flex items-center gap-1 rounded-xl border border-slate-300 dark:border-slate-700 px-3 py-1.5 font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+                      title="Renew with a price quote (termly, monthly or yearly)"
+                    >
+                      <CalendarClock className="h-3.5 w-3.5" /> Renew with quote
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy}
                       onClick={() => handleRenewSchool(s.id, "monthly")}
                       className="inline-flex items-center gap-1 rounded-xl border border-indigo-300 bg-indigo-50 px-3 py-1.5 font-bold text-indigo-700 hover:bg-indigo-100 cursor-pointer"
                     >
@@ -1658,6 +1824,12 @@ function SubscriptionsContent() {
         open={builderOpen}
         tier={editingTier}
         onClose={() => setBuilderOpen(false)}
+      />
+
+      <RenewSchoolModal
+        key={renewSchool?.id || "none"}
+        school={renewSchool}
+        onClose={() => setRenewSchool(null)}
       />
 
       <IndependentPlanModal
