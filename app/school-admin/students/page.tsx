@@ -1,0 +1,763 @@
+"use client";
+
+import React, { useMemo, useState } from "react";
+import Link from "next/link";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
+import {
+  AlertTriangle,
+  ArrowRight,
+  CheckCircle2,
+  KeyRound,
+  Layers,
+  Pencil,
+  Plus,
+  Search,
+  Upload,
+  Users,
+} from "lucide-react";
+import { useWebAuthStore } from "@/store/web-auth.store";
+import { schoolAdminPortalApi } from "@/lib/api/school-admin.api";
+import { emitEnforcementEvent } from "@/lib/api/enforcement-events";
+import { extractWebApiError } from "@/lib/api/web-client";
+import { PortalPageHeader } from "@/components/ui/PortalPageHeader";
+import { UserAvatar } from "@/components/ui/Avatars";
+import { StatusBadge } from "@/components/ui/StatusBadge";
+import { ModalDialog } from "@/components/ui/ModalDialog";
+import { DataTableSkeleton, EmptyState } from "@/components/ui/DataState";
+import {
+  SeatUsageBanner,
+  seatUsageQueryKey,
+  useSchoolSeatUsage,
+} from "@/components/school-admin/SeatUsageBanner";
+import {
+  EnrollStudentModal,
+  StudentModalTerminology,
+} from "@/components/school-admin/EnrollStudentModal";
+import {
+  StudentCredentialSlipData,
+  StudentCredentialSlipModal,
+} from "@/components/school-admin/StudentCredentialSlipModal";
+import {
+  resolveClassStage,
+  SchoolStageKey,
+  STAGE_METADATA,
+} from "@/lib/utils/class-categorization";
+
+export default function SchoolAdminStudentsPage() {
+  const queryClient = useQueryClient();
+  const user = useWebAuthStore((s) => s.user);
+  const schoolId = user?.schoolId || "";
+  const { data: seatUsage } = useSchoolSeatUsage(schoolId);
+  const studentBucket = seatUsage?.students;
+  const studentSeatsFull = Boolean(
+    seatUsage?.enforced &&
+      studentBucket &&
+      studentBucket.limit !== null &&
+      studentBucket.used >= studentBucket.limit,
+  );
+  const studentSeatsLeft = studentBucket?.left ?? null;
+
+  const [search, setSearch] = useState("");
+  const [selectedDeptId, setSelectedDeptId] = useState("");
+  const [classFilter, setClassFilter] = useState("");
+  const [selectedStage, setSelectedStage] = useState<"ALL" | SchoolStageKey>("ALL");
+
+  const [enrollOpen, setEnrollOpen] = useState(false);
+  const [editingStudent, setEditingStudent] = useState<any | null>(null);
+  const [slip, setSlip] = useState<StudentCredentialSlipData | null>(null);
+
+  // Assign / Change Class Modal
+  const [assignStudent, setAssignStudent] = useState<any | null>(null);
+  const [targetAssignClassId, setTargetAssignClassId] = useState("");
+  const [targetAssignDeptId, setTargetAssignDeptId] = useState("");
+  const [assigningClass, setAssigningClass] = useState(false);
+
+  // Bulk import preview state
+  const [importPreview, setImportPreview] = useState<any[]>([]);
+  const [importing, setImporting] = useState(false);
+
+  const { data: dashboard } = useQuery({
+    queryKey: ["web", "school-admin", "dashboard", schoolId],
+    queryFn: () => schoolAdminPortalApi.dashboard(schoolId),
+    enabled: Boolean(schoolId),
+  });
+
+  const { data: termRes } = useQuery({
+    queryKey: ["web", "school-admin", "terminology", schoolId],
+    queryFn: () => schoolAdminPortalApi.terminology(schoolId),
+    enabled: Boolean(schoolId),
+  });
+
+  const { data: hierarchy } = useQuery({
+    queryKey: ["web", "school-admin", "hierarchy", schoolId],
+    queryFn: () => schoolAdminPortalApi.hierarchy(schoolId),
+    enabled: Boolean(schoolId),
+  });
+
+  const { data: studentsRes, isLoading, refetch } = useQuery({
+    queryKey: ["web", "school-admin", "students", schoolId, search, selectedDeptId, classFilter],
+    queryFn: () =>
+      schoolAdminPortalApi.students(schoolId, {
+        search: search.trim() || undefined,
+        departmentId: selectedDeptId || undefined,
+        classId: classFilter || undefined,
+        limit: 80,
+      }),
+    enabled: Boolean(schoolId),
+  });
+
+  const terminology: StudentModalTerminology = termRes?.terminology ||
+    dashboard?.terminology || {
+      departmentLabel: "Department",
+      levelLabel: "Class / Level",
+      studentIdLabel: "Admission / ID No",
+    };
+
+  const institutionType = String(
+    termRes?.institutionType || dashboard?.institutionType || "",
+  ).toUpperCase();
+  const isTertiary = [
+    "UNIVERSITY",
+    "POLYTECHNIC",
+    "COLLEGE_OF_EDUCATION",
+    "TERTIARY",
+  ].includes(institutionType);
+  const schoolCode =
+    dashboard?.school?.schoolCode || user?.schoolCode || undefined;
+
+  const classes = useMemo(() => hierarchy?.allClasses || [], [hierarchy]);
+  const depts = useMemo(
+    () => [
+      ...(hierarchy?.academicUnits || []).flatMap((u: any) => u.departments || []),
+      ...(hierarchy?.unassignedDepartments || []),
+    ],
+    [hierarchy],
+  );
+  const students = studentsRes?.students || [];
+
+  const availableStages = useMemo(() => {
+    const stages = new Set<SchoolStageKey>();
+    classes.forEach((c: any) => {
+      stages.add(resolveClassStage(c.name, c.levelCode, institutionType));
+    });
+    return Array.from(stages).sort(
+      (a, b) => STAGE_METADATA[a].order - STAGE_METADATA[b].order,
+    );
+  }, [classes, institutionType]);
+
+  const stageFilteredClasses = useMemo(() => {
+    if (selectedStage === "ALL") return classes;
+    return classes.filter(
+      (c: any) => resolveClassStage(c.name, c.levelCode, institutionType) === selectedStage,
+    );
+  }, [classes, selectedStage, institutionType]);
+
+  const openViewCredentials = (st: any) => {
+    setSlip({
+      userId: st.user?.id,
+      fullName: st.user?.fullName,
+      schoolCode,
+      loginId: st.user?.loginId || st.matricOrAdmissionNo,
+      matricOrAdmissionNo: st.matricOrAdmissionNo,
+      email: st.user?.email,
+      level: st.schoolClass?.name || st.level,
+      initialPassword: "",
+      avatarUrl: st.user?.avatarUrl || null,
+    });
+  };
+
+  const handleResetPasswordFromSlip = async (userId: string) => {
+    try {
+      const res = await schoolAdminPortalApi.resetMemberPassword(schoolId, userId);
+      const nextSlip = res.credentialSlip || res;
+      setSlip((prev) => ({
+        ...(prev || {}),
+        ...nextSlip,
+        schoolCode: nextSlip.schoolCode || prev?.schoolCode || schoolCode,
+        email: nextSlip.email || prev?.email,
+        avatarUrl: prev?.avatarUrl,
+        userId,
+      }));
+      toast.success("New temporary password generated!");
+    } catch (err) {
+      toast.error(extractWebApiError(err));
+    }
+  };
+
+  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file || !schoolId) return;
+    const reader = new FileReader();
+    reader.onload = async () => {
+      const raw = String(reader.result || "");
+      const fileBase64 = raw.includes(",") ? raw.split(",")[1] : raw;
+      try {
+        const res = await schoolAdminPortalApi.parseImportFile(schoolId, {
+          fileBase64,
+          fileName: file.name,
+          mimeType: file.type,
+        });
+        setImportPreview(res.parsedStudents || []);
+        toast.success(`Parsed ${res.readyCount ?? res.parsedStudents?.length ?? 0} students from file`);
+      } catch (err) {
+        toast.error(extractWebApiError(err));
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const openStudentSeatLimitModal = (adding = 1) => {
+    const limit = studentBucket?.limit ?? 0;
+    const used = studentBucket?.used ?? 0;
+    const left = studentBucket?.left ?? 0;
+    const planLabel = seatUsage?.planName || "Current Plan";
+    const msg =
+      adding > 1 && left > 0
+        ? `You're adding ${adding} students but your plan (${planLabel}) has only ${left} student seat${left === 1 ? "" : "s"} left (${used} of ${limit} used). Remove some rows or ask StudentSpark to upgrade your plan.`
+        : `Your plan (${planLabel}) allows ${limit.toLocaleString()} student seat${limit === 1 ? "" : "s"} and all are in use. Remove an inactive student or ask StudentSpark to upgrade your plan.`;
+    emitEnforcementEvent({
+      kind: "SEAT_LIMIT",
+      code: "SEAT_LIMIT_REACHED",
+      title: "Plan Seat Limit Reached",
+      message: msg,
+      seatKind: "students",
+      used,
+      limit,
+      left,
+      planName: seatUsage?.planName ?? null,
+    });
+  };
+
+  const bulkExceedsSeats = Boolean(
+    seatUsage?.enforced &&
+      studentSeatsLeft !== null &&
+      importPreview.length > studentSeatsLeft,
+  );
+
+  const handleConfirmImport = async () => {
+    if (!importPreview.length || !schoolId) return;
+    if (bulkExceedsSeats) {
+      openStudentSeatLimitModal(importPreview.length);
+      return;
+    }
+    setImporting(true);
+    try {
+      const res = await schoolAdminPortalApi.bulkImportStudents(schoolId, importPreview);
+      toast.success(
+        res.message || `Imported ${res.importedCount ?? importPreview.length} students!`,
+      );
+      setImportPreview([]);
+      await Promise.all([
+        refetch(),
+        queryClient.invalidateQueries({ queryKey: seatUsageQueryKey(schoolId) }),
+      ]);
+    } catch (err) {
+      toast.error(extractWebApiError(err));
+    } finally {
+      setImporting(false);
+    }
+  };
+
+  const handleSaveClassAssignment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!assignStudent || !schoolId || assigningClass) return;
+    setAssigningClass(true);
+    try {
+      await schoolAdminPortalApi.assignStudentClass(schoolId, assignStudent.id, {
+        classId: targetAssignClassId || undefined,
+        departmentId: targetAssignDeptId || undefined,
+      });
+      toast.success("Class & department assignment saved!");
+      setAssignStudent(null);
+      await refetch();
+    } catch (err) {
+      toast.error(extractWebApiError(err));
+    } finally {
+      setAssigningClass(false);
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <PortalPageHeader
+        backHref="/school-admin"
+        eyebrow="Student Directory & Onboarding"
+        title="Students & Bulk Import"
+        subtitle={`Manage enrolled scholars (${students.length} shown), inspect login credentials, or batch import CSV / Excel sheets.`}
+        actions={
+          <button
+            type="button"
+            onClick={() => {
+              if (studentSeatsFull) {
+                openStudentSeatLimitModal(1);
+                return;
+              }
+              setEditingStudent(null);
+              setEnrollOpen(true);
+            }}
+            className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold text-white shadow-xs cursor-pointer ${
+              studentSeatsFull
+                ? "bg-rose-600 hover:bg-rose-500"
+                : "bg-indigo-600 hover:bg-indigo-700"
+            }`}
+          >
+            <Plus className="h-4 w-4" />
+            {studentSeatsFull ? "Seat Limit Reached" : "Enroll Student"}
+          </button>
+        }
+      />
+
+      <SeatUsageBanner schoolId={schoolId} kind="students" />
+
+      {/* Search, Class Filter & Bulk File Import Bar */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+        <div className="lg:col-span-8 flex flex-col sm:flex-row gap-3 rounded-2xl border border-slate-200/80 dark:border-slate-800/80 bg-white dark:bg-slate-900/80 p-4 shadow-xs">
+          <div className="relative flex-1">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder={`Search student name, ${terminology.studentIdLabel}, or email...`}
+              className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 pl-9 pr-3 py-2 text-xs"
+            />
+          </div>
+          <select
+            value={classFilter}
+            onChange={(e) => setClassFilter(e.target.value)}
+            className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-xs sm:w-52"
+          >
+            <option value="">All Classes / Levels</option>
+            {stageFilteredClasses.map((c: any) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <label
+          onClick={(e) => {
+            if (studentSeatsFull) {
+              e.preventDefault();
+              openStudentSeatLimitModal(1);
+            }
+          }}
+          className="lg:col-span-4 flex cursor-pointer items-center justify-between gap-3 rounded-2xl border border-dashed border-emerald-400/70 dark:border-emerald-600/50 bg-emerald-50/60 dark:bg-emerald-950/20 p-4 hover:bg-emerald-50 dark:hover:bg-emerald-950/35 transition-colors"
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white">
+              <Upload className="h-4 w-4" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-xs font-bold text-slate-900 dark:text-white">
+                Bulk CSV / Excel / PDF Import
+              </p>
+              <p className="truncate text-[11px] text-slate-500">
+                Upload .csv, .xlsx or .pdf student sheet
+              </p>
+            </div>
+          </div>
+          <input
+            type="file"
+            accept=".csv,.xlsx,.xls,.pdf"
+            onChange={handleFileUpload}
+            className="hidden"
+          />
+        </label>
+      </div>
+
+      {/* Stage & Department Filter Chips (mirrors mobile directory) */}
+      {(depts.length > 0 || (!isTertiary && availableStages.length > 1)) && (
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          {!isTertiary && availableStages.length > 1 && (
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedStage("ALL");
+                  setClassFilter("");
+                }}
+                className={`rounded-xl px-3 py-1.5 font-bold cursor-pointer transition ${
+                  selectedStage === "ALL"
+                    ? "bg-slate-800 text-white dark:bg-white dark:text-slate-900"
+                    : "border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300"
+                }`}
+              >
+                All Stages
+              </button>
+              {availableStages.map((st) => {
+                const active = selectedStage === st;
+                return (
+                  <button
+                    key={st}
+                    type="button"
+                    onClick={() => {
+                      setSelectedStage(active ? "ALL" : st);
+                      setClassFilter("");
+                    }}
+                    className={`rounded-xl px-3 py-1.5 font-bold cursor-pointer transition ${
+                      active
+                        ? "bg-indigo-600 text-white"
+                        : "border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300"
+                    }`}
+                  >
+                    {STAGE_METADATA[st].shortLabel}
+                  </button>
+                );
+              })}
+            </>
+          )}
+          {depts.length > 0 && (
+            <>
+              <span className="text-slate-300 dark:text-slate-700">|</span>
+              <button
+                type="button"
+                onClick={() => setSelectedDeptId("")}
+                className={`rounded-xl px-3 py-1.5 font-bold cursor-pointer transition ${
+                  selectedDeptId === ""
+                    ? "bg-emerald-600 text-white"
+                    : "border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300"
+                }`}
+              >
+                All {terminology.departmentLabel}s
+              </button>
+              {depts.map((d: any) => {
+                const active = selectedDeptId === d.id;
+                return (
+                  <button
+                    key={d.id}
+                    type="button"
+                    onClick={() => setSelectedDeptId(active ? "" : d.id)}
+                    className={`rounded-xl px-3 py-1.5 font-bold cursor-pointer transition ${
+                      active
+                        ? "bg-emerald-600 text-white"
+                        : "border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300"
+                    }`}
+                  >
+                    {d.code || d.name}
+                  </button>
+                );
+              })}
+            </>
+          )}
+        </div>
+      )}
+
+      {/* Bulk Import Preview Banner */}
+      {importPreview.length > 0 && (
+        <div className="rounded-2xl border border-emerald-300 dark:border-emerald-700/60 bg-white dark:bg-slate-900 p-5 shadow-xs space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 className="text-sm font-bold flex items-center gap-2 text-emerald-700 dark:text-emerald-300">
+                <CheckCircle2 className="h-4 w-4" />
+                {importPreview.length} Students Ready for Bulk Import
+              </h3>
+              <p className="text-xs text-slate-500">
+                Review first rows below before committing accounts & generating slips.
+              </p>
+            </div>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setImportPreview([])}
+                className="rounded-xl border border-slate-200 dark:border-slate-700 px-3 py-1.5 text-xs font-bold cursor-pointer"
+              >
+                Discard
+              </button>
+              <button
+                type="button"
+                disabled={importing || bulkExceedsSeats}
+                onClick={handleConfirmImport}
+                className="rounded-xl bg-emerald-600 px-4 py-1.5 text-xs font-bold text-white cursor-pointer disabled:opacity-50"
+              >
+                {importing ? "Importing..." : `Import All (${importPreview.length})`}
+              </button>
+            </div>
+          </div>
+          {bulkExceedsSeats && (
+            <div className="flex items-start gap-2 rounded-xl border border-rose-500/40 bg-rose-500/10 p-3 text-xs font-semibold text-rose-700 dark:text-rose-300">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+              <span>
+                All-or-nothing import blocked: this sheet has {importPreview.length} rows, but your{" "}
+                {seatUsage?.planName || "plan"} has only {studentSeatsLeft} student seat
+                {studentSeatsLeft === 1 ? "" : "s"} left ({studentBucket?.used} of{" "}
+                {studentBucket?.limit} used). Remove extra rows or request a plan upgrade.
+              </span>
+            </div>
+          )}
+          <div className="max-h-48 overflow-auto rounded-xl border border-slate-200 dark:border-slate-800">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-slate-50 dark:bg-slate-950 text-[11px] uppercase text-slate-500">
+                <tr>
+                  <th className="p-2.5">Full Name</th>
+                  <th className="p-2.5">ID / Matric</th>
+                  <th className="p-2.5">Class</th>
+                  <th className="p-2.5">Email</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                {importPreview.slice(0, 15).map((r: any, i: number) => (
+                  <tr key={i}>
+                    <td className="p-2.5 font-semibold">{r.fullName}</td>
+                    <td className="p-2.5 font-mono">{r.matricOrAdmissionNo || "Auto"}</td>
+                    <td className="p-2.5">{r.className || r.level || "—"}</td>
+                    <td className="p-2.5 text-slate-500">{r.email || "—"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* Credential Slip Modal (with View Credentials + Reset inside) */}
+      <StudentCredentialSlipModal
+        open={Boolean(slip)}
+        onClose={() => setSlip(null)}
+        slip={slip}
+        studentIdLabel={terminology.studentIdLabel}
+        onResetPassword={handleResetPasswordFromSlip}
+      />
+
+      {/* Register / Edit Student Modal (1:1 with mobile app) */}
+      <EnrollStudentModal
+        open={enrollOpen}
+        onClose={() => {
+          setEnrollOpen(false);
+          setEditingStudent(null);
+        }}
+        schoolId={schoolId}
+        editingStudent={editingStudent}
+        classes={classes}
+        departments={depts}
+        terminology={terminology}
+        isTertiary={isTertiary}
+        onSaved={async (result) => {
+          if (result.credentialSlip) {
+            setSlip({
+              ...result.credentialSlip,
+              schoolCode: result.credentialSlip.schoolCode || schoolCode,
+            });
+          }
+          await Promise.all([
+            refetch(),
+            queryClient.invalidateQueries({ queryKey: seatUsageQueryKey(schoolId) }),
+          ]);
+        }}
+      />
+
+      {/* Quick Assign / Change Class Modal */}
+      <ModalDialog
+        open={Boolean(assignStudent)}
+        onClose={() => setAssignStudent(null)}
+        title={`Assign ${terminology.levelLabel} & ${terminology.departmentLabel}`}
+        subtitle={
+          assignStudent
+            ? `${assignStudent.user?.fullName} (${assignStudent.matricOrAdmissionNo})`
+            : undefined
+        }
+      >
+        <form onSubmit={handleSaveClassAssignment} className="space-y-4 text-xs">
+          <div>
+            <label className="font-bold text-slate-600 dark:text-slate-300">
+              1. Select {terminology.levelLabel}
+            </label>
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {classes.map((c: any) => {
+                const active = targetAssignClassId === c.id;
+                return (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => {
+                      setTargetAssignClassId(c.id);
+                      if (c.departmentId) setTargetAssignDeptId(c.departmentId);
+                    }}
+                    className={`rounded-xl px-3 py-1.5 font-bold cursor-pointer transition ${
+                      active
+                        ? "bg-indigo-600 text-white"
+                        : "border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950"
+                    }`}
+                  >
+                    {c.name}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {depts.length > 0 && (
+            <div>
+              <label className="font-bold text-slate-600 dark:text-slate-300">
+                2. Select {terminology.departmentLabel}
+              </label>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {depts.map((d: any) => {
+                  const active = targetAssignDeptId === d.id;
+                  return (
+                    <button
+                      key={d.id}
+                      type="button"
+                      onClick={() => setTargetAssignDeptId(active ? "" : d.id)}
+                      className={`rounded-xl px-3 py-1.5 font-bold cursor-pointer transition ${
+                        active
+                          ? "bg-indigo-600 text-white"
+                          : "border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950"
+                      }`}
+                    >
+                      {d.name} ({d.code})
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          <button
+            type="submit"
+            disabled={assigningClass}
+            className="w-full rounded-xl bg-indigo-600 hover:bg-indigo-700 py-2.5 font-bold text-white cursor-pointer disabled:opacity-60"
+          >
+            {assigningClass ? "Saving..." : "Save Class Placement"}
+          </button>
+        </form>
+      </ModalDialog>
+
+      {/* Roster Table */}
+      <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800/80 bg-white dark:bg-slate-900/80 overflow-hidden shadow-xs">
+        {isLoading ? (
+          <div className="p-6">
+            <DataTableSkeleton rows={6} />
+          </div>
+        ) : students.length === 0 ? (
+          <div className="p-8">
+            <EmptyState
+              icon={Users}
+              title="No students match your filter"
+              description="Enroll a student individually or upload a CSV / Excel file to populate your roster."
+            />
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950 text-[11px] uppercase tracking-wider text-slate-500">
+                <tr>
+                  <th className="p-3.5">Student</th>
+                  <th className="p-3.5">Matric / ID</th>
+                  <th className="p-3.5">Class / Level</th>
+                  <th className="p-3.5">Department</th>
+                  <th className="p-3.5">Guardian</th>
+                  <th className="p-3.5 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
+                {students.map((st: any) => (
+                  <tr
+                    key={st.id}
+                    className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors"
+                  >
+                    <td className="p-3.5">
+                      <div className="flex items-center gap-2.5">
+                        <UserAvatar
+                          avatarUrl={st.user?.avatarUrl}
+                          name={st.user?.fullName}
+                          size="sm"
+                        />
+                        <div className="min-w-0">
+                          <p className="font-bold text-slate-900 dark:text-white truncate">
+                            {st.user?.fullName}
+                            {st.age ? (
+                              <span className="ml-1.5 text-[11px] font-normal text-slate-400">
+                                ({st.age} yrs)
+                              </span>
+                            ) : null}
+                          </p>
+                          <p className="text-[11px] text-slate-400 truncate">
+                            {st.user?.email || st.user?.loginId}
+                          </p>
+                        </div>
+                      </div>
+                    </td>
+                    <td className="p-3.5 font-mono text-slate-600 dark:text-slate-300">
+                      {st.matricOrAdmissionNo}
+                    </td>
+                    <td className="p-3.5">
+                      <StatusBadge
+                        status={st.schoolClass?.name || st.level || "Unassigned"}
+                        variant={st.schoolClass?.name ? "indigo" : "neutral"}
+                      />
+                    </td>
+                    <td className="p-3.5 text-slate-500">
+                      {st.department?.name || "General"}
+                    </td>
+                    <td className="p-3.5 text-slate-500">
+                      {st.guardianName ? (
+                        <div>
+                          <p className="font-medium text-slate-700 dark:text-slate-300">
+                            {st.guardianName}
+                          </p>
+                          {st.guardianPhone && (
+                            <p className="text-[11px] text-slate-400">{st.guardianPhone}</p>
+                          )}
+                        </div>
+                      ) : (
+                        "—"
+                      )}
+                    </td>
+                    <td className="p-3.5 text-right">
+                      <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingStudent(st);
+                            setEnrollOpen(true);
+                          }}
+                          className="rounded-lg border border-slate-200 dark:border-slate-700 p-1.5 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                          title="Edit student profile"
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setAssignStudent(st);
+                            setTargetAssignClassId(st.schoolClass?.id || "");
+                            setTargetAssignDeptId(st.department?.id || "");
+                          }}
+                          className="rounded-lg border border-emerald-200 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/30 px-2 py-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 cursor-pointer inline-flex items-center gap-1"
+                        >
+                          <Layers className="h-3 w-3" />
+                          {st.schoolClass?.name ? "Class" : "Assign"}
+                        </button>
+                        {st.user?.id && (
+                          <button
+                            type="button"
+                            onClick={() => openViewCredentials(st)}
+                            className="rounded-lg border border-slate-200 dark:border-slate-700 px-2.5 py-1 text-[11px] font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer inline-flex items-center gap-1"
+                            title="View student login credentials"
+                          >
+                            <KeyRound className="h-3 w-3" />
+                            View Credentials
+                          </button>
+                        )}
+                        <Link
+                          href={`/school-admin/students/${st.id}`}
+                          className="rounded-lg bg-indigo-50 dark:bg-indigo-500/15 px-2.5 py-1 text-[11px] font-bold text-indigo-600 dark:text-indigo-300 hover:bg-indigo-100 inline-flex items-center gap-1"
+                        >
+                          Dossier
+                          <ArrowRight className="h-3 w-3" />
+                        </Link>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

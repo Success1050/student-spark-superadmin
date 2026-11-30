@@ -1,0 +1,214 @@
+const TERTIARY_TYPES = new Set([
+  "UNIVERSITY",
+  "POLYTECHNIC",
+  "COLLEGE_OF_EDUCATION",
+  "TECHNICAL",
+]);
+
+export function isTertiaryInstitution(institutionType?: string | null): boolean {
+  return Boolean(
+    institutionType &&
+      TERTIARY_TYPES.has(String(institutionType).toUpperCase()),
+  );
+}
+
+/**
+ * Returns the canonical portal home path for a given authenticated user role.
+ * SUPER_ADMIN is intentionally kept out of user portals and isolated under /superadmin.
+ */
+export function getRoleHomeRoute(role?: string | null): string {
+  switch (String(role || "").toUpperCase()) {
+    case "SCHOOL_ADMIN":
+      return "/school-admin";
+    case "TEACHER":
+      return "/teacher";
+    case "SCHOOL_FINANCE":
+      return "/school-finance";
+    case "PARENT":
+      return "/parent";
+    case "SUPER_ADMIN":
+      return "/superadmin/dashboard";
+    case "STUDENT":
+    default:
+      return "/app";
+  }
+}
+
+export function getRoleDisplayName(role?: string | null, isTertiary?: boolean): string {
+  switch (String(role || "").toUpperCase()) {
+    case "SCHOOL_ADMIN":
+      return "School Administrator";
+    case "TEACHER":
+      return isTertiary === true
+        ? "Lecturer"
+        : isTertiary === false
+          ? "Teacher"
+          : "Teacher / Lecturer";
+    case "SCHOOL_FINANCE":
+      return "School Bursar / Finance";
+    case "PARENT":
+      return "Parent / Guardian";
+    case "SUPER_ADMIN":
+      return "SuperAdmin Operator";
+    case "STUDENT":
+    default:
+      return "Student & Scholar";
+  }
+}
+
+export interface NotificationRouteInput {
+  deepLink?: string | null;
+  deep_link?: string | null;
+  route?: string | null;
+  title?: string | null;
+  body?: string | null;
+  category?: string | null;
+  data?: Record<string, any> | null;
+  dataJson?: Record<string, any> | null;
+}
+
+/**
+ * Translates mobile Expo Router deep-link strings OR full notification payloads
+ * into exact, role-compatible web portal URLs (preserving chat dmId / channelId params).
+ */
+export function mapNotificationDeepLink(
+  input?: string | NotificationRouteInput | null,
+  role?: string | null,
+): string {
+  const upperRole = String(role || "").toUpperCase();
+  const isAdmin = upperRole === "SCHOOL_ADMIN";
+  const isTeacher = upperRole === "TEACHER";
+  const commBase = isAdmin
+    ? "/school-admin/communities"
+    : isTeacher
+      ? "/teacher/communities"
+      : "/app/communities";
+  const tourneyBase = isAdmin
+    ? "/school-admin/tournaments"
+    : isTeacher
+      ? "/teacher/tournaments"
+      : "/app/tournaments";
+  const oppBase = isAdmin
+    ? "/school-admin/opportunities"
+    : isTeacher
+      ? "/teacher/opportunities"
+      : "/app/opportunities";
+
+  if (!input) return getRoleHomeRoute(role);
+
+  const obj: NotificationRouteInput =
+    typeof input === "string" ? { deepLink: input } : input;
+
+  const dataObj = obj.data || obj.dataJson || {};
+
+  // Prefer structured IDs first so notifications open the exact source thread
+  if (dataObj.conversationId) {
+    return `${commBase}?tab=DMS&dmId=${encodeURIComponent(String(dataObj.conversationId))}`;
+  }
+  if (dataObj.channelId) {
+    return `${commBase}?tab=CAMPUS&channelId=${encodeURIComponent(String(dataObj.channelId))}`;
+  }
+
+  let rawLink = String(
+    dataObj.route ||
+      dataObj.deepLink ||
+      obj.route ||
+      obj.deepLink ||
+      obj.deep_link ||
+      "",
+  ).trim();
+
+  if (rawLink.startsWith("studentspark://")) {
+    rawLink = "/" + rawLink.slice("studentspark://".length);
+  }
+
+  // Already a web route? Still adapt /app/* if user is SCHOOL_ADMIN or TEACHER so RoleGuard permits it
+  if (rawLink.startsWith("/app/communities")) {
+    return isAdmin || isTeacher ? rawLink.replace("/app/communities", commBase) : rawLink;
+  }
+  if (
+    rawLink.startsWith("/app") ||
+    rawLink.startsWith("/teacher") ||
+    rawLink.startsWith("/school-") ||
+    rawLink.startsWith("/parent")
+  ) {
+    return rawLink;
+  }
+
+  const queryIndex = rawLink.indexOf("?");
+  const querySuffix = queryIndex >= 0 ? rawLink.slice(queryIndex) : "";
+  const lowerPath = (queryIndex >= 0 ? rawLink.slice(0, queryIndex) : rawLink).toLowerCase();
+
+  if (lowerPath.includes("communities")) {
+    return `${commBase}${querySuffix}`;
+  }
+  if (lowerPath.includes("tournaments")) {
+    return `${tourneyBase}${querySuffix}`;
+  }
+  if (lowerPath.includes("opportunities")) {
+    return `${oppBase}${querySuffix}`;
+  }
+  if (lowerPath.includes("notesquizes")) return isTeacher ? "/teacher/notes" : "/app/academics";
+  if (lowerPath.includes("studyplan")) return "/app/planner";
+  if (lowerPath.includes("arcade") || lowerPath.includes("games")) return "/app/arcade";
+  if (lowerPath.includes("studentfees")) return "/app/campus?tab=fees";
+  if (lowerPath.includes("results")) {
+    return isAdmin ? "/school-admin/broadsheet" : isTeacher ? "/teacher/gradebook" : "/app/campus?tab=results";
+  }
+  if (lowerPath.includes("attendance")) {
+    return isTeacher ? "/teacher/attendance" : "/app/campus?tab=attendance";
+  }
+  if (lowerPath.includes("courserep")) return isTeacher ? "/teacher/course-rep" : "/app/campus?tab=course-rep";
+  if (lowerPath.includes("departmentalpq")) return isTeacher ? "/teacher/departmental-pq" : "/app/past-questions";
+  if (lowerPath.includes("sughub")) {
+    return isAdmin ? "/school-admin/sug-hub" : isTeacher ? "/teacher/sug-hub" : "/app/campus?tab=sug";
+  }
+  if (lowerPath.includes("marketplace") || lowerPath.includes("elibrary")) {
+    return isTeacher ? "/teacher/elibrary" : "/app/elibrary";
+  }
+  if (lowerPath.includes("referrals")) return "/app/referrals";
+  if (lowerPath.includes("schooladmin/promotions")) {
+    return isTeacher ? "/teacher/promotions" : "/school-admin/promotions";
+  }
+  if (lowerPath.includes("schooladmin")) return "/school-admin";
+  if (lowerPath.includes("schoolfinance")) return "/school-finance";
+  if (lowerPath.includes("teacher")) return "/teacher";
+  if (lowerPath.includes("parent")) return "/parent";
+  if (lowerPath.includes("profile")) return "/app/profile";
+
+  // Legacy text inference fallback
+  const haystack = `${obj.title || ""} ${obj.body || ""}`.toLowerCase();
+  if (
+    haystack.includes("new message from") ||
+    haystack.includes("direct message") ||
+    haystack.includes("sent you a message")
+  ) {
+    return `${commBase}?tab=DMS`;
+  }
+  if (haystack.includes("replied in #") || haystack.includes("channel") || haystack.includes("community")) {
+    return commBase;
+  }
+  if (haystack.includes("olympiad") || haystack.includes("tournament")) return tourneyBase;
+  if (haystack.includes("scholarship") || haystack.includes("opportunity") || haystack.includes("vacancy")) {
+    return oppBase;
+  }
+  if (haystack.includes("result") || haystack.includes("report card")) {
+    return upperRole === "PARENT"
+      ? "/parent"
+      : isAdmin
+        ? "/school-admin/broadsheet"
+        : "/app/campus?tab=results";
+  }
+  if (haystack.includes("handout") || haystack.includes("class note")) {
+    return "/app/academics";
+  }
+  if (haystack.includes("fee") || haystack.includes("invoice") || haystack.includes("receipt")) {
+    return upperRole === "SCHOOL_FINANCE"
+      ? "/school-finance/transfers"
+      : upperRole === "PARENT"
+        ? "/parent"
+        : "/app/campus?tab=fees";
+  }
+
+  return getRoleHomeRoute(role);
+}

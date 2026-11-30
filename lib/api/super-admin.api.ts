@@ -6,6 +6,8 @@ import type {
   BillingEnforcementConfig,
   CreditSettings,
   CreditSummary,
+  PremiumStudyRule,
+  PremiumStudyRulesResponse,
   CredentialsHandoverPack,
   DashboardAnalyticsResponse,
   EnqueuedAdminJob,
@@ -493,6 +495,23 @@ export const creditsApi = {
   },
 };
 
+export const premiumStudyApi = {
+  getRules: async () => {
+    const { data } = await apiClient.get<PremiumStudyRulesResponse>(
+      "/super-admin/premium-study/rules",
+    );
+    return data;
+  },
+
+  updateRules: async (rules: Record<string, PremiumStudyRule>) => {
+    const { data } = await apiClient.put<PremiumStudyRulesResponse>(
+      "/super-admin/premium-study/rules",
+      { rules },
+    );
+    return data;
+  },
+};
+
 export const commerceApi = {
   getRevenue: async (range: AnalyticsRange = "12m") => {
     const { data } = await apiClient.get<RevenueLedgerResponse>(
@@ -711,6 +730,12 @@ export const commsApi = {
   listOpportunities: async (params: Record<string, any> = {}) => {
     const { data } = await apiClient.get("/super-admin/opportunities", { params });
     return data;
+  },
+
+  /** "Paste posts": AI turns pasted channel/email posts into opportunity drafts (nothing saved). */
+  parseOpportunityText: async (payload: { text: string; sourceName?: string; defaultCategory?: string }) => {
+    const { data } = await apiClient.post("/super-admin/opportunities/parse-text", payload);
+    return data as { success: boolean; sourceName: string | null; drafts: any[] };
   },
 
   createOpportunity: async (payload: Record<string, any>) => {

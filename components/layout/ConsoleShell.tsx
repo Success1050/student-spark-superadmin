@@ -64,37 +64,37 @@ function NavPendingIndicator({
 
 const NAV_ITEMS = [
   {
-    href: "/dashboard",
+    href: "/superadmin/dashboard",
     label: "Overview & Analytics",
     shortLabel: "Overview",
     icon: BarChart3,
   },
   {
-    href: "/institutions",
+    href: "/superadmin/institutions",
     label: "Institutions & Users",
     shortLabel: "Institutions",
     icon: Building2,
   },
   {
-    href: "/subscriptions",
+    href: "/superadmin/subscriptions",
     label: "Subscriptions & Modules",
     shortLabel: "Subscriptions",
     icon: Layers,
   },
   {
-    href: "/operations",
+    href: "/superadmin/operations",
     label: "Finance, E-Library & Trust",
     shortLabel: "Operations",
     icon: Landmark,
   },
   {
-    href: "/research",
+    href: "/superadmin/research",
     label: "Comms & AI Research",
     shortLabel: "AI & Comms",
     icon: Globe2,
   },
   {
-    href: "/settings",
+    href: "/superadmin/settings",
     label: "Platform Settings",
     shortLabel: "Settings",
     icon: Settings,
@@ -139,7 +139,7 @@ export function ConsoleShell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!hydrated) return;
     if (!accessToken || user?.role !== "SUPER_ADMIN") {
-      router.replace("/login");
+      router.replace("/superadmin/login");
       return;
     }
 
@@ -150,7 +150,7 @@ export function ConsoleShell({ children }: { children: React.ReactNode }) {
       })
       .catch(() => {
         logout();
-        router.replace("/login");
+        router.replace("/superadmin/login");
       });
   }, [hydrated, accessToken, user?.role, router, updateUser, logout]);
 
@@ -201,12 +201,12 @@ export function ConsoleShell({ children }: { children: React.ReactNode }) {
   // Prefetch next menu queries on hover for near-instant route transitions
   const handlePrefetch = (href: string) => {
     router.prefetch(href);
-    if (href === "/dashboard") {
+    if (href === "/superadmin/dashboard") {
       void queryClient.prefetchQuery({
         queryKey: saKeys.dashboard("30d"),
         queryFn: () => analyticsApi.getDashboard("30d"),
       });
-    } else if (href === "/institutions") {
+    } else if (href === "/superadmin/institutions") {
       void queryClient.prefetchQuery({
         queryKey: saKeys.institutions({
           category: "TERTIARY",
@@ -216,22 +216,22 @@ export function ConsoleShell({ children }: { children: React.ReactNode }) {
         queryFn: () =>
           institutionsApi.list({ category: "TERTIARY", page: 1, limit: 20 }),
       });
-    } else if (href === "/subscriptions") {
+    } else if (href === "/superadmin/subscriptions") {
       void queryClient.prefetchQuery({
         queryKey: saKeys.tiers("ALL_FILTER"),
         queryFn: () => subscriptionsApi.listTiers(),
       });
-    } else if (href === "/operations") {
+    } else if (href === "/superadmin/operations") {
       void queryClient.prefetchQuery({
         queryKey: saKeys.revenue("12m"),
         queryFn: () => commerceApi.getRevenue("12m"),
       });
-    } else if (href === "/research") {
+    } else if (href === "/superadmin/research") {
       void queryClient.prefetchQuery({
         queryKey: saKeys.opportunities({ status: "PENDING_REVIEW", page: 1, limit: 20 }),
         queryFn: () => commsApi.listOpportunities({ status: "PENDING_REVIEW", page: 1, limit: 20 }),
       });
-    } else if (href === "/settings") {
+    } else if (href === "/superadmin/settings") {
       void queryClient.prefetchQuery({
         queryKey: saKeys.settings(),
         queryFn: () => settingsApi.getPlatform(),
@@ -258,7 +258,7 @@ export function ConsoleShell({ children }: { children: React.ReactNode }) {
   const handleLogout = () => {
     logout();
     queryClient.clear();
-    window.location.replace("/login");
+    window.location.replace("/superadmin/login");
   };
 
   return (
@@ -282,12 +282,12 @@ export function ConsoleShell({ children }: { children: React.ReactNode }) {
         {/* Brand Logo Header */}
         <div className="flex h-16 items-center justify-between border-b border-slate-800/80 px-4">
           <Link
-            href="/dashboard"
+            href="/superadmin/dashboard"
             data-nav-label="Overview & Analytics"
             onClick={() => {
               setMobileNavOpen(false);
-              if (!pathname.startsWith("/dashboard")) {
-                setPendingHref("/dashboard");
+              if (!pathname.startsWith("/superadmin/dashboard")) {
+                setPendingHref("/superadmin/dashboard");
                 startGlobalNavigation("Overview & Analytics");
               }
             }}
@@ -324,9 +324,9 @@ export function ConsoleShell({ children }: { children: React.ReactNode }) {
             const isItemPending = pendingHref === item.href;
             const Icon = item.icon;
             const badgeCount =
-              item.href === "/operations"
+              item.href === "/superadmin/operations"
                 ? opsBadgeCount
-                : item.href === "/research"
+                : item.href === "/superadmin/research"
                   ? researchBadgeCount
                   : 0;
 
@@ -470,11 +470,11 @@ export function ConsoleShell({ children }: { children: React.ReactNode }) {
 
             {/* Active AI Engine Indicator */}
             <Link
-              href="/settings"
+              href="/superadmin/settings"
               data-nav-label="Platform Settings"
               onClick={() => {
-                if (!pathname.startsWith("/settings")) {
-                  setPendingHref("/settings");
+                if (!pathname.startsWith("/superadmin/settings")) {
+                  setPendingHref("/superadmin/settings");
                   startGlobalNavigation("Platform Settings");
                 }
               }}
@@ -580,10 +580,10 @@ export function ConsoleShell({ children }: { children: React.ReactNode }) {
                             onClick={() => {
                               setCmdOpen(false);
                               startGlobalNavigation(inst.name);
-                              if (!pathname.startsWith("/institutions")) {
-                                setPendingHref("/institutions");
+                              if (!pathname.startsWith("/superadmin/institutions")) {
+                                setPendingHref("/superadmin/institutions");
                               }
-                              router.push(`/institutions?schoolId=${inst.id}`);
+                              router.push(`/superadmin/institutions?schoolId=${inst.id}`);
                             }}
                             className="flex w-full items-center justify-between rounded-xl px-3 py-2 text-left hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
                           >
@@ -620,10 +620,10 @@ export function ConsoleShell({ children }: { children: React.ReactNode }) {
                             onClick={() => {
                               setCmdOpen(false);
                               startGlobalNavigation(u.fullName || "User Dossier");
-                              if (!pathname.startsWith("/institutions")) {
-                                setPendingHref("/institutions");
+                              if (!pathname.startsWith("/superadmin/institutions")) {
+                                setPendingHref("/superadmin/institutions");
                               }
-                              router.push(`/institutions?tab=users&userId=${u.id}`);
+                              router.push(`/superadmin/institutions?tab=users&userId=${u.id}`);
                             }}
                             className="flex w-full items-center justify-between rounded-xl px-3 py-2 text-left hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
                           >

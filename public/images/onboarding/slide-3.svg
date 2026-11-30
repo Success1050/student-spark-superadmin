@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" fill="none">
+  <defs>
+    <radialGradient id="bg3" cx="50%" cy="45%" r="65%">
+      <stop offset="0%" stop-color="#083344"/>
+      <stop offset="55%" stop-color="#0f172a"/>
+      <stop offset="100%" stop-color="#060b16"/>
+    </radialGradient>
+    <linearGradient id="ring3" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#22d3ee"/>
+      <stop offset="100%" stop-color="#3b82f6"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="600" rx="32" fill="url(#bg3)"/>
+  <circle cx="220" cy="430" r="180" fill="#06b6d4" fill-opacity="0.14"/>
+  <circle cx="600" cy="160" r="160" fill="#3b82f6" fill-opacity="0.16"/>
+  <!-- Main Timetable Card -->
+  <rect x="130" y="110" width="360" height="360" rx="26" fill="#0f172a" stroke="#06b6d4" stroke-opacity="0.45" stroke-width="2"/>
+  <rect x="162" y="142" width="160" height="16" rx="8" fill="#67e8f9"/>
+  <rect x="162" y="170" width="110" height="9" rx="4.5" fill="#64748b"/>
+  <!-- Timetable blocks -->
+  <rect x="162" y="204" width="296" height="64" rx="16" fill="#164e63" fill-opacity="0.55" stroke="#22d3ee" stroke-opacity="0.35"/>
+  <circle cx="196" cy="236" r="14" fill="#06b6d4"/>
+  <rect x="224" y="224" width="140" height="10" rx="5" fill="#ecfeff"/>
+  <rect x="224" y="244" width="96" height="8" rx="4" fill="#67e8f9" fill-opacity="0.75"/>
+  <rect x="162" y="284" width="296" height="64" rx="16" fill="#1e293b" stroke="#3b82f6" stroke-opacity="0.35"/>
+  <circle cx="196" cy="316" r="14" fill="#3b82f6"/>
+  <rect x="224" y="304" width="160" height="10" rx="5" fill="#eff6ff"/>
+  <rect x="224" y="324" width="112" height="8" rx="4" fill="#93c5fd" fill-opacity="0.75"/>
+  <rect x="162" y="364" width="296" height="64" rx="16" fill="#1e293b" stroke="#10b981" stroke-opacity="0.35"/>
+  <circle cx="196" cy="396" r="14" fill="#10b981"/>
+  <rect x="224" y="384" width="128" height="10" rx="5" fill="#ecfdf5"/>
+  <rect x="224" y="404" width="84" height="8" rx="4" fill="#6ee7b7" fill-opacity="0.75"/>
+  <!-- Readiness Ring Card -->
+  <g transform="translate(445 140)">
+    <rect width="235" height="215" rx="24" fill="#111c33" stroke="#38bdf8" stroke-opacity="0.45" stroke-width="2"/>
+    <circle cx="117" cy="96" r="52" stroke="#1e293b" stroke-width="14"/>
+    <circle cx="117" cy="96" r="52" stroke="url(#ring3)" stroke-width="14" stroke-linecap="round" stroke-dasharray="255 330" transform="rotate(-90 117 96)"/>
+    <circle cx="117" cy="96" r="24" fill="#06b6d4" fill-opacity="0.18"/>
+    <path d="M107 97l7 7 15-16" stroke="#67e8f9" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="64" y="168" width="106" height="11" rx="5.5" fill="#e0f2fe"/>
+    <rect x="82" y="187" width="70" height="8" rx="4" fill="#38bdf8" fill-opacity="0.7"/>
+  </g>
+  <!-- Streak Flame Badge -->
+  <g transform="translate(475 385)">
+    <rect width="205" height="105" rx="22" fill="#1e1b4b" stroke="#f97316" stroke-opacity="0.5" stroke-width="2"/>
+    <circle cx="52" cy="52" r="26" fill="#f97316" fill-opacity="0.22"/>
+    <path d="M53 33c4 8 11 12 11 21a12 12 0 11-24 0c0-6 4-11 7-15 1 4 4 6 6 6-1-5 0-9 0-12z" fill="#fb923c"/>
+    <rect x="92" y="38" width="88" height="12" rx="6" fill="#ffedd5"/>
+    <rect x="92" y="60" width="62" height="9" rx="4.5" fill="#fdba74" fill-opacity="0.75"/>
+  </g>
+</svg>

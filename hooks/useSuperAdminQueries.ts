@@ -8,6 +8,7 @@ import {
   creditsApi,
   institutionsApi,
   jobsApi,
+  premiumStudyApi,
   settingsApi,
   subscriptionsApi,
 } from "@/lib/api/super-admin.api";
@@ -37,6 +38,7 @@ export const saKeys = {
     ["sa", "subscriptions", "quote", tierId, params] as const,
   creditSettings: () => ["sa", "credits", "settings"] as const,
   creditSummary: (days: number) => ["sa", "credits", "summary", days] as const,
+  premiumStudyRules: () => ["sa", "premium-study", "rules"] as const,
   revenue: (range: AnalyticsRange) => ["sa", "commerce", "revenue", range] as const,
   withdrawals: (params: Record<string, any>) =>
     ["sa", "commerce", "withdrawals", params] as const,
@@ -216,6 +218,14 @@ export function useCreditSummary(days = 30, enabled = true) {
   return useQuery({
     queryKey: saKeys.creditSummary(days),
     queryFn: () => creditsApi.getSummary(days),
+    enabled,
+  });
+}
+
+export function usePremiumStudyRules(enabled = true) {
+  return useQuery({
+    queryKey: saKeys.premiumStudyRules(),
+    queryFn: () => premiumStudyApi.getRules(),
     enabled,
   });
 }

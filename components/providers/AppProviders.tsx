@@ -1,14 +1,34 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { Suspense, useEffect, useState } from "react";
+import { usePathname } from "next/navigation";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "sonner";
 import { GlobalLoader } from "@/components/ui/GlobalLoader";
+import { PwaSupport } from "@/components/pwa/PwaSupport";
 import { useAuthStore } from "@/store/auth.store";
+import { useWebAuthStore } from "@/store/web-auth.store";
+
+function DarkModeSync() {
+  const pathname = usePathname();
+  const saDarkMode = useAuthStore((s) => s.darkMode);
+  const webDarkMode = useWebAuthStore((s) => s.darkMode);
+  const isSuperAdminRoute = pathname.startsWith("/superadmin");
+  const darkMode = isSuperAdminRoute ? saDarkMode : webDarkMode;
+
+  useEffect(() => {
+    const root = document.documentElement;
+    if (darkMode) {
+      root.classList.add("dark");
+    } else {
+      root.classList.remove("dark");
+    }
+  }, [darkMode]);
+
+  return null;
+}
 
 export function AppProviders({ children }: { children: React.ReactNode }) {
-  const darkMode = useAuthStore((s) => s.darkMode);
-
   const [queryClient] = useState(
     () =>
       new QueryClient({
@@ -23,18 +43,13 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
       }),
   );
 
-  useEffect(() => {
-    const root = document.documentElement;
-    if (darkMode) {
-      root.classList.add("dark");
-    } else {
-      root.classList.remove("dark");
-    }
-  }, [darkMode]);
-
   return (
     <QueryClientProvider client={queryClient}>
-      <GlobalLoader />
+      <Suspense fallback={null}>
+        <DarkModeSync />
+        <GlobalLoader />
+        <PwaSupport />
+      </Suspense>
       {children}
       <Toaster
         position="top-right"

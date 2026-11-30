@@ -379,7 +379,7 @@ export function InstitutionDossierDrawer({
                     Subscription & Active Modules
                   </div>
                   <Link
-                    href={`/subscriptions?schoolId=${school.id}`}
+                    href={`/superadmin/subscriptions?schoolId=${school.id}`}
                     className="font-semibold text-indigo-600 dark:text-indigo-400 hover:underline"
                   >
                     Manage Plan →

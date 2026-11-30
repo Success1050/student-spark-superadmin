@@ -1,0 +1,259 @@
+"use client";
+
+import React, { useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { toPng } from "html-to-image";
+import { toast } from "sonner";
+import {
+  Award,
+  BarChart3,
+  Calendar,
+  ChevronLeft,
+  ChevronRight,
+  Download,
+  Flame,
+  Mail,
+  Printer,
+  Sparkles,
+  Target,
+  Trash2,
+} from "lucide-react";
+import { drillsApi } from "@/lib/api/student-core.api";
+import { extractWebApiError } from "@/lib/api/web-client";
+import { PortalPageHeader } from "@/components/ui/PortalPageHeader";
+import { KpiCard } from "@/components/ui/KpiCard";
+import { StatusBadge } from "@/components/ui/StatusBadge";
+
+export default function StudentWeeklyReportPage() {
+  const queryClient = useQueryClient();
+  const reportCardRef = useRef<HTMLDivElement>(null);
+  const [selectedWeek, setSelectedWeek] = useState<string | null>(null);
+  const [parentEmail, setParentEmail] = useState("");
+  const [savingEmail, setSavingEmail] = useState(false);
+
+  const { data: report, isLoading, refetch } = useQuery({
+    queryKey: ["web", "student", "weekly-report", selectedWeek || "current"],
+    queryFn: () => drillsApi.weeklyReport(selectedWeek),
+  });
+
+  useEffect(() => {
+    if (report?.parentEmail !== undefined) {
+      setParentEmail(report.parentEmail || "");
+    }
+  }, [report?.parentEmail]);
+
+  const stats = report?.stats || report || {};
+  const tasksCompleted = Number(stats.tasksCompleted ?? 0);
+  const studyMinutes = Number(stats.studyMinutes ?? stats.totalMinutes ?? 0);
+  const drillAccuracy = Number(stats.drillAccuracy ?? 0);
+  const longestStreak = Number(stats.longestStreak ?? 0);
+  const activeDays = Number(stats.activeDays ?? 0);
+  const topicsMastered = Number(stats.topicsMastered ?? 0);
+  const weakest: any[] = Array.isArray(stats.weakest)
+    ? stats.weakest
+    : Array.isArray(report?.weakest)
+      ? report.weakest
+      : [];
+
+  const handleSaveParentEmail = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!parentEmail.trim()) return;
+    setSavingEmail(true);
+    try {
+      await drillsApi.saveParentEmail(parentEmail.trim());
+      toast.success("Weekly report email recipient saved!");
+      await refetch();
+    } catch (err) {
+      toast.error(extractWebApiError(err));
+    } finally {
+      setSavingEmail(false);
+    }
+  };
+
+  const handleTurnOffEmail = async () => {
+    setSavingEmail(true);
+    try {
+      await drillsApi.saveParentEmail(null);
+      setParentEmail("");
+      toast.success("Weekly parent email digest turned off.");
+      await refetch();
+    } catch (err) {
+      toast.error(extractWebApiError(err));
+    } finally {
+      setSavingEmail(false);
+    }
+  };
+
+  const handleDownloadPng = async () => {
+    if (!reportCardRef.current) return;
+    try {
+      const dataUrl = await toPng(reportCardRef.current, { pixelRatio: 2 });
+      const a = document.createElement("a");
+      a.href = dataUrl;
+      a.download = `StudentSpark-Weekly-Report-${report?.weekStart || "summary"}.png`;
+      a.click();
+    } catch (err) {
+      toast.error("Could not export PNG report card.");
+      console.error(err);
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <PortalPageHeader
+        backHref="/app"
+        eyebrow="Learning Intelligence"
+        title="Weekly Study Report"
+        subtitle="Track study minutes, daily drill accuracy, mastered topics, and send automated digests to your parent/guardian."
+        actions={
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => void handleDownloadPng()}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3.5 py-2 text-xs font-bold cursor-pointer"
+            >
+              <Download className="h-3.5 w-3.5 text-indigo-500" /> Save PNG
+            </button>
+            <button
+              type="button"
+              onClick={() => window.print()}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white cursor-pointer"
+            >
+              <Printer className="h-3.5 w-3.5" /> Print / Save PDF
+            </button>
+          </div>
+        }
+      />
+
+      {/* Week Switcher matching mobile */}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-3 text-xs">
+        <button
+          type="button"
+          disabled={!report?.previousWeek || isLoading}
+          onClick={() => report?.previousWeek && setSelectedWeek(report.previousWeek)}
+          className="inline-flex items-center gap-1 rounded-xl border border-slate-200 dark:border-slate-700 px-3 py-1.5 font-bold disabled:opacity-40 cursor-pointer"
+        >
+          <ChevronLeft className="h-3.5 w-3.5" /> Previous Week
+        </button>
+        <div className="inline-flex items-center gap-1.5 font-extrabold text-slate-800 dark:text-white">
+          <Calendar className="h-4 w-4 text-indigo-500" />
+          <span>{report?.weekLabel || report?.weekStart || "This Week"}</span>
+        </div>
+        <button
+          type="button"
+          disabled={!selectedWeek && !report?.nextWeek}
+          onClick={() => setSelectedWeek(report?.nextWeek || null)}
+          className="inline-flex items-center gap-1 rounded-xl border border-slate-200 dark:border-slate-700 px-3 py-1.5 font-bold disabled:opacity-40 cursor-pointer"
+        >
+          Next Week <ChevronRight className="h-3.5 w-3.5" />
+        </button>
+      </div>
+
+      <div ref={reportCardRef} className="space-y-4">
+        <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
+          <KpiCard title="Tasks Completed" value={tasksCompleted} icon={Target} accent="indigo" />
+          <KpiCard title="Study Minutes" value={`${studyMinutes}m`} icon={BarChart3} accent="cyan" />
+          <KpiCard title="Drill Accuracy" value={`${drillAccuracy}%`} icon={Award} accent="emerald" />
+          <KpiCard title="Longest Streak" value={`${longestStreak}d`} icon={Flame} accent="amber" />
+        </div>
+
+        {(activeDays > 0 || topicsMastered > 0 || stats.biggestImprovement) && (
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+            <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
+              <p className="text-slate-400 font-bold">Days Active This Week</p>
+              <p className="mt-1 text-lg font-extrabold text-indigo-600">{activeDays} / 7 days</p>
+            </div>
+            <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
+              <p className="text-slate-400 font-bold">Topics Mastered</p>
+              <p className="mt-1 text-lg font-extrabold text-emerald-600">{topicsMastered}</p>
+            </div>
+            <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
+              <p className="text-slate-400 font-bold">Biggest Improvement</p>
+              <p className="mt-1 text-sm font-extrabold text-amber-600 truncate">
+                {stats.biggestImprovement?.topic || stats.biggestImprovement || "Keep practicing!"}
+              </p>
+            </div>
+          </div>
+        )}
+      </div>
+
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 text-xs">
+        <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800/80 bg-white dark:bg-slate-900 p-5 space-y-3">
+          <h2 className="text-sm font-extrabold flex items-center gap-1.5">
+            <Sparkles className="h-4 w-4 text-amber-500" />
+            Topics Needing Practice ({weakest.length})
+          </h2>
+          {weakest.length === 0 ? (
+            <p className="text-slate-400">Great work — no weak topics flagged this week!</p>
+          ) : (
+            weakest.map((w: any, idx: number) => (
+              <div
+                key={idx}
+                className="flex items-center justify-between gap-2 rounded-xl border border-slate-100 dark:border-slate-800 p-3"
+              >
+                <div className="min-w-0">
+                  <p className="font-bold truncate">{w.topic || w.subject}</p>
+                  <p className="text-[11px] text-slate-400">{w.subject || w.subjectKey}</p>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <StatusBadge status={`${w.accuracy ?? w.score ?? 0}%`} variant="rose" />
+                  <Link
+                    href={`/app/planner?tab=DRILLS&topic=${encodeURIComponent(w.topic || "")}&subject=${encodeURIComponent(w.subjectKey || w.subject || "")}`}
+                    className="rounded-lg bg-indigo-600 px-2.5 py-1 text-[11px] font-bold text-white"
+                  >
+                    Fix it →
+                  </Link>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+
+        <form
+          onSubmit={handleSaveParentEmail}
+          className="rounded-2xl border border-slate-200/80 dark:border-slate-800/80 bg-white dark:bg-slate-900 p-5 space-y-3 self-start"
+        >
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-extrabold flex items-center gap-1.5">
+              <Mail className="h-4 w-4 text-indigo-500" />
+              Auto-Send Weekly Digest to Parent / Guardian
+            </h2>
+            {report?.parentEmail && (
+              <button
+                type="button"
+                disabled={savingEmail}
+                onClick={() => void handleTurnOffEmail()}
+                className="inline-flex items-center gap-1 text-[11px] font-bold text-rose-600 hover:underline cursor-pointer"
+              >
+                <Trash2 className="h-3 w-3" /> Turn off
+              </button>
+            )}
+          </div>
+          <p className="text-slate-500">
+            {report?.canEmailParent === false
+              ? "Guardian weekly email digest requires a Premium or Pro Scholar subscription."
+              : "Configure your guardian's email to receive your automated weekly study digest every Sunday."}
+          </p>
+          <input
+            type="email"
+            required
+            disabled={report?.canEmailParent === false}
+            value={parentEmail}
+            onChange={(e) => setParentEmail(e.target.value)}
+            placeholder="guardian@email.com"
+            className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 disabled:opacity-50"
+          />
+          <button
+            type="submit"
+            disabled={savingEmail || report?.canEmailParent === false}
+            onClick={() => void queryClient.invalidateQueries({ queryKey: ["web", "student", "weekly-report"] })}
+            className="w-full rounded-xl bg-indigo-600 py-2.5 font-bold text-white disabled:opacity-50 cursor-pointer"
+          >
+            {savingEmail ? "Saving..." : report?.parentEmail ? "Update Guardian Email" : "Enable Weekly Parent Digest"}
+          </button>
+        </form>
+      </div>
+    </div>
+  );
+}

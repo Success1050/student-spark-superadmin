@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" fill="none">
+  <defs>
+    <radialGradient id="bg6" cx="50%" cy="45%" r="65%">
+      <stop offset="0%" stop-color="#451a03"/>
+      <stop offset="55%" stop-color="#0f172a"/>
+      <stop offset="100%" stop-color="#060b16"/>
+    </radialGradient>
+    <linearGradient id="shield6" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#fbbf24"/>
+      <stop offset="100%" stop-color="#f97316"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="600" rx="32" fill="url(#bg6)"/>
+  <circle cx="210" cy="170" r="170" fill="#f59e0b" fill-opacity="0.14"/>
+  <circle cx="600" cy="430" r="180" fill="#f97316" fill-opacity="0.14"/>
+  <!-- School Command Board -->
+  <rect x="130" y="108" width="540" height="370" rx="28" fill="#0f172a" stroke="#f59e0b" stroke-opacity="0.4" stroke-width="2"/>
+  <rect x="166" y="142" width="180" height="15" rx="7.5" fill="#fde68a"/>
+  <rect x="530" y="138" width="104" height="24" rx="12" fill="#10b981" fill-opacity="0.2"/>
+  <circle cx="548" cy="150" r="5" fill="#34d399"/>
+  <rect x="560" y="146" width="60" height="8" rx="4" fill="#6ee7b7"/>
+  <!-- Teacher Grading Column -->
+  <rect x="166" y="188" width="224" height="252" rx="20" fill="#1e293b" stroke="#38bdf8" stroke-opacity="0.35"/>
+  <circle cx="206" cy="228" r="18" fill="#0ea5e9" fill-opacity="0.25"/>
+  <path d="M198 228l5 5 11-11" stroke="#38bdf8" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="236" y="218" width="124" height="10" rx="5" fill="#f1f5f9"/>
+  <rect x="236" y="236" width="84" height="8" rx="4" fill="#64748b"/>
+  <!-- Score Bars -->
+  <rect x="192" y="278" width="172" height="14" rx="7" fill="#0f172a"/>
+  <rect x="192" y="278" width="142" height="14" rx="7" fill="#38bdf8"/>
+  <rect x="192" y="310" width="172" height="14" rx="7" fill="#0f172a"/>
+  <rect x="192" y="310" width="156" height="14" rx="7" fill="#10b981"/>
+  <rect x="192" y="342" width="172" height="14" rx="7" fill="#0f172a"/>
+  <rect x="192" y="342" width="118" height="14" rx="7" fill="#a855f7"/>
+  <rect x="192" y="384" width="172" height="32" rx="12" fill="#0ea5e9" fill-opacity="0.2"/>
+  <rect x="228" y="396" width="100" height="8" rx="4" fill="#7dd3fc"/>
+  <!-- Parent & Admin Right Stack -->
+  <rect x="414" y="188" width="220" height="118" rx="20" fill="#1e293b" stroke="#f59e0b" stroke-opacity="0.4"/>
+  <circle cx="454" cy="236" r="22" fill="url(#shield6)"/>
+  <path d="M446 236l5 5 11-12" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="490" y="220" width="118" height="11" rx="5.5" fill="#fef3c7"/>
+  <rect x="490" y="240" width="88" height="9" rx="4.5" fill="#fcd34d" fill-opacity="0.7"/>
+  <rect x="414" y="322" width="220" height="118" rx="20" fill="#1e293b" stroke="#ec4899" stroke-opacity="0.4"/>
+  <circle cx="454" cy="370" r="22" fill="#ec4899" fill-opacity="0.25"/>
+  <circle cx="454" cy="364" r="7" fill="#f472b6"/>
+  <path d="M441 382c2-6 7-9 13-9s11 3 13 9" stroke="#f472b6" stroke-width="3" stroke-linecap="round"/>
+  <rect x="490" y="354" width="118" height="11" rx="5.5" fill="#fce7f3"/>
+  <rect x="490" y="374" width="96" height="9" rx="4.5" fill="#f9a8d4" fill-opacity="0.75"/>
+</svg>

@@ -1,0 +1,360 @@
+"use client";
+
+import React, { useState } from "react";
+import { toast } from "sonner";
+import { useQueryClient } from "@tanstack/react-query";
+import { AlertTriangle, ClipboardPaste, Copy, Loader2, Sparkles, Trash2 } from "lucide-react";
+import { ModalDialog } from "@/components/ui/ModalDialog";
+import { commsApi } from "@/lib/api/super-admin.api";
+import { extractApiError } from "@/lib/api/client";
+
+type Category = "JOB_VACANCY" | "SCHOLARSHIP" | "GRANT_HACKATHON" | "ACADEMIC_EVENT" | "NEWS";
+
+export interface PastedDraft {
+  category: Category;
+  title: string;
+  summary: string;
+  fullContent: string;
+  organizationName: string;
+  locationOrCountry: string;
+  benefitOrSalary: string;
+  eligibilitySummary: string;
+  tags: string[];
+  applyUrl: string;
+  howToApply: string;
+  deadlineAt: string | null;
+  scamFlags: string[];
+  warnings: string[];
+  possibleDuplicate: { id: string; title: string; status: string } | null;
+}
+
+type DraftRow = PastedDraft & { key: string; state: "draft" | "saving" | "published" | "queued" | "discarded" };
+
+const CATEGORY_LABEL: Record<Category, string> = {
+  JOB_VACANCY: "Job / internship",
+  SCHOLARSHIP: "Scholarship",
+  GRANT_HACKATHON: "Grant / competition",
+  ACADEMIC_EVENT: "Event",
+  NEWS: "News",
+};
+
+const inputCls =
+  "w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-1.5 text-xs outline-none focus:ring-2 focus:ring-indigo-500/40";
+
+/**
+ * "Paste posts": copy job posts from a WhatsApp / Telegram channel or an email, paste them here,
+ * and the AI fills in the opportunity form for each one. Review, then publish or queue for review.
+ */
+export function PastePostsModal({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const queryClient = useQueryClient();
+  const [text, setText] = useState("");
+  const [sourceName, setSourceName] = useState("");
+  const [parsing, setParsing] = useState(false);
+  const [drafts, setDrafts] = useState<DraftRow[]>([]);
+
+  const reset = () => {
+    setText("");
+    setDrafts([]);
+  };
+
+  const parse = async () => {
+    if (text.trim().length < 30) {
+      toast.error("Paste at least one full post.");
+      return;
+    }
+    setParsing(true);
+    try {
+      const res = await commsApi.parseOpportunityText({ text, sourceName: sourceName.trim() || undefined });
+      setDrafts(
+        (res.drafts || []).map((d: PastedDraft, i: number) => ({ ...d, key: `${Date.now()}-${i}`, state: "draft" as const }))
+      );
+      toast.success(`Found ${res.drafts.length} post${res.drafts.length === 1 ? "" : "s"}. Check them, then publish.`);
+    } catch (err) {
+      toast.error(extractApiError(err));
+    } finally {
+      setParsing(false);
+    }
+  };
+
+  const update = (key: string, patch: Partial<DraftRow>) =>
+    setDrafts((rows) => rows.map((r) => (r.key === key ? { ...r, ...patch } : r)));
+
+  const save = async (row: DraftRow, publishNow: boolean) => {
+    if (!row.title.trim() || !row.summary.trim()) {
+      toast.error("Title and summary are required.");
+      return;
+    }
+    if (!row.applyUrl.trim()) {
+      toast.error("Add an application link or email (mailto:...) first.");
+      return;
+    }
+    update(row.key, { state: "saving" });
+    try {
+      const fullContent = row.howToApply && !row.fullContent.includes(row.howToApply)
+        ? `${row.fullContent}\n\nHow to apply: ${row.howToApply}`
+        : row.fullContent;
+      await commsApi.createOpportunity({
+        category: row.category,
+        title: row.title.trim(),
+        summary: row.summary.trim(),
+        fullContent,
+        organizationName: row.organizationName || undefined,
+        locationOrCountry: row.locationOrCountry || undefined,
+        benefitOrSalary: row.benefitOrSalary || undefined,
+        eligibilitySummary: row.eligibilitySummary || undefined,
+        tags: row.tags,
+        applyUrl: row.applyUrl.trim(),
+        sourceName: sourceName.trim() || undefined,
+        deadlineAt: row.deadlineAt || undefined,
+        publishImmediately: publishNow,
+        notifyUsers: publishNow,
+      });
+      update(row.key, { state: publishNow ? "published" : "queued" });
+      void queryClient.invalidateQueries({ queryKey: ["sa", "comms"] });
+      toast.success(publishNow ? "Published to the app." : "Saved to the review queue.");
+    } catch (err) {
+      update(row.key, { state: "draft" });
+      toast.error(extractApiError(err));
+    }
+  };
+
+  const remaining = drafts.filter((d) => d.state === "draft" || d.state === "saving").length;
+
+  return (
+    <ModalDialog
+      open={open}
+      onClose={() => {
+        onClose();
+        if (!remaining) reset();
+      }}
+      title="Paste posts"
+      subtitle="Copy job posts from a WhatsApp/Telegram channel or email, paste them here, and the AI fills in each opportunity for you to check."
+      maxWidthClass="max-w-3xl"
+    >
+      {drafts.length === 0 ? (
+        <div className="space-y-3">
+          <textarea
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            rows={12}
+            placeholder={"Paste one or more posts here.\n\nExample:\nGraduate Trainee – Zenith Bank\nRequirements: B.Sc 2:1, NYSC...\nApply: https://...\nDeadline: 20 Dec 2026"}
+            className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-3 text-sm outline-none focus:ring-2 focus:ring-indigo-500/40"
+          />
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              value={sourceName}
+              onChange={(e) => setSourceName(e.target.value)}
+              placeholder="Source (optional), e.g. Naija Jobs channel"
+              className={`${inputCls} max-w-xs text-sm`}
+            />
+            <button
+              type="button"
+              onClick={async () => {
+                try {
+                  const clip = await navigator.clipboard.readText();
+                  if (clip) setText((t) => (t ? `${t}\n\n${clip}` : clip));
+                } catch {
+                  toast.error("Your browser blocked clipboard access. Paste with Ctrl+V instead.");
+                }
+              }}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 px-3 py-1.5 text-xs font-bold hover:bg-slate-50 dark:hover:bg-slate-800"
+            >
+              <ClipboardPaste className="h-3.5 w-3.5" /> Paste from clipboard
+            </button>
+            <div className="flex-1" />
+            <button
+              type="button"
+              onClick={parse}
+              disabled={parsing}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-bold text-white hover:bg-indigo-700 disabled:opacity-60"
+            >
+              {parsing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
+              {parsing ? "Reading posts..." : "Fill with AI"}
+            </button>
+          </div>
+          <p className="text-[11px] text-slate-500">
+            Several posts at once is fine: they are split automatically. Nothing is published until you click Publish.
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          <div className="flex items-center justify-between text-xs">
+            <span className="font-semibold text-slate-600 dark:text-slate-300">
+              {drafts.length} post{drafts.length === 1 ? "" : "s"} found · {remaining} left to review
+            </span>
+            <button type="button" onClick={reset} className="font-bold text-indigo-600 hover:underline">
+              Paste more
+            </button>
+          </div>
+
+          {drafts.map((d) => {
+            const done = d.state === "published" || d.state === "queued" || d.state === "discarded";
+            return (
+              <div
+                key={d.key}
+                className={`rounded-xl border p-3 space-y-2 ${
+                  d.scamFlags.length
+                    ? "border-red-300 dark:border-red-800 bg-red-50/40 dark:bg-red-950/20"
+                    : "border-slate-200 dark:border-slate-700"
+                } ${done ? "opacity-60" : ""}`}
+              >
+                {done ? (
+                  <div className="flex items-center justify-between text-sm">
+                    <span className="font-bold">{d.title}</span>
+                    <span className="text-xs font-bold text-slate-500">
+                      {d.state === "published" ? "Published" : d.state === "queued" ? "In review queue" : "Discarded"}
+                    </span>
+                  </div>
+                ) : (
+                  <>
+                    {d.scamFlags.length > 0 && (
+                      <div className="flex gap-2 rounded-lg bg-red-100 dark:bg-red-900/40 p-2 text-xs text-red-800 dark:text-red-200">
+                        <AlertTriangle className="h-4 w-4 shrink-0" />
+                        <div>
+                          <b>Possible scam:</b> {d.scamFlags.join(" · ")}
+                        </div>
+                      </div>
+                    )}
+                    {d.possibleDuplicate && (
+                      <div className="flex gap-2 rounded-lg bg-amber-50 dark:bg-amber-900/30 p-2 text-xs text-amber-800 dark:text-amber-200">
+                        <Copy className="h-4 w-4 shrink-0" />
+                        <div>
+                          Already posted: &quot;{d.possibleDuplicate.title}&quot; ({d.possibleDuplicate.status.toLowerCase().replace("_", " ")}).
+                        </div>
+                      </div>
+                    )}
+                    {d.warnings.length > 0 && (
+                      <ul className="list-disc pl-5 text-[11px] text-amber-700 dark:text-amber-300">
+                        {d.warnings.map((w) => (
+                          <li key={w}>{w}</li>
+                        ))}
+                      </ul>
+                    )}
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <label className="text-[11px] font-semibold text-slate-500 sm:col-span-2">
+                        Title
+                        <input className={inputCls} value={d.title} onChange={(e) => update(d.key, { title: e.target.value })} />
+                      </label>
+                      <label className="text-[11px] font-semibold text-slate-500">
+                        Category
+                        <select
+                          className={inputCls}
+                          value={d.category}
+                          onChange={(e) => update(d.key, { category: e.target.value as Category })}
+                        >
+                          {(Object.keys(CATEGORY_LABEL) as Category[]).map((c) => (
+                            <option key={c} value={c}>
+                              {CATEGORY_LABEL[c]}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <label className="text-[11px] font-semibold text-slate-500">
+                        Company / organisation
+                        <input
+                          className={inputCls}
+                          value={d.organizationName}
+                          onChange={(e) => update(d.key, { organizationName: e.target.value })}
+                        />
+                      </label>
+                      <label className="text-[11px] font-semibold text-slate-500">
+                        Apply link or mailto:
+                        <input className={inputCls} value={d.applyUrl} onChange={(e) => update(d.key, { applyUrl: e.target.value })} />
+                      </label>
+                      <label className="text-[11px] font-semibold text-slate-500">
+                        Deadline
+                        <input
+                          type="date"
+                          className={inputCls}
+                          value={d.deadlineAt ? d.deadlineAt.slice(0, 10) : ""}
+                          onChange={(e) =>
+                            update(d.key, { deadlineAt: e.target.value ? new Date(`${e.target.value}T23:59:00+01:00`).toISOString() : null })
+                          }
+                        />
+                      </label>
+                      <label className="text-[11px] font-semibold text-slate-500">
+                        Location
+                        <input
+                          className={inputCls}
+                          value={d.locationOrCountry}
+                          onChange={(e) => update(d.key, { locationOrCountry: e.target.value })}
+                        />
+                      </label>
+                      <label className="text-[11px] font-semibold text-slate-500">
+                        Pay / benefit
+                        <input
+                          className={inputCls}
+                          value={d.benefitOrSalary}
+                          onChange={(e) => update(d.key, { benefitOrSalary: e.target.value })}
+                        />
+                      </label>
+                      <label className="text-[11px] font-semibold text-slate-500 sm:col-span-2">
+                        Summary
+                        <textarea
+                          rows={2}
+                          className={inputCls}
+                          value={d.summary}
+                          onChange={(e) => update(d.key, { summary: e.target.value })}
+                        />
+                      </label>
+                      <details className="sm:col-span-2 text-[11px] text-slate-500">
+                        <summary className="cursor-pointer font-semibold">Full post, eligibility & how to apply</summary>
+                        <textarea
+                          rows={6}
+                          className={`${inputCls} mt-1`}
+                          value={d.fullContent}
+                          onChange={(e) => update(d.key, { fullContent: e.target.value })}
+                        />
+                        <input
+                          className={`${inputCls} mt-1`}
+                          placeholder="Who can apply"
+                          value={d.eligibilitySummary}
+                          onChange={(e) => update(d.key, { eligibilitySummary: e.target.value })}
+                        />
+                        <input
+                          className={`${inputCls} mt-1`}
+                          placeholder="How to apply"
+                          value={d.howToApply}
+                          onChange={(e) => update(d.key, { howToApply: e.target.value })}
+                        />
+                      </details>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => update(d.key, { state: "discarded" })}
+                        className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-bold text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" /> Discard
+                      </button>
+                      <button
+                        type="button"
+                        disabled={d.state === "saving"}
+                        onClick={() => save(d, false)}
+                        className="rounded-lg border border-slate-200 dark:border-slate-700 px-3 py-1.5 text-xs font-bold hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-60"
+                      >
+                        Save for review
+                      </button>
+                      <button
+                        type="button"
+                        disabled={d.state === "saving" || d.scamFlags.length > 0}
+                        title={d.scamFlags.length ? "Looks like a scam: save for review instead if you're sure" : undefined}
+                        onClick={() => save(d, true)}
+                        className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
+                      >
+                        {d.state === "saving" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
+                        Publish
+                      </button>
+                    </div>
+                  </>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </ModalDialog>
+  );
+}

@@ -1,0 +1,1378 @@
+"use client";
+
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
+import {
+  ArrowLeft,
+  ArrowRight,
+  BookOpen,
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  Clock,
+  Eye,
+  FileText,
+  HelpCircle,
+  Layers,
+  Loader2,
+  Lock,
+  MessageSquare,
+  Plus,
+  RefreshCw,
+  RotateCcw,
+  Search,
+  Send,
+  Share2,
+  Sparkles,
+  Trash2,
+  Upload,
+  XCircle,
+} from "lucide-react";
+import { useWebAuthStore } from "@/store/web-auth.store";
+import {
+  studentNotesApi,
+  uploadNoteWithProgress,
+  type AskNoteMessage,
+  type NoteQuizRow,
+  type NoteRow,
+} from "@/lib/api/student-core.api";
+import { extractWebApiError } from "@/lib/api/web-client";
+import { StudyAudioPlayer } from "@/components/study/StudyAudioPlayer";
+import { SimpleMarkdown } from "@/components/study/SimpleMarkdown";
+import { AntiCheatGuard } from "@/components/security/AntiCheatGuard";
+import { usePremiumStudyAccess } from "@/hooks/useEntitlements";
+import { PremiumLimitBadge } from "@/components/entitlements/EnforcementModals";
+
+const normalizeAnswer = (v: unknown) =>
+  String(v ?? "")
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/^[\s"'`.,;:!?()[\]]+|[\s"'`.,;:!?()[\]]+$/g, "");
+
+function isQuestionCorrect(q: any, answer?: string | null): boolean {
+  if (!answer || !String(answer).trim()) return false;
+  const type = String(q?.type || "MCQ").toUpperCase();
+  if (type === "FILL") {
+    const accepted = [q?.correct_answer, ...(q?.accepted_answers ?? [])]
+      .map(normalizeAnswer)
+      .filter(Boolean);
+    return accepted.includes(normalizeAnswer(answer));
+  }
+  return (
+    answer === q?.correct_answer ||
+    normalizeAnswer(answer) === normalizeAnswer(q?.correct_answer)
+  );
+}
+
+export default function StudentAcademicsPage() {
+  const queryClient = useQueryClient();
+  const user = useWebAuthStore((s) => s.user);
+  const userId = user?.id || "";
+
+  const { badgeTextFor } = usePremiumStudyAccess();
+  const [mainTab, setMainTab] = useState<"NOTES" | "QUIZZES">("NOTES");
+  const [noteSearch, setNoteSearch] = useState("");
+  const [noteSort, setNoteSort] = useState<"newest" | "oldest" | "alphabetical">("newest");
+  const [quizSearch, setQuizSearch] = useState("");
+  const [quizSort, setQuizSort] = useState<"newest" | "oldest" | "alphabetical">("newest");
+  const [showDocViewer, setShowDocViewer] = useState(false);
+  const [openTopicIdx, setOpenTopicIdx] = useState<number | null>(0);
+
+  // Upload state
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [uploadTitle, setUploadTitle] = useState("");
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(0);
+
+  // Selected note workspace
+  const [activeNoteId, setActiveNoteId] = useState<string | null>(null);
+  const [noteSubTab, setNoteSubTab] = useState<
+    "SUMMARY" | "FLASHCARDS" | "FORMULAS" | "ASK"
+  >("SUMMARY");
+  const [summaryFormat, setSummaryFormat] = useState<
+    "quick" | "detailed" | "simple" | "original"
+  >("quick");
+  const [cardIndex, setCardIndex] = useState(0);
+  const [cardFlipped, setCardFlipped] = useState(false);
+
+  // Ask Note AI state
+  const [askInput, setAskInput] = useState("");
+  const [askHistory, setAskHistory] = useState<
+    Array<
+      AskNoteMessage & {
+        citations?: { pageStart: number; pageEnd: number }[];
+        followUps?: string[];
+      }
+    >
+  >([]);
+  const [asking, setAsking] = useState(false);
+  const [generatingQuiz, setGeneratingQuiz] = useState(false);
+
+  // Active Quiz Runner state
+  const [activeQuizId, setActiveQuizId] = useState<string | null>(null);
+  const [quizPhase, setQuizPhase] = useState<"INTRO" | "ACTIVE" | "DONE">("INTRO");
+  const [quizIndex, setQuizIndex] = useState(0);
+  const [answers, setAnswers] = useState<Record<number, string>>({});
+  const [secondsLeft, setSecondsLeft] = useState<number | null>(null);
+  const [quizStartedAt, setQuizStartedAt] = useState<number>(0);
+  const [submittingQuiz, setSubmittingQuiz] = useState(false);
+
+  const { data: notes = [], isLoading: notesLoading } = useQuery({
+    queryKey: ["web", "notes", userId],
+    queryFn: () => studentNotesApi.list(userId),
+    enabled: Boolean(userId),
+    refetchInterval: (query) => {
+      const list = (query.state.data as NoteRow[] | undefined) || [];
+      return list.some((n) => n.status === "QUEUED" || n.status === "PROCESSING")
+        ? 3000
+        : false;
+    },
+  });
+
+  const { data: quizzes = [], isLoading: quizzesLoading } = useQuery({
+    queryKey: ["web", "quizzes", userId],
+    queryFn: () => studentNotesApi.listQuizzes(userId),
+    enabled: Boolean(userId),
+  });
+
+  const { data: uploadPolicy } = useQuery({
+    queryKey: ["web", "notes", "policy"],
+    queryFn: () => studentNotesApi.getUploadPolicy(),
+    enabled: Boolean(userId),
+  });
+
+  const filteredNotes = useMemo(() => {
+    const q = noteSearch.trim().toLowerCase();
+    const base = notes.filter((n) =>
+      !q
+        ? true
+        : String(n.title || "").toLowerCase().includes(q) ||
+          String(n.courseCode || n.course_code || "").toLowerCase().includes(q),
+    );
+    return [...base].sort((a, b) => {
+      if (noteSort === "alphabetical") {
+        return String(a.title || "").localeCompare(String(b.title || ""));
+      }
+      const ta = new Date(a.createdAt || a.created_at || 0).getTime();
+      const tb = new Date(b.createdAt || b.created_at || 0).getTime();
+      return noteSort === "oldest" ? ta - tb : tb - ta;
+    });
+  }, [notes, noteSearch, noteSort]);
+
+  const noteQuizzes = useMemo(() => {
+    const q = quizSearch.trim().toLowerCase();
+    const base = quizzes.filter((qz) => {
+      const m = String(qz.mode || "").toUpperCase();
+      if (m === "EXAM_TRACK") return false;
+      return !q ? true : String(qz.title || "").toLowerCase().includes(q);
+    });
+    return [...base].sort((a, b) => {
+      if (quizSort === "alphabetical") {
+        return String(a.title || "").localeCompare(String(b.title || ""));
+      }
+      const ta = new Date(a.createdAt || a.created_at || 0).getTime();
+      const tb = new Date(b.createdAt || b.created_at || 0).getTime();
+      return quizSort === "oldest" ? ta - tb : tb - ta;
+    });
+  }, [quizzes, quizSearch, quizSort]);
+
+  const { data: scoreHistory } = useQuery({
+    queryKey: ["web", "quizzes", "history"],
+    queryFn: () => studentNotesApi.scoreHistory(),
+    enabled: Boolean(userId) && mainTab === "QUIZZES",
+  });
+
+  const activeNote = useMemo(
+    () => notes.find((n) => n.id === activeNoteId) || notes[0] || null,
+    [notes, activeNoteId],
+  );
+
+  useEffect(() => {
+    if (!activeNoteId && notes.length > 0) {
+      setActiveNoteId(notes[0].id);
+    }
+  }, [notes, activeNoteId]);
+
+  const {
+    data: studyPackRes,
+    isLoading: packLoading,
+    refetch: refetchPack,
+  } = useQuery({
+    queryKey: ["web", "note-pack", activeNote?.id],
+    queryFn: () => studentNotesApi.fetchStudyPack(activeNote!.id),
+    enabled: Boolean(activeNote?.id && activeNote?.status !== "FAILED"),
+  });
+
+  const { data: activeQuizDetail } = useQuery({
+    queryKey: ["web", "quiz-detail", activeQuizId],
+    queryFn: () => studentNotesApi.getQuiz(activeQuizId!),
+    enabled: Boolean(activeQuizId),
+  });
+
+  const quizQuestions: any[] = activeQuizDetail?.quiz_data?.questions || [];
+
+  useEffect(() => {
+    if (quizPhase !== "ACTIVE" || secondsLeft === null) return;
+    if (secondsLeft <= 0) {
+      void handleFinishQuiz();
+      return;
+    }
+    const timer = setInterval(() => {
+      setSecondsLeft((s) => (s !== null ? Math.max(0, s - 1) : null));
+    }, 1000);
+    return () => clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [quizPhase, secondsLeft]);
+
+  const handleUploadNote = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedFile || !userId) {
+      toast.error("Choose a PDF or image file first.");
+      return;
+    }
+
+    setUploading(true);
+    setUploadProgress(0);
+    try {
+      const res = await uploadNoteWithProgress({
+        file: selectedFile,
+        title: uploadTitle.trim() || selectedFile.name.replace(/\.[^.]+$/, ""),
+        userId,
+        onProgress: setUploadProgress,
+      });
+      toast.success("Note uploaded! AI is summarizing it in the background.");
+      setSelectedFile(null);
+      setUploadTitle("");
+      if (fileInputRef.current) fileInputRef.current.value = "";
+      await queryClient.invalidateQueries({ queryKey: ["web", "notes", userId] });
+      if (res.noteId) setActiveNoteId(res.noteId);
+    } catch (err) {
+      toast.error(extractWebApiError(err));
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const handleCreatePack = async (regenerate = false) => {
+    if (!activeNote) return;
+    try {
+      toast.info("Generating AI Study Pack (summaries, flashcards, formulas)...");
+      await studentNotesApi.createStudyPack(activeNote.id, regenerate);
+      await refetchPack();
+      toast.success("Study Pack ready!");
+    } catch (err) {
+      toast.error(extractWebApiError(err));
+    }
+  };
+
+  const handleAskNote = async (questionOverride?: string) => {
+    if (!activeNote) return;
+    const q = (questionOverride ?? askInput).trim();
+    if (!q) return;
+    if (!questionOverride) setAskInput("");
+
+    const nextHistory = [...askHistory, { role: "user" as const, content: q }];
+    setAskHistory(nextHistory);
+    setAsking(true);
+
+    try {
+      const res = await studentNotesApi.askNote(
+        activeNote.id,
+        q,
+        nextHistory.map(({ role, content }) => ({ role, content })),
+      );
+      setAskHistory([
+        ...nextHistory,
+        {
+          role: "assistant",
+          content: res.answer,
+          citations: res.citations,
+          followUps: res.followUps,
+        },
+      ]);
+    } catch (err) {
+      toast.error(extractWebApiError(err));
+    } finally {
+      setAsking(false);
+    }
+  };
+
+  const handleGenerateQuiz = async () => {
+    if (!activeNote) return;
+    setGeneratingQuiz(true);
+    try {
+      const res = await studentNotesApi.generateQuiz(activeNote.id, true);
+      toast.success(res.message || "Quiz generated!");
+      await queryClient.invalidateQueries({ queryKey: ["web", "quizzes", userId] });
+      if (res.quiz?.id) {
+        openQuizRunner(res.quiz.id);
+      }
+    } catch (err) {
+      toast.error(extractWebApiError(err));
+    } finally {
+      setGeneratingQuiz(false);
+    }
+  };
+
+  const openQuizRunner = (quizId: string) => {
+    setMainTab("QUIZZES");
+    setActiveQuizId(quizId);
+    setQuizPhase("INTRO");
+    setQuizIndex(0);
+    setAnswers({});
+    setSecondsLeft(null);
+  };
+
+  const handleStartQuiz = async (timed: boolean) => {
+    if (!activeQuizId) return;
+    if (timed) {
+      try {
+        const res = await studentNotesApi.startTimedExam(activeQuizId);
+        setSecondsLeft(res.timeLimit || quizQuestions.length * 45);
+      } catch (err) {
+        toast.error(extractWebApiError(err));
+        return;
+      }
+    } else {
+      setSecondsLeft(null);
+    }
+    setQuizStartedAt(Date.now());
+    setQuizIndex(0);
+    setAnswers({});
+    setQuizPhase("ACTIVE");
+  };
+
+  const handleFinishQuiz = async () => {
+    if (!activeQuizId || submittingQuiz || quizQuestions.length === 0) {
+      setQuizPhase("DONE");
+      return;
+    }
+    setSubmittingQuiz(true);
+    try {
+      let correctCount = 0;
+      let totalMarks = 0;
+      let totalPossibleMarks = 0;
+      const answerArray = quizQuestions.map((q, idx) => {
+        const ans = answers[idx] ?? null;
+        const marks = Number(q?.marks || 1);
+        totalPossibleMarks += marks;
+        if (isQuestionCorrect(q, ans)) {
+          correctCount += 1;
+          totalMarks += marks;
+        }
+        return ans;
+      });
+      const percentage =
+        totalPossibleMarks > 0
+          ? Math.round((totalMarks / totalPossibleMarks) * 100)
+          : 0;
+      const timeSpentSeconds = quizStartedAt
+        ? Math.round((Date.now() - quizStartedAt) / 1000)
+        : undefined;
+
+      await studentNotesApi.submitQuizScore(activeQuizId, {
+        percentage,
+        totalMarks,
+        totalPossibleMarks,
+        correctCount,
+        answers: answerArray,
+        timeSpentSeconds,
+      });
+      setQuizPhase("DONE");
+      await queryClient.invalidateQueries({ queryKey: ["web", "quizzes", userId] });
+      await queryClient.invalidateQueries({ queryKey: ["web", "quizzes", "history"] });
+      toast.success(`Submitted! Score: ${percentage}%`);
+    } catch (err) {
+      toast.error(extractWebApiError(err));
+      setQuizPhase("DONE");
+    } finally {
+      setSubmittingQuiz(false);
+    }
+  };
+
+  const handleRetryMistakes = async (quizId: string) => {
+    try {
+      const res = await studentNotesApi.retryMistakes(quizId);
+      await queryClient.invalidateQueries({ queryKey: ["web", "quizzes", userId] });
+      if (res.quiz?.id) openQuizRunner(res.quiz.id);
+      toast.success("Mistakes drill created!");
+    } catch (err) {
+      toast.error(extractWebApiError(err));
+    }
+  };
+
+  const pack = studyPackRes?.pack;
+  const activeSummaryText =
+    summaryFormat === "original"
+      ? activeNote?.summary || activeNote?.ai_summary || ""
+      : pack?.formats?.[summaryFormat] ||
+        activeNote?.summary ||
+        activeNote?.ai_summary ||
+        "";
+  const keyTopics: Array<{ id?: number; topic: string; explanation?: string }> =
+    Array.isArray(activeNote?.lists_of_topic) ? activeNote.lists_of_topic : [];
+  const activeFileUrl = activeNote?.fileUrl || activeNote?.file_url || "";
+  const isPdfNote =
+    String(activeNote?.mimeType || "").toLowerCase().includes("pdf") ||
+    activeFileUrl.toLowerCase().includes(".pdf");
+  const flashcards = pack?.flashcards || [];
+  const currentCard = flashcards[cardIndex] || null;
+
+  const handleShareNote = async () => {
+    if (!activeNote) return;
+    const text = `${activeNote.title}\n\n${(activeSummaryText || "").slice(0, 600)}${
+      (activeSummaryText || "").length > 600 ? "..." : ""
+    }`;
+    try {
+      if (typeof navigator !== "undefined" && navigator.share) {
+        await navigator.share({ title: activeNote.title, text });
+      } else if (typeof navigator !== "undefined" && navigator.clipboard) {
+        await navigator.clipboard.writeText(text);
+        toast.success("Note summary copied to clipboard!");
+      }
+    } catch {
+      // User canceled share
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* Header + Mode Switch */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-white">
+            AI Study Studio &amp; Quizzes
+          </h1>
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            Upload notes or textbooks, study with flashcards &amp; TTS audio, ask AI, and take timed quizzes.
+          </p>
+        </div>
+
+        <div className="flex items-center gap-1.5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-1 self-start">
+          <button
+            type="button"
+            onClick={() => setMainTab("NOTES")}
+            className={`rounded-xl px-4 py-2 text-xs font-bold transition-all cursor-pointer ${
+              mainTab === "NOTES"
+                ? "bg-indigo-600 text-white shadow-sm"
+                : "text-slate-600 dark:text-slate-300"
+            }`}
+          >
+            Notes &amp; AI Studio ({notes.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setMainTab("QUIZZES")}
+            className={`rounded-xl px-4 py-2 text-xs font-bold transition-all cursor-pointer ${
+              mainTab === "QUIZZES"
+                ? "bg-indigo-600 text-white shadow-sm"
+                : "text-slate-600 dark:text-slate-300"
+            }`}
+          >
+            Quizzes ({noteQuizzes.length})
+          </button>
+        </div>
+      </div>
+
+      {mainTab === "NOTES" ? (
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+          {/* Left Column: Upload + Notes List */}
+          <div className="lg:col-span-4 space-y-4">
+            <form
+              onSubmit={handleUploadNote}
+              className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/90 p-4 shadow-xs space-y-3"
+            >
+              <div className="flex items-center gap-2 text-xs font-bold text-slate-900 dark:text-white">
+                <Upload className="h-4 w-4 text-indigo-500" />
+                Upload PDF or Textbook Photo
+              </div>
+              <input
+                value={uploadTitle}
+                onChange={(e) => setUploadTitle(e.target.value)}
+                placeholder="Note title (optional)"
+                className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-xs focus:border-indigo-500 focus:outline-none"
+              />
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="application/pdf,image/*"
+                onChange={(e) => setSelectedFile(e.target.files?.[0] || null)}
+                className="block w-full text-xs text-slate-500 file:mr-3 file:rounded-lg file:border-0 file:bg-indigo-50 dark:file:bg-indigo-500/20 file:px-3 file:py-1.5 file:text-xs file:font-bold file:text-indigo-700 dark:file:text-indigo-300"
+              />
+              {uploading && (
+                <div className="space-y-1">
+                  <div className="h-2 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
+                    <div
+                      className="h-full bg-indigo-600 transition-all"
+                      style={{ width: `${uploadProgress}%` }}
+                    />
+                  </div>
+                  <p className="text-[11px] text-slate-500">{uploadProgress}% uploaded</p>
+                </div>
+              )}
+              <button
+                type="submit"
+                disabled={uploading || !selectedFile}
+                className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-indigo-600 py-2.5 text-xs font-bold text-white hover:bg-indigo-500 disabled:opacity-50 cursor-pointer"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                {uploading ? "Uploading..." : "Upload & Summarize"}
+              </button>
+              {uploadPolicy && (
+                <p className="text-[10px] leading-relaxed text-slate-400">
+                  Max {uploadPolicy.maxUploadMb} MB · Up to {uploadPolicy.maxPages} pages
+                  {uploadPolicy.requireSubscriptionForLargeNotes && !uploadPolicy.isSubscribed
+                    ? ` (Free cap: ${uploadPolicy.largeNotePageThreshold} pages)`
+                    : ""}
+                </p>
+              )}
+            </form>
+
+            <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/90 p-3 shadow-xs space-y-2.5">
+              <div className="flex items-center justify-between gap-2 px-1">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                  Your Notes ({filteredNotes.length})
+                </p>
+                <select
+                  value={noteSort}
+                  onChange={(e) => setNoteSort(e.target.value as any)}
+                  className="rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-2 py-1 text-[10px] font-bold text-slate-600 dark:text-slate-300"
+                >
+                  <option value="newest">Newest</option>
+                  <option value="oldest">Oldest</option>
+                  <option value="alphabetical">A – Z</option>
+                </select>
+              </div>
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                <input
+                  value={noteSearch}
+                  onChange={(e) => setNoteSearch(e.target.value)}
+                  placeholder="Search notes..."
+                  className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 pl-8 pr-3 py-1.5 text-xs focus:border-indigo-500 focus:outline-none"
+                />
+              </div>
+              {notesLoading ? (
+                <p className="py-8 text-center text-xs text-slate-400">
+                  Loading notes...
+                </p>
+              ) : filteredNotes.length === 0 ? (
+                <p className="py-8 text-center text-xs text-slate-400">
+                  {noteSearch.trim()
+                    ? "No notes match your search."
+                    : "Upload your first PDF or handwritten note image above."}
+                </p>
+              ) : (
+                <div className="max-h-[460px] space-y-1.5 overflow-y-auto pr-1">
+                  {filteredNotes.map((n) => {
+                    const selected = activeNote?.id === n.id;
+                    const processing =
+                      n.status === "QUEUED" || n.status === "PROCESSING";
+                    const subLocked = n.status === "SUBSCRIPTION_REQUIRED";
+                    return (
+                      <div
+                        key={n.id}
+                        className={`flex items-center justify-between gap-2 rounded-xl border p-3 transition-colors ${
+                          selected
+                            ? "border-indigo-500 bg-indigo-50/70 dark:bg-indigo-500/15"
+                            : "border-slate-100 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/60"
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setActiveNoteId(n.id);
+                            setAskHistory([]);
+                            setCardIndex(0);
+                            setCardFlipped(false);
+                            setShowDocViewer(false);
+                          }}
+                          className="min-w-0 flex-1 text-left cursor-pointer"
+                        >
+                          <p className="truncate text-xs font-bold text-slate-900 dark:text-white">
+                            {n.title}
+                          </p>
+                          <p className="mt-0.5 flex items-center gap-1.5 text-[11px] text-slate-500">
+                            {processing ? (
+                              <>
+                                <Loader2 className="h-3 w-3 animate-spin text-indigo-500" />
+                                AI Summarizing...
+                              </>
+                            ) : subLocked ? (
+                              <span className="inline-flex items-center gap-1 text-amber-600 dark:text-amber-400 font-semibold">
+                                <Lock className="h-3 w-3" />
+                                Plan Required
+                              </span>
+                            ) : n.status === "FAILED" ? (
+                              <span className="text-rose-500 font-semibold">Failed</span>
+                            ) : (
+                              <span className="text-emerald-600 dark:text-emerald-400 font-semibold">
+                                Ready
+                              </span>
+                            )}
+                          </p>
+                        </button>
+
+                        <div className="flex items-center gap-1">
+                          {n.status === "FAILED" && (
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                await studentNotesApi.retry(n.id);
+                                void queryClient.invalidateQueries({
+                                  queryKey: ["web", "notes", userId],
+                                });
+                              }}
+                              className="rounded-lg p-1.5 text-amber-500 hover:bg-amber-500/10"
+                              title="Retry processing"
+                            >
+                              <RefreshCw className="h-3.5 w-3.5" />
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              await studentNotesApi.delete(n.id);
+                              if (activeNoteId === n.id) setActiveNoteId(null);
+                              void queryClient.invalidateQueries({
+                                queryKey: ["web", "notes", userId],
+                              });
+                            }}
+                            className="rounded-lg p-1.5 text-slate-400 hover:text-rose-500"
+                            title="Delete note"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Right Column: Note Study Workspace */}
+          <div className="lg:col-span-8">
+            {!activeNote ? (
+              <div className="flex min-h-[340px] flex-col items-center justify-center rounded-3xl border border-dashed border-slate-300 dark:border-slate-700 p-8 text-center">
+                <BookOpen className="h-10 w-10 text-indigo-400" />
+                <p className="mt-3 text-sm font-bold">Select or Upload a Note</p>
+                <p className="mt-1 max-w-sm text-xs text-slate-500">
+                  Your summaries, AI flashcards, formula sheets, audio player, and Ask Note chat appear here.
+                </p>
+              </div>
+            ) : (
+              <div className="rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/90 p-4 sm:p-6 shadow-xs space-y-5">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-4">
+                  <div className="min-w-0">
+                    <h2 className="truncate text-lg font-extrabold text-slate-900 dark:text-white">
+                      {activeNote.title}
+                    </h2>
+                    <p className="text-[11px] text-slate-500">
+                      Status: {activeNote.status || "READY"}
+                      {activeNote.pageCount ? ` · ${activeNote.pageCount} pages` : ""}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {activeFileUrl && (
+                      <button
+                        type="button"
+                        onClick={() => setShowDocViewer((v) => !v)}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 px-3 py-2 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+                      >
+                        <Eye className="h-3.5 w-3.5 text-indigo-500" />
+                        {showDocViewer ? "Hide Document" : "View Source"}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => void handleShareNote()}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 px-3 py-2 text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+                    >
+                      <Share2 className="h-3.5 w-3.5" />
+                      Share
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleCreatePack(Boolean(pack))}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 dark:border-indigo-500/30 bg-indigo-50 dark:bg-indigo-500/10 px-3 py-2 text-xs font-bold text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 cursor-pointer"
+                    >
+                      <Sparkles className="h-3.5 w-3.5" />
+                      {pack ? "Regenerate Pack" : "Build Study Pack"}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={generatingQuiz}
+                      onClick={handleGenerateQuiz}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-3.5 py-2 text-xs font-bold text-white shadow-sm hover:from-indigo-500 hover:to-violet-500 disabled:opacity-60 cursor-pointer"
+                    >
+                      <HelpCircle className="h-3.5 w-3.5" />
+                      {generatingQuiz ? "Generating..." : "Create Quiz"}
+                    </button>
+                    {badgeTextFor("study_pack") && (
+                      <PremiumLimitBadge text={badgeTextFor("study_pack")!} />
+                    )}
+                  </div>
+                </div>
+
+                {activeNote.status === "SUBSCRIPTION_REQUIRED" && (
+                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300 dark:border-amber-500/40 bg-amber-50 dark:bg-amber-500/10 p-4 text-xs">
+                    <div className="flex items-center gap-2 text-amber-800 dark:text-amber-200">
+                      <Lock className="h-4 w-4 shrink-0" />
+                      <span>
+                        This document exceeded the free-tier note processing allowance. Upgrade your plan to unlock AI summarization.
+                      </span>
+                    </div>
+                    <Link
+                      href="/app/profile?tab=PLANS"
+                      className="rounded-xl bg-amber-600 px-3.5 py-1.5 font-bold text-white hover:bg-amber-500"
+                    >
+                      Upgrade Plan
+                    </Link>
+                  </div>
+                )}
+
+                {showDocViewer && activeFileUrl && (
+                  <div className="rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden bg-slate-100 dark:bg-slate-950">
+                    <div className="flex items-center justify-between px-3 py-2 border-b border-slate-200 dark:border-slate-800 text-xs">
+                      <span className="font-bold text-slate-600 dark:text-slate-300">
+                        Source Document Preview
+                      </span>
+                      <a
+                        href={activeFileUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="font-bold text-indigo-600 hover:underline"
+                      >
+                        Open in New Tab
+                      </a>
+                    </div>
+                    {isPdfNote ? (
+                      <iframe
+                        src={activeFileUrl}
+                        title={activeNote.title}
+                        className="w-full h-[420px] bg-white"
+                      />
+                    ) : (
+                      <div className="max-h-[420px] overflow-auto flex justify-center p-3">
+                        <img
+                          src={activeFileUrl}
+                          alt={activeNote.title}
+                          className="max-w-full rounded-xl object-contain"
+                        />
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* Responsive Horizontal Scrollable Sub-Tabs */}
+                <div className="flex gap-2 overflow-x-auto pb-1">
+                  {[
+                    { id: "SUMMARY" as const, label: "Summary & Audio", icon: FileText },
+                    { id: "FLASHCARDS" as const, label: `Flashcards (${flashcards.length})`, icon: Layers },
+                    { id: "FORMULAS" as const, label: "Formulas & Terms", icon: BookOpen },
+                    { id: "ASK" as const, label: "Ask Note AI", icon: MessageSquare },
+                  ].map((tab) => {
+                    const Icon = tab.icon;
+                    const active = noteSubTab === tab.id;
+                    return (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        onClick={() => setNoteSubTab(tab.id)}
+                        className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition-all cursor-pointer ${
+                          active
+                            ? "bg-indigo-600 text-white"
+                            : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300"
+                        }`}
+                      >
+                        <Icon className="h-3.5 w-3.5" />
+                        {tab.label}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {noteSubTab === "SUMMARY" && (
+                  <div className="space-y-4">
+                    <div className="flex flex-wrap gap-2">
+                      {(["quick", "detailed", "simple", "original"] as const).map((fmt) => (
+                        <button
+                          key={fmt}
+                          type="button"
+                          onClick={() => setSummaryFormat(fmt)}
+                          disabled={fmt !== "original" && !pack}
+                          className={`rounded-lg px-3 py-1.5 text-xs font-bold capitalize cursor-pointer disabled:opacity-40 ${
+                            summaryFormat === fmt
+                              ? "bg-violet-600 text-white"
+                              : "border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300"
+                          }`}
+                        >
+                          {fmt} Summary
+                        </button>
+                      ))}
+                    </div>
+
+                    <StudyAudioPlayer
+                      text={activeSummaryText}
+                      title={`Listen · ${activeNote.title}`}
+                    />
+
+                    {packLoading ? (
+                      <p className="py-8 text-center text-xs text-slate-400">
+                        Loading study pack...
+                      </p>
+                    ) : activeSummaryText ? (
+                      <div className="rounded-2xl border border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 p-4 sm:p-5 text-sm text-slate-800 dark:text-slate-200">
+                        <SimpleMarkdown content={activeSummaryText} />
+                      </div>
+                    ) : (
+                      <div className="py-10 text-center text-xs text-slate-500">
+                        {activeNote.status === "QUEUED" || activeNote.status === "PROCESSING"
+                          ? "AI is currently summarizing this note. Check back in a few seconds..."
+                          : "Click 'Build Study Pack' above to generate summaries."}
+                      </div>
+                    )}
+
+                    {keyTopics.length > 0 && (
+                      <div className="space-y-2 pt-2">
+                        <p className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                          Key Topics ({keyTopics.length})
+                        </p>
+                        <div className="space-y-2">
+                          {keyTopics.map((kt, idx) => {
+                            const expanded = openTopicIdx === idx;
+                            return (
+                              <div
+                                key={`${kt.topic}-${idx}`}
+                                className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/40 overflow-hidden text-xs"
+                              >
+                                <button
+                                  type="button"
+                                  onClick={() => setOpenTopicIdx(expanded ? null : idx)}
+                                  className="flex w-full items-center justify-between gap-2 px-4 py-3 text-left font-bold cursor-pointer"
+                                >
+                                  <span>
+                                    {idx + 1}. {kt.topic}
+                                  </span>
+                                  {expanded ? (
+                                    <ChevronUp className="h-4 w-4 text-slate-400 shrink-0" />
+                                  ) : (
+                                    <ChevronDown className="h-4 w-4 text-slate-400 shrink-0" />
+                                  )}
+                                </button>
+                                {expanded && (
+                                  <div className="border-t border-slate-200/70 dark:border-slate-800 px-4 py-3 space-y-3">
+                                    {kt.explanation ? (
+                                      <SimpleMarkdown content={kt.explanation} />
+                                    ) : (
+                                      <p className="text-slate-500">No summary snippet extracted.</p>
+                                    )}
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                      <StudyAudioPlayer
+                                        text={`${kt.topic}. ${kt.explanation || ""}`}
+                                        title={`Listen · ${kt.topic}`}
+                                      />
+                                      <Link
+                                        href={`/app/ai-tutor?noteId=${encodeURIComponent(activeNote.id)}&topic=${encodeURIComponent(kt.topic)}`}
+                                        className="inline-flex items-center gap-1 rounded-xl bg-indigo-600/10 px-3 py-1.5 font-bold text-indigo-600 dark:text-indigo-300 hover:bg-indigo-600/20"
+                                      >
+                                        <Sparkles className="h-3.5 w-3.5" />
+                                        Ask AI Tutor
+                                      </Link>
+                                    </div>
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {noteSubTab === "FLASHCARDS" && (
+                  <div className="space-y-4">
+                    {flashcards.length === 0 ? (
+                      <div className="py-10 text-center text-xs text-slate-500">
+                        No flashcards yet. Click <strong>Build Study Pack</strong> above!
+                      </div>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => setCardFlipped((f) => !f)}
+                          className="w-full min-h-[210px] rounded-3xl border-2 border-indigo-200 dark:border-indigo-500/40 bg-gradient-to-br from-indigo-50/80 to-violet-50/80 dark:from-slate-950 dark:to-indigo-950/40 p-6 text-center shadow-sm transition-all cursor-pointer flex flex-col items-center justify-center"
+                        >
+                          <span className="rounded-full bg-indigo-600/15 px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-300">
+                            {cardFlipped ? "Answer" : `Question · ${currentCard?.topic || "Flashcard"}`}
+                          </span>
+                          <p className="mt-4 text-base sm:text-lg font-bold text-slate-900 dark:text-white max-w-xl">
+                            {cardFlipped ? currentCard?.back : currentCard?.front}
+                          </p>
+                          <p className="mt-4 text-[11px] text-slate-400">
+                            Tap card to flip
+                          </p>
+                        </button>
+
+                        <div className="flex items-center justify-between">
+                          <button
+                            type="button"
+                            disabled={cardIndex === 0}
+                            onClick={() => {
+                              setCardIndex((i) => i - 1);
+                              setCardFlipped(false);
+                            }}
+                            className="inline-flex items-center gap-1 rounded-xl border border-slate-200 dark:border-slate-700 px-3.5 py-2 text-xs font-bold disabled:opacity-40 cursor-pointer"
+                          >
+                            <ArrowLeft className="h-3.5 w-3.5" />
+                            Prev
+                          </button>
+                          <span className="font-mono text-xs font-bold text-slate-500">
+                            {cardIndex + 1} / {flashcards.length}
+                          </span>
+                          <button
+                            type="button"
+                            disabled={cardIndex >= flashcards.length - 1}
+                            onClick={() => {
+                              setCardIndex((i) => i + 1);
+                              setCardFlipped(false);
+                            }}
+                            className="inline-flex items-center gap-1 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-bold text-white disabled:opacity-40 cursor-pointer"
+                          >
+                            Next
+                            <ArrowRight className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      </>
+                    )}
+                  </div>
+                )}
+
+                {noteSubTab === "FORMULAS" && (
+                  <div className="space-y-5">
+                    <div>
+                      <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">
+                        Formula Sheet
+                      </h3>
+                      {(pack?.formulaSheet || []).length === 0 ? (
+                        <p className="text-xs text-slate-500">
+                          No formulas extracted yet. Build Study Pack to populate.
+                        </p>
+                      ) : (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                          {pack!.formulaSheet.map((f, idx) => (
+                            <div
+                              key={idx}
+                              className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 p-3.5 text-xs"
+                            >
+                              <p className="font-bold text-indigo-600 dark:text-indigo-400">
+                                {f.name}
+                              </p>
+                              <p className="mt-1 font-mono font-semibold text-slate-900 dark:text-white">
+                                {f.formula}
+                              </p>
+                              <p className="mt-1 text-slate-500">{f.meaning}</p>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    <div>
+                      <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">
+                        Key Terms
+                      </h3>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        {(pack?.keyTerms || []).map((k, idx) => (
+                          <div
+                            key={idx}
+                            className="rounded-2xl border border-slate-200 dark:border-slate-800 p-3.5 text-xs"
+                          >
+                            <p className="font-bold text-slate-900 dark:text-white">
+                              {k.term}
+                            </p>
+                            <p className="mt-1 text-slate-500 dark:text-slate-400">
+                              {k.definition}
+                            </p>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {noteSubTab === "ASK" && (
+                  <div className="space-y-4">
+                    {badgeTextFor("ask_note") && (
+                      <div className="flex justify-end">
+                        <PremiumLimitBadge text={badgeTextFor("ask_note")!} />
+                      </div>
+                    )}
+                    <div className="max-h-[360px] space-y-3 overflow-y-auto rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/50 p-4">
+                      {askHistory.length === 0 ? (
+                        <p className="py-6 text-center text-xs text-slate-400">
+                          Ask anything about <strong>{activeNote.title}</strong> — AI answers directly from your note with page citations.
+                        </p>
+                      ) : (
+                        askHistory.map((msg, idx) => (
+                          <div
+                            key={idx}
+                            className={`flex flex-col ${
+                              msg.role === "user" ? "items-end" : "items-start"
+                            }`}
+                          >
+                            <div
+                              className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed ${
+                                msg.role === "user"
+                                  ? "bg-indigo-600 text-white whitespace-pre-wrap"
+                                  : "bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200"
+                              }`}
+                            >
+                              {msg.role === "assistant" ? (
+                                <SimpleMarkdown content={msg.content} />
+                              ) : (
+                                msg.content
+                              )}
+                            </div>
+                            {msg.citations && msg.citations.length > 0 && (
+                              <div className="mt-1.5 flex flex-wrap gap-1">
+                                {msg.citations.map((c, ci) => (
+                                  <span
+                                    key={ci}
+                                    className="rounded-md bg-slate-200/80 dark:bg-slate-800 px-2 py-0.5 font-mono text-[10px] font-semibold text-slate-600 dark:text-slate-300"
+                                  >
+                                    p.{c.pageStart}
+                                    {c.pageEnd && c.pageEnd !== c.pageStart ? `–${c.pageEnd}` : ""}
+                                  </span>
+                                ))}
+                              </div>
+                            )}
+                            {msg.followUps && msg.followUps.length > 0 && (
+                              <div className="mt-2 flex flex-wrap gap-1.5">
+                                {msg.followUps.map((f, i) => (
+                                  <button
+                                    key={i}
+                                    type="button"
+                                    onClick={() => void handleAskNote(f)}
+                                    className="rounded-lg border border-indigo-200 dark:border-indigo-500/30 bg-indigo-50 dark:bg-indigo-500/10 px-2.5 py-1 text-[11px] font-semibold text-indigo-700 dark:text-indigo-300 cursor-pointer"
+                                  >
+                                    {f}
+                                  </button>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        ))
+                      )}
+                      {asking && (
+                        <p className="text-xs text-indigo-500 font-semibold">
+                          AI Tutor is thinking...
+                        </p>
+                      )}
+                    </div>
+
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        void handleAskNote();
+                      }}
+                      className="flex gap-2"
+                    >
+                      <input
+                        value={askInput}
+                        onChange={(e) => setAskInput(e.target.value)}
+                        placeholder="Ask a question about this note..."
+                        className="flex-1 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3.5 py-2.5 text-xs focus:border-indigo-500 focus:outline-none"
+                      />
+                      <button
+                        type="submit"
+                        disabled={asking || !askInput.trim()}
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-indigo-500 disabled:opacity-50 cursor-pointer"
+                      >
+                        <Send className="h-3.5 w-3.5" />
+                        Ask
+                      </button>
+                    </form>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      ) : (
+        /* Quizzes Tab */
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+          <div className="lg:col-span-4 space-y-4">
+            {scoreHistory && (
+              <div className="rounded-2xl border border-indigo-200/70 dark:border-indigo-500/30 bg-indigo-50/60 dark:bg-indigo-500/10 p-4 text-xs">
+                <p className="font-bold text-indigo-900 dark:text-indigo-200">
+                  Average Quiz Score
+                </p>
+                <p className="mt-1 text-2xl font-extrabold text-indigo-600 dark:text-indigo-300">
+                  {scoreHistory.average !== null ? `${scoreHistory.average}%` : "—"}
+                </p>
+              </div>
+            )}
+
+            <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/90 p-3 shadow-xs space-y-2.5">
+              <div className="flex items-center justify-between gap-2 px-1">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                  Your Quizzes ({noteQuizzes.length})
+                </p>
+                <select
+                  value={quizSort}
+                  onChange={(e) => setQuizSort(e.target.value as any)}
+                  className="rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-2 py-1 text-[10px] font-bold text-slate-600 dark:text-slate-300"
+                >
+                  <option value="newest">Newest</option>
+                  <option value="oldest">Oldest</option>
+                  <option value="alphabetical">A – Z</option>
+                </select>
+              </div>
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                <input
+                  value={quizSearch}
+                  onChange={(e) => setQuizSearch(e.target.value)}
+                  placeholder="Search quizzes..."
+                  className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 pl-8 pr-3 py-1.5 text-xs focus:border-indigo-500 focus:outline-none"
+                />
+              </div>
+              {quizzesLoading ? (
+                <p className="py-8 text-center text-xs text-slate-400">Loading quizzes...</p>
+              ) : noteQuizzes.length === 0 ? (
+                <p className="py-8 text-center text-xs text-slate-400">
+                  {quizSearch.trim()
+                    ? "No quizzes match your search."
+                    : "Generate a quiz from any note in Notes & AI Studio."}
+                </p>
+              ) : (
+                <div className="max-h-[480px] space-y-1.5 overflow-y-auto pr-1">
+                  {noteQuizzes.map((qz: NoteQuizRow) => (
+                    <button
+                      key={qz.id}
+                      type="button"
+                      onClick={() => openQuizRunner(qz.id)}
+                      className={`w-full rounded-xl border p-3 text-left transition-colors cursor-pointer ${
+                        activeQuizId === qz.id
+                          ? "border-indigo-500 bg-indigo-50/70 dark:bg-indigo-500/15"
+                          : "border-slate-100 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/60"
+                      }`}
+                    >
+                      <p className="truncate text-xs font-bold text-slate-900 dark:text-white">
+                        {qz.title}
+                      </p>
+                      <div className="mt-1 flex items-center justify-between text-[11px] text-slate-500">
+                        <span>{qz.mode || "PRACTICE"}</span>
+                        {typeof qz.percentage === "number" && (
+                          <span className="font-bold text-emerald-600 dark:text-emerald-400">
+                            {qz.percentage}%
+                          </span>
+                        )}
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div className="lg:col-span-8">
+            {!activeQuizId || !activeQuizDetail ? (
+              <div className="flex min-h-[320px] flex-col items-center justify-center rounded-3xl border border-dashed border-slate-300 dark:border-slate-700 p-8 text-center">
+                <HelpCircle className="h-10 w-10 text-indigo-400" />
+                <p className="mt-3 text-sm font-bold">Select a Quiz to Begin</p>
+              </div>
+            ) : quizPhase === "INTRO" ? (
+              <div className="rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/90 p-6 shadow-xs space-y-5">
+                <h2 className="text-xl font-extrabold">{activeQuizDetail.title}</h2>
+                <p className="text-xs text-slate-500">
+                  {quizQuestions.length} questions · Practice freely or start a timed exam.
+                </p>
+                <div className="flex flex-wrap gap-3">
+                  <button
+                    type="button"
+                    onClick={() => void handleStartQuiz(false)}
+                    className="rounded-xl bg-indigo-600 px-5 py-2.5 text-xs font-bold text-white hover:bg-indigo-500 cursor-pointer"
+                  >
+                    Start Practice Mode
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleStartQuiz(true)}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-amber-300 dark:border-amber-500/40 bg-amber-50 dark:bg-amber-500/10 px-4 py-2.5 text-xs font-bold text-amber-700 dark:text-amber-300 cursor-pointer"
+                  >
+                    <Clock className="h-3.5 w-3.5" />
+                    Start Timed Exam
+                  </button>
+                  {badgeTextFor("timed_exam") && (
+                    <PremiumLimitBadge text={badgeTextFor("timed_exam")!} />
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => void handleRetryMistakes(activeQuizId)}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 px-4 py-2.5 text-xs font-bold cursor-pointer"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" />
+                    Retry Mistakes
+                  </button>
+                </div>
+              </div>
+            ) : quizPhase === "ACTIVE" ? (
+              <div className="rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/90 p-5 sm:p-6 shadow-xs space-y-5">
+                <AntiCheatGuard
+                  active={secondsLeft !== null}
+                  label="Timed Quiz Proctoring"
+                  maxViolations={3}
+                  onMaxViolations={() => void handleFinishQuiz()}
+                />
+                <div className="flex items-center justify-between">
+                  <span className="font-mono text-xs font-bold text-slate-500">
+                    Question {quizIndex + 1} / {quizQuestions.length}
+                  </span>
+                  {secondsLeft !== null && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-rose-500/15 px-3 py-1 font-mono text-xs font-bold text-rose-600">
+                      <Clock className="h-3.5 w-3.5" />
+                      {Math.floor(secondsLeft / 60)}:
+                      {String(secondsLeft % 60).padStart(2, "0")}
+                    </span>
+                  )}
+                </div>
+
+                {quizQuestions[quizIndex] && (
+                  <div className="space-y-4">
+                    <p className="text-sm sm:text-base font-bold text-slate-900 dark:text-white">
+                      {quizQuestions[quizIndex].question}
+                    </p>
+
+                    {String(quizQuestions[quizIndex].type || "MCQ").toUpperCase() === "FILL" ? (
+                      <input
+                        value={answers[quizIndex] || ""}
+                        onChange={(e) =>
+                          setAnswers({ ...answers, [quizIndex]: e.target.value })
+                        }
+                        placeholder="Type your answer..."
+                        className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-4 py-3 text-sm"
+                      />
+                    ) : (
+                      <div className="space-y-2">
+                        {(
+                          quizQuestions[quizIndex].options ||
+                          (String(quizQuestions[quizIndex].type).toUpperCase() === "TRUE_FALSE"
+                            ? ["True", "False"]
+                            : [])
+                        ).map((opt: string) => {
+                          const picked = answers[quizIndex] === opt;
+                          return (
+                            <button
+                              key={opt}
+                              type="button"
+                              onClick={() =>
+                                setAnswers({ ...answers, [quizIndex]: opt })
+                              }
+                              className={`w-full rounded-xl border px-4 py-3 text-left text-xs sm:text-sm font-medium transition-all cursor-pointer ${
+                                picked
+                                  ? "border-indigo-600 bg-indigo-600/10 text-indigo-700 dark:text-indigo-200 font-bold"
+                                  : "border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/60"
+                              }`}
+                            >
+                              {opt}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                <div className="flex items-center justify-between pt-2">
+                  <button
+                    type="button"
+                    disabled={quizIndex === 0}
+                    onClick={() => setQuizIndex((i) => i - 1)}
+                    className="rounded-xl border border-slate-200 dark:border-slate-700 px-4 py-2 text-xs font-bold disabled:opacity-40 cursor-pointer"
+                  >
+                    Previous
+                  </button>
+                  {quizIndex < quizQuestions.length - 1 ? (
+                    <button
+                      type="button"
+                      onClick={() => setQuizIndex((i) => i + 1)}
+                      className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white cursor-pointer"
+                    >
+                      Next
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={submittingQuiz}
+                      onClick={() => void handleFinishQuiz()}
+                      className="rounded-xl bg-emerald-600 px-5 py-2 text-xs font-bold text-white cursor-pointer"
+                    >
+                      {submittingQuiz ? "Submitting..." : "Submit Quiz"}
+                    </button>
+                  )}
+                </div>
+              </div>
+            ) : (
+              <div className="rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/90 p-5 sm:p-6 shadow-xs space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="text-lg font-extrabold">Quiz Breakdown</h2>
+                  <button
+                    type="button"
+                    onClick={() => setQuizPhase("INTRO")}
+                    className="rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-bold text-white cursor-pointer"
+                  >
+                    Retake / Review
+                  </button>
+                </div>
+
+                <div className="space-y-3">
+                  {quizQuestions.map((q, idx) => {
+                    const userAns = answers[idx];
+                    const ok = isQuestionCorrect(q, userAns);
+                    return (
+                      <div
+                        key={idx}
+                        className="rounded-2xl border border-slate-200 dark:border-slate-800 p-4 text-xs space-y-1.5"
+                      >
+                        <div className="flex items-start gap-2">
+                          {ok ? (
+                            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-500" />
+                          ) : (
+                            <XCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-500" />
+                          )}
+                          <p className="font-bold text-slate-900 dark:text-white">
+                            {idx + 1}. {q.question}
+                          </p>
+                        </div>
+                        <p className="text-slate-500">
+                          Your answer: <strong>{userAns || "Skipped"}</strong> · Correct:{" "}
+                          <strong className="text-emerald-600 dark:text-emerald-400">
+                            {q.correct_answer}
+                          </strong>
+                        </p>
+                        {q.explanation && (
+                          <p className="rounded-lg bg-slate-50 dark:bg-slate-950 p-2 text-slate-600 dark:text-slate-300">
+                            {q.explanation}
+                          </p>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

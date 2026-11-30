@@ -161,7 +161,37 @@ export type CreditActionKey =
   | "pq_generate"
   | "past_question_upload"
   | "game_play"
-  | "game_hint";
+  | "game_hint"
+  | "group_host"
+  | "group_join"
+  | PremiumStudyFeatureKey;
+
+/** Premium study features: personal plan or Spark Credits only, never school plans. */
+export type PremiumStudyFeatureKey =
+  | "exam_practice"
+  | "timed_exam"
+  | "spark_drill"
+  | "topic_fix"
+  | "ask_note"
+  | "study_pack"
+  | "model_answer"
+  | "pq_scan"
+  | "smart_reschedule";
+
+/** Daily uses per tier. -1 = unlimited. */
+export interface PremiumStudyRule {
+  freeDaily: number;
+  premiumDaily: number;
+  proDaily: number;
+}
+
+/** GET/PUT /super-admin/premium-study/rules */
+export interface PremiumStudyRulesResponse {
+  success?: boolean;
+  rules: Record<string, PremiumStudyRule>;
+  features: { key: PremiumStudyFeatureKey; label: string }[];
+  note?: string;
+}
 
 export interface CreditPack {
   id: string;

@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" fill="none">
+  <defs>
+    <radialGradient id="bg2" cx="50%" cy="45%" r="65%">
+      <stop offset="0%" stop-color="#2e1065"/>
+      <stop offset="55%" stop-color="#0f172a"/>
+      <stop offset="100%" stop-color="#060b16"/>
+    </radialGradient>
+    <linearGradient id="card2" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#8b5cf6" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#6366f1" stop-opacity="0.12"/>
+    </linearGradient>
+    <linearGradient id="orb2" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#c084fc"/>
+      <stop offset="50%" stop-color="#8b5cf6"/>
+      <stop offset="100%" stop-color="#4f46e5"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="600" rx="32" fill="url(#bg2)"/>
+  <circle cx="200" cy="140" r="160" fill="#8b5cf6" fill-opacity="0.14"/>
+  <circle cx="620" cy="460" r="190" fill="#6366f1" fill-opacity="0.14"/>
+  <!-- Left Floating Notebook -->
+  <g transform="translate(115 155) rotate(-7)">
+    <rect width="230" height="295" rx="22" fill="#1e1b4b" stroke="#8b5cf6" stroke-opacity="0.45" stroke-width="2"/>
+    <rect x="26" y="34" width="110" height="14" rx="7" fill="#c4b5fd"/>
+    <rect x="26" y="68" width="178" height="10" rx="5" fill="#6366f1" fill-opacity="0.5"/>
+    <rect x="26" y="92" width="150" height="10" rx="5" fill="#6366f1" fill-opacity="0.35"/>
+    <rect x="26" y="116" width="165" height="10" rx="5" fill="#6366f1" fill-opacity="0.35"/>
+    <rect x="26" y="156" width="178" height="92" rx="14" fill="url(#card2)" stroke="#a78bfa" stroke-opacity="0.35"/>
+    <circle cx="64" cy="202" r="20" fill="#8b5cf6" fill-opacity="0.35"/>
+    <path d="M58 202l5 5 10-11" stroke="#e9d5ff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="98" y="188" width="84" height="10" rx="5" fill="#e9d5ff"/>
+    <rect x="98" y="208" width="62" height="8" rx="4" fill="#a78bfa" fill-opacity="0.7"/>
+  </g>
+  <!-- Center Glowing AI Spark Orb -->
+  <circle cx="405" cy="290" r="76" fill="#8b5cf6" fill-opacity="0.22"/>
+  <circle cx="405" cy="290" r="52" fill="url(#orb2)"/>
+  <path d="M405 256l7.5 22.5L435 286l-22.5 7.5L405 316l-7.5-22.5L375 286l22.5-7.5L405 256z" fill="#ffffff"/>
+  <circle cx="448" cy="245" r="7" fill="#fde68a"/>
+  <circle cx="358" cy="330" r="5" fill="#6ee7b7"/>
+  <!-- Right AI Study Pack & Flashcards -->
+  <g transform="translate(465 110) rotate(5)">
+    <rect width="230" height="150" rx="20" fill="#172554" stroke="#60a5fa" stroke-opacity="0.45" stroke-width="2"/>
+    <rect x="22" y="24" width="66" height="22" rx="11" fill="#f59e0b" fill-opacity="0.22"/>
+    <circle cx="36" cy="35" r="5" fill="#fbbf24"/>
+    <rect x="48" y="31" width="30" height="8" rx="4" fill="#fde68a"/>
+    <rect x="22" y="64" width="175" height="12" rx="6" fill="#e2e8f0"/>
+    <rect x="22" y="88" width="142" height="10" rx="5" fill="#94a3b8" fill-opacity="0.6"/>
+    <rect x="22" y="114" width="85" height="18" rx="9" fill="#10b981" fill-opacity="0.25"/>
+    <rect x="116" y="114" width="85" height="18" rx="9" fill="#6366f1" fill-opacity="0.3"/>
+  </g>
+  <g transform="translate(450 305) rotate(-3)">
+    <rect width="245" height="165" rx="22" fill="#0f172a" stroke="#10b981" stroke-opacity="0.5" stroke-width="2"/>
+    <circle cx="46" cy="48" r="20" fill="#10b981" fill-opacity="0.22"/>
+    <path d="M38 48h16M46 40v16" stroke="#34d399" stroke-width="3" stroke-linecap="round"/>
+    <rect x="80" y="36" width="128" height="11" rx="5.5" fill="#f1f5f9"/>
+    <rect x="80" y="56" width="94" height="8" rx="4" fill="#64748b"/>
+    <rect x="26" y="92" width="192" height="46" rx="14" fill="#1e293b"/>
+    <rect x="42" y="109" width="136" height="11" rx="5.5" fill="#6ee7b7"/>
+  </g>
+</svg>

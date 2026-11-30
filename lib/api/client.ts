@@ -31,8 +31,8 @@ apiClient.interceptors.response.use(
     if ((status === 401 || status === 403) && !isAuthEndpoint && typeof window !== "undefined") {
       if (status === 401) {
         useAuthStore.getState().logout();
-        if (!window.location.pathname.startsWith("/login")) {
-          window.location.href = "/login";
+        if (!window.location.pathname.startsWith("/superadmin/login")) {
+          window.location.href = "/superadmin/login";
         }
       }
     }

@@ -36,6 +36,15 @@ export function formatDateTime(value?: string | Date | null): string {
   return format(d, "MMM d, yyyy · h:mm a");
 }
 
+/** Returns today's calendar date as YYYY-MM-DD in local time. */
+export function getTodayIsoDate(): string {
+  const d = new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
 export function formatRelativeTime(value?: string | Date | null): string {
   if (!value) return "Never";
   const d = new Date(value);

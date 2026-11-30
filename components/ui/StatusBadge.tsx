@@ -60,16 +60,24 @@ const AUTO_TONE: Record<string, Tone> = {
   GRANT_HACKATHON: "amber",
 };
 
+type VariantOrTone = Tone | "neutral";
+
 export function StatusBadge({
   label,
+  status,
   tone,
+  variant,
   className,
 }: {
-  label: string;
+  label?: string;
+  status?: string;
   tone?: Tone;
+  variant?: VariantOrTone;
   className?: string;
 }) {
-  const resolved = tone || AUTO_TONE[String(label).toUpperCase()] || "slate";
+  const displayLabel = label ?? status ?? "";
+  const rawTone = tone ?? (variant === "neutral" ? "slate" : variant);
+  const resolved = rawTone || AUTO_TONE[String(displayLabel).toUpperCase()] || "slate";
   return (
     <span
       className={cn(
@@ -78,7 +86,7 @@ export function StatusBadge({
         className,
       )}
     >
-      {label.replace(/_/g, " ")}
+      {String(displayLabel).replace(/_/g, " ")}
     </span>
   );
 }

@@ -2,32 +2,23 @@
 
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { ShieldCheck } from "lucide-react";
-import { useAuthStore } from "@/store/auth.store";
+import { OnboardingGuideView } from "@/components/onboarding/OnboardingGuideView";
+import { useWebAuthStore } from "@/store/web-auth.store";
+import { getRoleHomeRoute } from "@/lib/auth/role-routing";
 
-export default function HomeRedirectPage() {
+export default function PublicHomePage() {
   const router = useRouter();
-  const hydrated = useAuthStore((s) => s.hydrated);
-  const accessToken = useAuthStore((s) => s.accessToken);
-  const user = useAuthStore((s) => s.user);
+  const hydrated = useWebAuthStore((s) => s.hydrated);
+  const accessToken = useWebAuthStore((s) => s.accessToken);
+  const user = useWebAuthStore((s) => s.user);
 
   useEffect(() => {
     if (!hydrated) return;
-    if (accessToken && user?.role === "SUPER_ADMIN") {
-      router.replace("/dashboard");
-    } else {
-      router.replace("/login");
+    // If an authenticated user opens the PWA from Home Screen, take them directly to their portal
+    if (accessToken && user && user.role !== "SUPER_ADMIN") {
+      router.replace(getRoleHomeRoute(user.role));
     }
   }, [hydrated, accessToken, user, router]);
 
-  return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-[#0B1120] text-white">
-      <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-indigo-500/20 ring-1 ring-indigo-400/30 animate-pulse">
-        <ShieldCheck className="h-7 w-7 text-indigo-400" />
-      </div>
-      <p className="mt-4 text-sm font-medium text-slate-300">
-        Initializing StudentSpark SuperAdmin...
-      </p>
-    </div>
-  );
+  return <OnboardingGuideView />;
 }

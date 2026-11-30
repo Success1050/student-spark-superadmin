@@ -1,0 +1,102 @@
+import { webApiClient } from "./web-client";
+import type { WebAuthUser, WebEntitlementsSnapshot } from "@/store/web-auth.store";
+
+export interface WebSessionResponse {
+  requiresOtp?: boolean;
+  tempTicket?: string;
+  maskedEmail?: string;
+  message?: string;
+  mustChangePassword?: boolean;
+  user?: WebAuthUser;
+  session?: {
+    access_token: string;
+    refresh_token?: string | null;
+    user?: WebAuthUser;
+  };
+}
+
+export const webAuthApi = {
+  login: (payload: { email: string; password: string }) =>
+    webApiClient.post<WebSessionResponse>("/auth/login", payload),
+
+  institutionLogin: (payload: {
+    identifier: string;
+    password: string;
+    schoolCode?: string;
+  }) =>
+    webApiClient.post<WebSessionResponse>("/auth/institution-login", payload),
+
+  verifyLoginOtp: (payload: { tempTicket: string; code: string }) =>
+    webApiClient.post<WebSessionResponse>("/auth/verify-login-otp", payload),
+
+  resendLoginOtp: (tempTicket: string) =>
+    webApiClient.post<{ tempTicket: string; message?: string }>(
+      "/auth/resend-login-otp",
+      { tempTicket },
+    ),
+
+  register: (payload: {
+    email: string;
+    password: string;
+    fullName: string;
+    referralCode?: string;
+    role: "STUDENT" | "TEACHER" | "PARENT";
+  }) => webApiClient.post<WebSessionResponse>("/auth/register", payload),
+
+  firstLoginChangePassword: (newPassword: string) =>
+    webApiClient.post<{ message?: string }>(
+      "/auth/first-login-change-password",
+      { newPassword },
+    ),
+
+  forgotPassword: (email: string) =>
+    webApiClient.post<{ message?: string }>("/auth/forgot-password", { email }),
+
+  lookupSchoolByCode: (code: string) =>
+    webApiClient.get<{
+      school: {
+        id: string;
+        name: string;
+        schoolCode: string;
+        institutionType?: string;
+        logoUrl?: string | null;
+      };
+    }>(`/schools/lookup/${encodeURIComponent(code.trim())}`),
+
+  lookupSugCampaign: (code: string) =>
+    webApiClient.get<{
+      campaign: {
+        id: string;
+        shortCode: string;
+        title?: string;
+        defaultLevel?: string;
+        school?: { id: string; name: string; schoolCode?: string };
+        department?: { id: string; name: string };
+        schoolClass?: { id: string; name: string };
+      };
+      departments: Array<{ id: string; name: string; code: string }>;
+      classes: Array<{
+        id: string;
+        name: string;
+        levelCode?: string;
+        departmentId?: string | null;
+      }>;
+    }>(`/schools/sug/lookup/${encodeURIComponent(code.trim().toUpperCase())}`),
+
+  fastOnboardSug: (payload: {
+    code: string;
+    fullName: string;
+    email: string;
+    matricNo?: string;
+    password: string;
+    departmentId?: string;
+    classId?: string;
+    level?: string;
+  }) =>
+    webApiClient.post<
+      WebSessionResponse & { message: string }
+    >("/schools/sug/fast-onboard", payload),
+
+  getEntitlements: () =>
+    webApiClient.get<WebEntitlementsSnapshot>("/auth/entitlements"),
+};
