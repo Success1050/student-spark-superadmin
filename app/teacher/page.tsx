@@ -247,7 +247,7 @@ export default function TeacherOverviewPage() {
           },
           {
             href: "/teacher/departmental-pq",
-            moduleKey: "DEPARTMENTAL_PQ_ARCHIVE",
+            moduleKey: "COURSE_REP_PORTAL",
             title: "Departmental Past Questions",
             desc: "Upload 10-yr past papers, generate AI workings & mark Lecturer Verified.",
             icon: Compass,
@@ -335,17 +335,7 @@ export default function TeacherOverviewPage() {
             <Link
               key={w.href}
               href={w.href}
-              onClick={(e) => {
-                if (locked) {
-                  e.preventDefault();
-                  guardModule(w.moduleKey, w.title);
-                }
-              }}
-              className={`group flex flex-col justify-between rounded-2xl border p-5 shadow-xs transition-all ${
-                locked
-                  ? "border-amber-300 dark:border-amber-700/70 bg-amber-50/40 dark:bg-amber-950/15 opacity-90 hover:border-amber-400"
-                  : "border-slate-200/80 dark:border-slate-800/80 bg-white dark:bg-slate-900 hover:-translate-y-0.5 hover:border-indigo-300 hover:shadow-md"
-              }`}
+              className="group flex flex-col justify-between rounded-2xl border border-slate-200/80 dark:border-slate-800/80 bg-white dark:bg-slate-900 hover:-translate-y-0.5 hover:border-indigo-300 hover:shadow-md p-5 shadow-xs transition-all"
             >
               <div>
                 <div className="flex items-start justify-between gap-2">
@@ -356,7 +346,7 @@ export default function TeacherOverviewPage() {
                   </div>
                   {locked && (
                     <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/20 px-2.5 py-0.5 text-[10px] font-extrabold text-amber-800 dark:text-amber-300">
-                      <Lock className="h-3 w-3" /> LOCKED
+                      <Lock className="h-3 w-3" /> UPGRADE
                     </span>
                   )}
                 </div>

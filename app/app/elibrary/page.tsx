@@ -165,14 +165,54 @@ export default function ELibraryPage() {
   const [tutorMessages, setTutorMessages] = useState<
     Array<{ role: "user" | "assistant"; content: string }>
   >([]);
+  const [bookTutorHydratedKey, setBookTutorHydratedKey] = useState("");
   const [askingTutor, setAskingTutor] = useState(false);
   const [revealedCheckpoints, setRevealedCheckpoints] = useState<Record<number, boolean>>({});
+
+  const bookTutorStorageKey = useMemo(
+    () =>
+      userId && readerDrm?.bookId
+        ? `studentspark_booktutor_${userId}_${readerDrm.bookId}`
+        : "",
+    [userId, readerDrm?.bookId],
+  );
+
+  useEffect(() => {
+    if (!bookTutorStorageKey) {
+      setBookTutorHydratedKey("");
+      return;
+    }
+    try {
+      const raw = localStorage.getItem(bookTutorStorageKey);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        setTutorMessages(Array.isArray(parsed) ? parsed : []);
+      } else {
+        setTutorMessages([]);
+      }
+    } catch {
+      setTutorMessages([]);
+    } finally {
+      setBookTutorHydratedKey(bookTutorStorageKey);
+    }
+  }, [bookTutorStorageKey]);
+
+  useEffect(() => {
+    if (!bookTutorStorageKey || bookTutorHydratedKey !== bookTutorStorageKey) return;
+    try {
+      localStorage.setItem(
+        bookTutorStorageKey,
+        JSON.stringify(tutorMessages.slice(-50)),
+      );
+    } catch {
+      // Ignore quota errors
+    }
+  }, [bookTutorStorageKey, bookTutorHydratedKey, tutorMessages]);
 
   const closeReader = () => {
     setReaderDrm(null);
     setReaderViewMode("AUTO");
     setTutorDrawerOpen(false);
-    setTutorMessages([]);
     setRevealedCheckpoints({});
   };
 
@@ -247,7 +287,6 @@ export default function ELibraryPage() {
       setReaderDrm(drm);
       setChapterIdx(0);
       setTutorDrawerOpen(false);
-      setTutorMessages([]);
       setRevealedCheckpoints({});
     } catch (err) {
       toast.error(extractWebApiError(err));
@@ -922,14 +961,25 @@ export default function ELibraryPage() {
                     {activeChapter ? `Ch. ${activeChapter.chapterNumber}: ${activeChapter.title}` : readerDrm.title}
                   </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setTutorDrawerOpen(false)}
-                  className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-700 cursor-pointer"
-                  aria-label="Close AI Tutor drawer"
-                >
-                  <X className="h-4 w-4" />
-                </button>
+                <div className="flex items-center gap-1.5">
+                  {tutorMessages.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setTutorMessages([])}
+                      className="rounded-lg px-2 py-1 text-[11px] font-bold text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-rose-500 cursor-pointer"
+                    >
+                      Clear
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setTutorDrawerOpen(false)}
+                    className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-700 cursor-pointer"
+                    aria-label="Close AI Tutor drawer"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
               </div>
 
               <div className="flex-1 space-y-3 overflow-y-auto p-4 text-xs">

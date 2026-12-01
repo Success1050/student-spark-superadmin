@@ -260,7 +260,7 @@ export default function SchoolAdminOverviewPage() {
       {
         key: "school-finance",
         href: "/school-finance",
-        moduleKey: "FINANCE_FEE_PORTAL",
+        moduleKey: "FEE_COLLECTION",
         category: "SETTINGS" as const,
         icon: CreditCard,
         accent: "bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300",
@@ -464,17 +464,7 @@ export default function SchoolAdminOverviewPage() {
             <Link
               key={mod.key}
               href={mod.href}
-              onClick={(e) => {
-                if (locked) {
-                  e.preventDefault();
-                  guardModule(mod.moduleKey, mod.title);
-                }
-              }}
-              className={`group flex flex-col justify-between rounded-2xl border p-5 shadow-xs transition-all duration-200 ${
-                locked
-                  ? "border-amber-300 dark:border-amber-700/70 bg-amber-50/40 dark:bg-amber-950/15 opacity-90 hover:border-amber-400"
-                  : "border-slate-200/80 dark:border-slate-800/80 bg-white dark:bg-slate-900/80 hover:-translate-y-0.5 hover:border-indigo-300 dark:hover:border-indigo-500/50 hover:shadow-md"
-              }`}
+              className="group flex flex-col justify-between rounded-2xl border border-slate-200/80 dark:border-slate-800/80 bg-white dark:bg-slate-900/80 hover:-translate-y-0.5 hover:border-indigo-300 dark:hover:border-indigo-500/50 hover:shadow-md p-5 shadow-xs transition-all duration-200"
             >
               <div>
                 <div className="flex items-start justify-between gap-2">
@@ -485,7 +475,7 @@ export default function SchoolAdminOverviewPage() {
                   </div>
                   {locked ? (
                     <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/20 px-2.5 py-0.5 text-[10px] font-extrabold text-amber-800 dark:text-amber-300">
-                      <Lock className="h-3 w-3" /> LOCKED
+                      <Lock className="h-3 w-3" /> UPGRADE
                     </span>
                   ) : (
                     <StatusBadge

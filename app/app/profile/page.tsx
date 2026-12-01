@@ -32,6 +32,7 @@ import { extractWebApiError, webApiClient } from "@/lib/api/web-client";
 import { launchPaystackCheckout } from "@/lib/utils/paystack-web";
 import { IosInstallGuideModal } from "@/components/pwa/PwaSupport";
 import { formatDate } from "@/lib/utils/format";
+import { useModuleGate } from "@/hooks/useEntitlements";
 
 async function cropImageToBlob(imageSrc: string, crop: Area): Promise<Blob> {
   const img = new Image();
@@ -69,6 +70,7 @@ function StudentProfileContent() {
   const queryClient = useQueryClient();
   const { user, entitlements, darkMode, toggleDarkMode, updateUser, setEntitlements, logout } =
     useWebAuthStore();
+  const { launchFreeMode } = useModuleGate();
   const userId = user?.id || "";
 
   const urlTab = String(searchParams.get("tab") || "").toUpperCase();
@@ -483,6 +485,11 @@ function StudentProfileContent() {
               <p className="mt-1 text-3xl font-extrabold">
                 {wallet?.balance ?? 0} Credits
               </p>
+              {wallet && !wallet.autoUse && (
+                <p className="mt-1.5 text-[11px] font-semibold text-amber-100">
+                  Auto-Use is OFF — turn it ON so your Spark Credits automatically pay when daily free allowances run out.
+                </p>
+              )}
             </div>
             <button
               type="button"
@@ -493,7 +500,7 @@ function StudentProfileContent() {
               }}
               className="rounded-xl bg-white/20 px-4 py-2 font-bold backdrop-blur-md cursor-pointer"
             >
-              Auto-Use: {wallet?.autoUse ? "ON" : "OFF"}
+              Auto-Use: {wallet ? (wallet.autoUse ? "ON" : "OFF") : "..."}
             </button>
           </div>
 
@@ -531,6 +538,17 @@ function StudentProfileContent() {
                   <Coins className="h-4 w-4 text-amber-500" />
                   What Spark Credits Pay For
                 </p>
+                <div
+                  className={`rounded-xl border px-3 py-2 text-[11px] leading-relaxed ${
+                    launchFreeMode
+                      ? "border-indigo-200 dark:border-indigo-500/30 bg-indigo-50/70 dark:bg-indigo-500/10 text-indigo-800 dark:text-indigo-200"
+                      : "border-emerald-200 dark:border-emerald-500/30 bg-emerald-50/70 dark:bg-emerald-500/10 text-emerald-800 dark:text-emerald-200"
+                  }`}
+                >
+                  {launchFreeMode
+                    ? "Free Launch Mode is currently active — all study tools are unlocked for free right now, so your Spark Credits stay untouched. Once Free Launch ends, credits automatically deduct after each feature's daily free allowance."
+                    : "Spark Credits deduct automatically once your daily free allowance for a feature is used (or immediately for 0-free-daily actions like Timed Mocks & Past Question Scans), with live balance updates."}
+                </div>
                 <div className="divide-y divide-slate-100 dark:divide-slate-800">
                   {(Array.isArray(wallet.costs)
                     ? wallet.costs.map((item: any, idx: number) => ({

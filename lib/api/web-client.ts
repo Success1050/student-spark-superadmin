@@ -27,6 +27,32 @@ type ActivityListener = (activeCount: number) => void;
 const activityListeners = new Set<ActivityListener>();
 let activeMutationCount = 0;
 
+export interface CreditSyncPayload {
+  balance?: number;
+  creditsSpent?: number;
+}
+type CreditSyncListener = (info?: CreditSyncPayload) => void;
+const creditSyncListeners = new Set<CreditSyncListener>();
+const CREDIT_CONSUMING_ENDPOINT_RE =
+  /\/(api\/(ai|tutor|notes|upload|study-plan)|note-study|learning|exam-tracks|drills|pq|adaptive-plan|games|arcade|credits)\b/i;
+
+export function subscribeCreditSync(listener: CreditSyncListener): () => void {
+  creditSyncListeners.add(listener);
+  return () => {
+    creditSyncListeners.delete(listener);
+  };
+}
+
+export function notifyCreditSync(info?: CreditSyncPayload): void {
+  creditSyncListeners.forEach((listener) => {
+    try {
+      listener(info);
+    } catch {
+      // ignore subscriber errors
+    }
+  });
+}
+
 function updateActiveMutations(delta: number) {
   activeMutationCount = Math.max(0, activeMutationCount + delta);
   activityListeners.forEach((listener) => {
@@ -195,6 +221,36 @@ async function webRequest<T = unknown>(
     }
 
     throw err;
+  }
+
+  if (method !== "GET" && method !== "HEAD") {
+    const bodyObj =
+      payload?.data && typeof payload.data === "object"
+        ? payload.data
+        : payload;
+    const balance =
+      typeof bodyObj?.creditsBalance === "number"
+        ? bodyObj.creditsBalance
+        : typeof bodyObj?.balanceAfter === "number"
+          ? bodyObj.balanceAfter
+          : typeof payload?.creditsBalance === "number"
+            ? payload.creditsBalance
+            : typeof payload?.balanceAfter === "number"
+              ? payload.balanceAfter
+              : undefined;
+    const creditsSpent =
+      typeof bodyObj?.creditsSpent === "number"
+        ? bodyObj.creditsSpent
+        : typeof payload?.creditsSpent === "number"
+          ? payload.creditsSpent
+          : undefined;
+    if (
+      balance !== undefined ||
+      (creditsSpent !== undefined && creditsSpent > 0) ||
+      CREDIT_CONSUMING_ENDPOINT_RE.test(cleanEndpoint)
+    ) {
+      notifyCreditSync({ balance, creditsSpent });
+    }
   }
 
   if (

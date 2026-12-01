@@ -33,6 +33,7 @@ const MODULE_LABELS: Record<string, string> = {
   AUTO_GRADING_REPORT_CARDS: "Grading & Report Cards",
   PARENT_TERMINAL_REPORTS: "Parent Portal & Reports",
   PROMOTIONS_ENGINE: "Class Promotions",
+  FEE_COLLECTION: "School Finance & Fee Collection",
   FINANCE_FEE_PORTAL: "School Finance & Bursary",
   STUDY_COMMUNITIES: "Study Communities & DMs",
   INTER_SCHOOL_OLYMPIADS: "Inter-School Olympiads",
@@ -42,11 +43,16 @@ const MODULE_LABELS: Record<string, string> = {
   SUG_GOVERNANCE: "SUG Hub & Elections",
   INSTITUTION_VACANCIES: "School Job Vacancies",
   DEPARTMENTAL_PQ_ARCHIVE: "10-Yr Departmental PQs",
+  AI_STUDY_TOOLS: "AI Tutor & Study Studio",
   AI_LIVE_STUDY_TOOLS: "AI Tutor & Study Tools",
   NOTES_AI: "AI Notes & Studio",
+  STUDY_PLANNER: "Study Planner & Exam Tracks",
   STUDY_PLANS: "Study Planner & Drills",
+  PQ_PREDICTOR: "Past Questions & AI Predictor",
   PAST_QUESTIONS: "Past Questions & Predictor",
+  VISION_OCR: "Scanned PDF Vision OCR",
   AI_TUTOR: "Personal AI Tutor",
+  GAMES_ARCADE: "Games Arcade",
   GAMIFIED_ARCADE: "Games Arcade",
   OPPORTUNITIES_HUB: "Scholarships & Opportunities",
 };
@@ -129,6 +135,32 @@ export function EnforcementModals() {
     }
   };
 
+  const handleEnableAutoUseAndContinue = async () => {
+    if (togglingAutoUse) return;
+    setTogglingAutoUse(true);
+    try {
+      await walletAndPlansApi.setCreditAutoUse(true);
+      invalidateWallet();
+      void queryClient.invalidateQueries({ queryKey: ["web", "credits"], refetchType: "all" });
+      void queryClient.invalidateQueries({ queryKey: ["web", "learning", "access"], refetchType: "all" });
+      void queryClient.invalidateQueries({ queryKey: ["web", "games", "access"], refetchType: "all" });
+      toast.success("Auto-Use Spark Credits enabled — tap again to continue!");
+      setActiveEvent(null);
+    } catch (err) {
+      toast.error(extractWebApiError(err));
+    } finally {
+      setTogglingAutoUse(false);
+    }
+  };
+
+  const resolvedBalance = wallet?.balance ?? activeEvent?.creditBalance ?? 0;
+  const resolvedCost = activeEvent?.creditCost ?? 1;
+  const resolvedAutoUse = Boolean(wallet?.autoUse ?? activeEvent?.autoUseCredits);
+  const canQuickEnableAutoUse =
+    Boolean(activeEvent?.canBuyCredits !== false) &&
+    resolvedBalance >= resolvedCost &&
+    !resolvedAutoUse;
+
   return (
     <>
       {/* 1. Full-screen Suspension Blocker */}
@@ -206,7 +238,68 @@ export function EnforcementModals() {
               </div>
             </div>
 
-            <div className="flex flex-col sm:flex-row gap-2">
+            {activeEvent.canBuyCredits && isStudent && (
+              <div className="rounded-2xl border border-slate-200 dark:border-slate-700 p-4 space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="inline-flex items-center gap-1.5 font-bold text-slate-700 dark:text-slate-200">
+                    <Coins className="h-4 w-4 text-amber-500" />
+                    Your Spark Credits Balance
+                  </span>
+                  <span className="font-mono font-extrabold text-sm text-indigo-600 dark:text-indigo-400">
+                    {resolvedBalance} credits
+                  </span>
+                </div>
+                {activeEvent.creditCost ? (
+                  <p className="text-[11px] text-slate-500">
+                    Action cost: <strong>{activeEvent.creditCost} Spark Credit{activeEvent.creditCost === 1 ? "" : "s"}</strong> per run.
+                  </p>
+                ) : null}
+                <div className="flex items-center justify-between gap-3 pt-1 border-t border-slate-100 dark:border-slate-800">
+                  <div>
+                    <p className="font-bold text-slate-800 dark:text-slate-100">Auto-use Spark Credits</p>
+                    <p className="text-[11px] text-slate-500">
+                      Automatically spend credits for extra actions
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={togglingAutoUse}
+                    onClick={() => void handleToggleAutoUse()}
+                    className={`rounded-xl px-3 py-1.5 font-bold text-white cursor-pointer ${
+                      resolvedAutoUse ? "bg-emerald-600" : "bg-slate-600"
+                    }`}
+                  >
+                    {togglingAutoUse ? "..." : resolvedAutoUse ? "ON" : "OFF"}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            <div className="flex flex-col sm:flex-row flex-wrap gap-2">
+              {canQuickEnableAutoUse && activeEvent.canBuyCredits && isStudent && (
+                <button
+                  type="button"
+                  disabled={togglingAutoUse}
+                  onClick={() => void handleEnableAutoUseAndContinue()}
+                  className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 px-4 py-2.5 font-bold text-white cursor-pointer"
+                >
+                  <Zap className="h-3.5 w-3.5" />
+                  {togglingAutoUse ? "Enabling..." : "Turn ON Auto-Use & Use Credits"}
+                </button>
+              )}
+              {isStudent && activeEvent.canBuyCredits && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveEvent(null);
+                    router.push("/app/profile?tab=CREDITS");
+                  }}
+                  className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 px-4 py-2.5 font-bold text-slate-950 cursor-pointer"
+                >
+                  <Coins className="h-3.5 w-3.5" />
+                  Top Up Credits
+                </button>
+              )}
               {isSchoolUser ? (
                 <button
                   type="button"
@@ -321,7 +414,18 @@ export function EnforcementModals() {
               </div>
             )}
 
-            <div className="flex flex-col sm:flex-row gap-2">
+            <div className="flex flex-col sm:flex-row flex-wrap gap-2">
+              {isStudent && canQuickEnableAutoUse && (
+                <button
+                  type="button"
+                  disabled={togglingAutoUse}
+                  onClick={() => void handleEnableAutoUseAndContinue()}
+                  className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 px-4 py-2.5 font-bold text-white cursor-pointer"
+                >
+                  <Zap className="h-3.5 w-3.5" />
+                  {togglingAutoUse ? "Enabling..." : "Turn ON Auto-Use & Use Credits"}
+                </button>
+              )}
               {isStudent && (
                 <>
                   {activeEvent.canBuyCredits !== false && (

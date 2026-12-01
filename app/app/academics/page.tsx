@@ -109,6 +109,7 @@ export default function StudentAcademicsPage() {
       }
     >
   >([]);
+  const [askHydratedKey, setAskHydratedKey] = useState("");
   const [asking, setAsking] = useState(false);
   const [generatingQuiz, setGeneratingQuiz] = useState(false);
 
@@ -192,10 +193,88 @@ export default function StudentAcademicsPage() {
   );
 
   useEffect(() => {
-    if (!activeNoteId && notes.length > 0) {
-      setActiveNoteId(notes[0].id);
+    if (!userId || notes.length === 0) return;
+    if (activeNoteId && notes.some((n) => n.id === activeNoteId)) return;
+    try {
+      const savedId = localStorage.getItem(`studentspark_academics_last_note_${userId}`);
+      if (savedId && notes.some((n) => n.id === savedId)) {
+        setActiveNoteId(savedId);
+        return;
+      }
+    } catch {
+      // Ignore storage errors
     }
-  }, [notes, activeNoteId]);
+    setActiveNoteId(notes[0].id);
+  }, [notes, activeNoteId, userId]);
+
+  useEffect(() => {
+    if (!userId || !activeNoteId) return;
+    try {
+      localStorage.setItem(`studentspark_academics_last_note_${userId}`, activeNoteId);
+    } catch {
+      // Ignore storage errors
+    }
+  }, [userId, activeNoteId]);
+
+  useEffect(() => {
+    if (!userId) return;
+    try {
+      const savedSubTab = localStorage.getItem(`studentspark_academics_last_subtab_${userId}`);
+      if (
+        savedSubTab === "SUMMARY" ||
+        savedSubTab === "FLASHCARDS" ||
+        savedSubTab === "FORMULAS" ||
+        savedSubTab === "ASK"
+      ) {
+        setNoteSubTab(savedSubTab);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }, [userId]);
+
+  useEffect(() => {
+    if (!userId) return;
+    try {
+      localStorage.setItem(`studentspark_academics_last_subtab_${userId}`, noteSubTab);
+    } catch {
+      // Ignore storage errors
+    }
+  }, [userId, noteSubTab]);
+
+  const askStorageKey = useMemo(
+    () => (userId && activeNote?.id ? `studentspark_asknote_${userId}_${activeNote.id}` : ""),
+    [userId, activeNote?.id],
+  );
+
+  useEffect(() => {
+    if (!askStorageKey) {
+      setAskHydratedKey("");
+      return;
+    }
+    try {
+      const raw = localStorage.getItem(askStorageKey);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        setAskHistory(Array.isArray(parsed) ? parsed : []);
+      } else {
+        setAskHistory([]);
+      }
+    } catch {
+      setAskHistory([]);
+    } finally {
+      setAskHydratedKey(askStorageKey);
+    }
+  }, [askStorageKey]);
+
+  useEffect(() => {
+    if (!askStorageKey || askHydratedKey !== askStorageKey) return;
+    try {
+      localStorage.setItem(askStorageKey, JSON.stringify(askHistory.slice(-50)));
+    } catch {
+      // Ignore quota errors
+    }
+  }, [askStorageKey, askHydratedKey, askHistory]);
 
   const {
     data: studyPackRes,
@@ -586,7 +665,6 @@ export default function StudentAcademicsPage() {
                           type="button"
                           onClick={() => {
                             setActiveNoteId(n.id);
-                            setAskHistory([]);
                             setCardIndex(0);
                             setCardFlipped(false);
                             setShowDocViewer(false);
@@ -1010,9 +1088,21 @@ export default function StudentAcademicsPage() {
 
                 {noteSubTab === "ASK" && (
                   <div className="space-y-4">
-                    {badgeTextFor("ask_note") && (
-                      <div className="flex justify-end">
-                        <PremiumLimitBadge text={badgeTextFor("ask_note")!} />
+                    {(badgeTextFor("ask_note") || askHistory.length > 0) && (
+                      <div className="flex items-center justify-end gap-2">
+                        {badgeTextFor("ask_note") && (
+                          <PremiumLimitBadge text={badgeTextFor("ask_note")!} />
+                        )}
+                        {askHistory.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => setAskHistory([])}
+                            className="inline-flex items-center gap-1 rounded-xl border border-slate-200 dark:border-slate-700 px-2.5 py-1 text-[11px] font-bold text-slate-500 hover:text-rose-500 cursor-pointer"
+                          >
+                            <Trash2 className="h-3 w-3" />
+                            Clear Chat
+                          </button>
+                        )}
                       </div>
                     )}
                     <div className="max-h-[360px] space-y-3 overflow-y-auto rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/50 p-4">

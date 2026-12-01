@@ -95,6 +95,7 @@ function AiTutorContent() {
   const [loading, setLoading] = useState(false);
   const [examLocked, setExamLocked] = useState(false);
   const [messages, setMessages] = useState<ChatMsg[]>([]);
+  const [hydratedStorageKey, setHydratedStorageKey] = useState<string>("");
   const hydratedParamsRef = useRef(false);
 
   const storageKey = useMemo(() => {
@@ -107,30 +108,61 @@ function AiTutorContent() {
   }, [userId, selectedNoteId, uploadedFileCtx?.fileName]);
 
   useEffect(() => {
-    if (!storageKey) return;
+    if (!storageKey) {
+      setHydratedStorageKey("");
+      return;
+    }
     try {
       const raw = localStorage.getItem(storageKey);
       if (raw) {
         const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed)) {
-          setMessages(parsed);
-          return;
-        }
+        setMessages(Array.isArray(parsed) ? parsed : []);
+      } else {
+        setMessages([]);
       }
-      setMessages([]);
     } catch {
       setMessages([]);
+    } finally {
+      setHydratedStorageKey(storageKey);
     }
   }, [storageKey]);
 
   useEffect(() => {
-    if (!storageKey) return;
+    if (!storageKey || hydratedStorageKey !== storageKey) return;
     try {
-      localStorage.setItem(storageKey, JSON.stringify(messages.slice(-40)));
+      localStorage.setItem(storageKey, JSON.stringify(messages.slice(-50)));
     } catch {
       // Ignore quota errors
     }
-  }, [storageKey, messages]);
+  }, [storageKey, hydratedStorageKey, messages]);
+
+  useEffect(() => {
+    if (!userId || !hydratedParamsRef.current) return;
+    try {
+      const key = `studentspark_aitutor_last_note_${userId}`;
+      if (selectedNoteId) {
+        localStorage.setItem(key, selectedNoteId);
+      } else {
+        localStorage.removeItem(key);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }, [userId, selectedNoteId]);
+
+  useEffect(() => {
+    if (!userId) return;
+    try {
+      const key = `studentspark_aitutor_file_${userId}`;
+      if (uploadedFileCtx) {
+        sessionStorage.setItem(key, JSON.stringify(uploadedFileCtx));
+      } else {
+        sessionStorage.removeItem(key);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }, [userId, uploadedFileCtx]);
 
   useEffect(() => {
     const checkLock = () => {
@@ -156,18 +188,38 @@ function AiTutorContent() {
   });
 
   useEffect(() => {
-    if (hydratedParamsRef.current) return;
+    if (hydratedParamsRef.current || !userId) return;
     hydratedParamsRef.current = true;
     const paramNote = searchParams.get("noteId");
     const paramTopic = searchParams.get("topic");
     const paramMode = searchParams.get("mode") as TutorMode | null;
-    if (paramNote) setSelectedNoteId(paramNote);
+    if (paramNote) {
+      setSelectedNoteId(paramNote);
+    } else {
+      try {
+        const savedNote = localStorage.getItem(`studentspark_aitutor_last_note_${userId}`);
+        if (savedNote) setSelectedNoteId(savedNote);
+      } catch {
+        // Ignore storage errors
+      }
+    }
+    try {
+      const savedFile = sessionStorage.getItem(`studentspark_aitutor_file_${userId}`);
+      if (savedFile) {
+        const parsed = JSON.parse(savedFile);
+        if (parsed?.fileName && parsed?.extractedText) {
+          setUploadedFileCtx(parsed);
+        }
+      }
+    } catch {
+      // Ignore storage errors
+    }
     if (paramMode && MODES.some((m) => m.id === paramMode)) setMode(paramMode);
     if (paramTopic) {
       setCustomContext((prev) => prev || `Topic focus: ${paramTopic}`);
       setInput(`Teach me "${paramTopic}" clearly with examples and exam tips.`);
     }
-  }, [searchParams]);
+  }, [searchParams, userId]);
 
   const handleFileUploadForTutor = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];

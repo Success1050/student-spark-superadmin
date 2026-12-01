@@ -72,6 +72,24 @@ export function dispatchHttp403Enforcement(
       isPlanExpired: Boolean(payload?.isPlanExpired ?? errObj?.isPlanExpired),
       isIndependent: Boolean(payload?.isIndependent ?? errObj?.isIndependent),
       tierName: payload?.tierName ?? errObj?.tierName ?? payload?.planName ?? null,
+      creditCost:
+        Number(payload?.creditCost ?? errObj?.creditCost ?? 0) || undefined,
+      creditBalance:
+        payload?.creditBalance !== undefined || errObj?.creditBalance !== undefined
+          ? Number(payload?.creditBalance ?? errObj?.creditBalance ?? 0)
+          : undefined,
+      canBuyCredits:
+        payload?.canBuyCredits !== undefined
+          ? Boolean(payload.canBuyCredits)
+          : errObj?.canBuyCredits !== undefined
+            ? Boolean(errObj.canBuyCredits)
+            : undefined,
+      autoUseCredits:
+        payload?.autoUseCredits !== undefined
+          ? Boolean(payload.autoUseCredits)
+          : errObj?.autoUseCredits !== undefined
+            ? Boolean(errObj.autoUseCredits)
+            : undefined,
       message,
     });
     return true;

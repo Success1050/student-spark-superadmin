@@ -49,6 +49,7 @@ import {
 import { useWebAuthStore } from "@/store/web-auth.store";
 import {
   logoutWebSession,
+  subscribeCreditSync,
   WEB_WS_BASE_URL,
   webApiClient,
 } from "@/lib/api/web-client";
@@ -62,6 +63,14 @@ import { cn } from "@/lib/utils/format";
 import { EnforcementModals } from "@/components/entitlements/EnforcementModals";
 import { useCreditWallet, useModuleGate } from "@/hooks/useEntitlements";
 import { startGlobalNavigation } from "@/components/ui/GlobalLoader";
+import { walletAndPlansApi } from "@/lib/api/student-social-campus.api";
+
+const CREDIT_ELIGIBLE_IND_KEYS = new Set([
+  "AI_STUDY_TOOLS",
+  "STUDY_PLANNER",
+  "PQ_PREDICTOR",
+  "GAMES_ARCADE",
+]);
 
 export interface PortalNavItem {
   href: string;
@@ -84,18 +93,18 @@ const PORTAL_ROOTS = new Set([
 
 const STUDENT_NAV: PortalNavItem[] = [
   { section: "Study Core", href: "/app", label: "Home & Overview", shortLabel: "Home", icon: Home },
-  { section: "Study Core", href: "/app/ai-tutor", label: "Personal AI Tutor", shortLabel: "AI Tutor", icon: Sparkles, instModuleKey: "AI_LIVE_STUDY_TOOLS", indModuleKey: "AI_TUTOR" },
-  { section: "Study Core", href: "/app/academics", label: "Notes, Studio & Quizzes", shortLabel: "Academics", icon: BookOpen, instModuleKey: "CLASS_NOTES", indModuleKey: "NOTES_AI" },
-  { section: "Study Core", href: "/app/exam-tracks", label: "Exam Tracks & Mocks", shortLabel: "Exams", icon: GraduationCap, indModuleKey: "STUDY_PLANS" },
-  { section: "Study Core", href: "/app/planner", label: "Planner & Drills", shortLabel: "Planner", icon: Calendar, instModuleKey: "AI_LIVE_STUDY_TOOLS", indModuleKey: "STUDY_PLANS" },
-  { section: "Study Core", href: "/app/past-questions", label: "Past Questions & AI", shortLabel: "PQs", icon: Compass, instModuleKey: "DEPARTMENTAL_PQ_ARCHIVE", indModuleKey: "PAST_QUESTIONS" },
-  { section: "Study Core", href: "/app/weekly-report", label: "Weekly Study Report", shortLabel: "Report", icon: BarChart3, indModuleKey: "STUDY_PLANS" },
-  { section: "Social & Arena", href: "/app/arcade", label: "Games Arcade", shortLabel: "Arcade", icon: Gamepad2, indModuleKey: "GAMIFIED_ARCADE" },
-  { section: "Social & Arena", href: "/app/tournaments", label: "School Olympiads", shortLabel: "Olympiad", icon: Trophy, instModuleKey: "INTER_SCHOOL_OLYMPIADS" },
+  { section: "Study Core", href: "/app/ai-tutor", label: "Personal AI Tutor", shortLabel: "AI Tutor", icon: Sparkles, instModuleKey: "AI_STUDY_TOOLS", indModuleKey: "AI_STUDY_TOOLS" },
+  { section: "Study Core", href: "/app/academics", label: "Notes, Studio & Quizzes", shortLabel: "Academics", icon: BookOpen, instModuleKey: "CLASS_NOTES", indModuleKey: "AI_STUDY_TOOLS" },
+  { section: "Study Core", href: "/app/exam-tracks", label: "Exam Tracks & Mocks", shortLabel: "Exams", icon: GraduationCap, indModuleKey: "STUDY_PLANNER" },
+  { section: "Study Core", href: "/app/planner", label: "Planner & Drills", shortLabel: "Planner", icon: Calendar, instModuleKey: "AI_STUDY_TOOLS", indModuleKey: "STUDY_PLANNER" },
+  { section: "Study Core", href: "/app/past-questions", label: "Past Questions & AI", shortLabel: "PQs", icon: Compass, instModuleKey: "COURSE_REP_PORTAL", indModuleKey: "PQ_PREDICTOR" },
+  { section: "Study Core", href: "/app/weekly-report", label: "Weekly Study Report", shortLabel: "Report", icon: BarChart3, indModuleKey: "STUDY_PLANNER" },
+  { section: "Social & Arena", href: "/app/arcade", label: "Games Arcade", shortLabel: "Arcade", icon: Gamepad2, instModuleKey: "GAMES_ARCADE", indModuleKey: "GAMES_ARCADE" },
+  { section: "Social & Arena", href: "/app/tournaments", label: "School Olympiads", shortLabel: "Olympiad", icon: Trophy, instModuleKey: "INTER_SCHOOL_OLYMPIADS", indModuleKey: "INTER_SCHOOL_OLYMPIADS" },
   { section: "Social & Arena", href: "/app/communities", label: "Communities & DMs", shortLabel: "Chat", icon: Users, instModuleKey: "STUDY_COMMUNITIES", indModuleKey: "STUDY_COMMUNITIES" },
   { section: "Social & Arena", href: "/app/elibrary", label: "E-Library & Bookstore", shortLabel: "Library", icon: Layers, instModuleKey: "ELIBRARY_MARKETPLACE", indModuleKey: "ELIBRARY_MARKETPLACE" },
   { section: "Campus & Account", href: "/app/campus", label: "Campus, SUG & Fees", shortLabel: "Campus", icon: Landmark },
-  { section: "Campus & Account", href: "/app/opportunities", label: "Scholarships & Jobs", shortLabel: "Opps", icon: Award, indModuleKey: "OPPORTUNITIES_HUB" },
+  { section: "Campus & Account", href: "/app/opportunities", label: "Scholarships & Jobs", shortLabel: "Opps", icon: Award },
   { section: "Campus & Account", href: "/schools", label: "Schools Directory", shortLabel: "Schools", icon: Building2 },
   { section: "Campus & Account", href: "/app/referrals", label: "Wallet & Credits", shortLabel: "Wallet", icon: Wallet },
   { section: "Campus & Account", href: "/app/profile", label: "Profile & Plans", shortLabel: "Account", icon: CreditCard },
@@ -119,7 +128,7 @@ const TEACHER_NAV: PortalNavItem[] = [
   { section: "Institution", href: "/teacher/academic-calendar", label: "Academic Calendar", shortLabel: "Calendar", icon: CalendarDays },
   { section: "Institution", href: "/schools", label: "Schools Directory", shortLabel: "Schools", icon: Building2 },
   { section: "Tertiary Hub", href: "/teacher/course-rep", label: "Course Rep & Venue Hub", shortLabel: "Course Rep", icon: Megaphone, instModuleKey: "COURSE_REP_PORTAL" },
-  { section: "Tertiary Hub", href: "/teacher/departmental-pq", label: "Departmental PQs", shortLabel: "Dept PQs", icon: Compass, instModuleKey: "DEPARTMENTAL_PQ_ARCHIVE" },
+  { section: "Tertiary Hub", href: "/teacher/departmental-pq", label: "Departmental PQs", shortLabel: "Dept PQs", icon: Compass, instModuleKey: "COURSE_REP_PORTAL" },
   { section: "Tertiary Hub", href: "/teacher/sug-hub", label: "SUG Hub & Elections", shortLabel: "SUG Hub", icon: Shield, instModuleKey: "SUG_GOVERNANCE" },
 ];
 
@@ -144,7 +153,7 @@ const ADMIN_NAV: PortalNavItem[] = [
   { section: "Operations", href: "/school-admin/opportunities", label: "Opportunities & Grants", shortLabel: "Opps", icon: Award },
   { section: "Operations", href: "/school-admin/broadcasts", label: "Broadcasts, Ads & Admissions", shortLabel: "Broadcasts", icon: Compass },
   { section: "Operations", href: "/school-admin/vacancies", label: "Job Vacancies", shortLabel: "Vacancies", icon: Landmark, instModuleKey: "INSTITUTION_VACANCIES" },
-  { section: "Operations", href: "/school-finance", label: "School Finance & Bursary", shortLabel: "Finance", icon: CreditCard, instModuleKey: "FINANCE_FEE_PORTAL" },
+  { section: "Operations", href: "/school-finance", label: "School Finance & Bursary", shortLabel: "Finance", icon: CreditCard, instModuleKey: "FEE_COLLECTION" },
   { section: "Operations", href: "/school-admin/referrals", label: "Refer & Earn", shortLabel: "Refer", icon: Wallet },
   { section: "Operations", href: "/school-admin/sug-hub", label: "SUG Roles & Elections", shortLabel: "SUG Hub", icon: Shield, instModuleKey: "SUG_GOVERNANCE" },
   { section: "Operations", href: "/school-admin/sug-continuity", label: "SUG & Continuity", shortLabel: "Continuity", icon: Shield, instModuleKey: "SUG_GOVERNANCE" },
@@ -152,11 +161,11 @@ const ADMIN_NAV: PortalNavItem[] = [
 ];
 
 const FINANCE_NAV: PortalNavItem[] = [
-  { section: "Bursar Desk", href: "/school-finance", label: "Finance Overview", shortLabel: "Overview", icon: Landmark, instModuleKey: "FINANCE_FEE_PORTAL" },
-  { section: "Collections", href: "/school-finance/transfers", label: "Transfers & CSV Reconcile", shortLabel: "Transfers", icon: CheckCircle2, instModuleKey: "FINANCE_FEE_PORTAL" },
-  { section: "Collections", href: "/school-finance/invoices", label: "Invoices, Walk-In & Receipts", shortLabel: "Invoices", icon: Receipt, instModuleKey: "FINANCE_FEE_PORTAL" },
-  { section: "Setup & Verify", href: "/school-finance/structures", label: "Fee Structures", shortLabel: "Fees", icon: CreditCard, instModuleKey: "FINANCE_FEE_PORTAL" },
-  { section: "Setup & Verify", href: "/school-finance/accounts", label: "Bank Accounts & QR Verify", shortLabel: "Accounts", icon: QrCode, instModuleKey: "FINANCE_FEE_PORTAL" },
+  { section: "Bursar Desk", href: "/school-finance", label: "Finance Overview", shortLabel: "Overview", icon: Landmark, instModuleKey: "FEE_COLLECTION" },
+  { section: "Collections", href: "/school-finance/transfers", label: "Transfers & CSV Reconcile", shortLabel: "Transfers", icon: CheckCircle2, instModuleKey: "FEE_COLLECTION" },
+  { section: "Collections", href: "/school-finance/invoices", label: "Invoices, Walk-In & Receipts", shortLabel: "Invoices", icon: Receipt, instModuleKey: "FEE_COLLECTION" },
+  { section: "Setup & Verify", href: "/school-finance/structures", label: "Fee Structures", shortLabel: "Fees", icon: CreditCard, instModuleKey: "FEE_COLLECTION" },
+  { section: "Setup & Verify", href: "/school-finance/accounts", label: "Bank Accounts & QR Verify", shortLabel: "Accounts", icon: QrCode, instModuleKey: "FEE_COLLECTION" },
   { section: "Advisories & Feed", href: "/school-finance/broadcasts", label: "HQ Broadcasts", shortLabel: "Broadcasts", icon: Megaphone },
   { section: "Advisories & Feed", href: "/school-finance/opportunities", label: "Opportunities & Events", shortLabel: "Opportunities", icon: Compass },
 ];
@@ -436,10 +445,20 @@ export function WebPortalShell({ children }: { children: React.ReactNode }) {
         queryClient.setQueryData(["web", "credits", "wallet"], (prev: any) =>
           prev ? { ...prev, balance: payload.balance } : prev,
         );
+        queryClient.setQueryData(["web", "learning", "access"], (prev: any) =>
+          prev ? { ...prev, creditBalance: payload.balance } : prev,
+        );
+        if (payload?.kind === "SPEND" && Number(payload?.delta) < 0) {
+          const spentAbs = Math.abs(Number(payload.delta));
+          toast.info(
+            `-${spentAbs} Spark Credit${spentAbs === 1 ? "" : "s"} · ${payload.balance} left`,
+            { duration: 2800 },
+          );
+        }
       }
-      void queryClient.invalidateQueries({ queryKey: ["web", "credits"] });
-      void queryClient.invalidateQueries({ queryKey: ["web", "learning", "access"] });
-      void queryClient.invalidateQueries({ queryKey: ["web", "games", "access"] });
+      void queryClient.invalidateQueries({ queryKey: ["web", "credits"], refetchType: "all" });
+      void queryClient.invalidateQueries({ queryKey: ["web", "learning", "access"], refetchType: "all" });
+      void queryClient.invalidateQueries({ queryKey: ["web", "games", "access"], refetchType: "all" });
     });
 
     socket.on("session:revoked", () => {
@@ -452,6 +471,22 @@ export function WebPortalShell({ children }: { children: React.ReactNode }) {
       socket.disconnect();
     };
   }, [accessToken, user, logout, router, queryClient]);
+
+  useEffect(() => {
+    return subscribeCreditSync((info) => {
+      if (typeof info?.balance === "number") {
+        queryClient.setQueryData(["web", "credits", "wallet"], (prev: any) =>
+          prev ? { ...prev, balance: info.balance } : prev,
+        );
+        queryClient.setQueryData(["web", "learning", "access"], (prev: any) =>
+          prev ? { ...prev, creditBalance: info.balance } : prev,
+        );
+      }
+      void queryClient.invalidateQueries({ queryKey: ["web", "credits"], refetchType: "all" });
+      void queryClient.invalidateQueries({ queryKey: ["web", "learning", "access"], refetchType: "all" });
+      void queryClient.invalidateQueries({ queryKey: ["web", "games", "access"], refetchType: "all" });
+    });
+  }, [queryClient]);
 
   const handleOpenNotifications = () => {
     setNotifOpen((v) => !v);
@@ -542,16 +577,14 @@ export function WebPortalShell({ children }: { children: React.ReactNode }) {
                 const active = isNavItemActive(pathname, item.href);
                 const gateKey = isInstitutional ? item.instModuleKey : item.indModuleKey;
                 const locked = isModuleLocked(gateKey);
+                const isCreditEligible = Boolean(
+                  !isInstitutional && gateKey && CREDIT_ELIGIBLE_IND_KEYS.has(gateKey),
+                );
                 return (
                   <Link
                     key={item.href}
                     href={item.href}
-                    onClick={(e) => {
-                      if (locked) {
-                        e.preventDefault();
-                        guardModule(gateKey, item.label);
-                        return;
-                      }
+                    onClick={() => {
                       if (item.href !== pathname) {
                         startGlobalNavigation(item.label);
                       }
@@ -561,9 +594,7 @@ export function WebPortalShell({ children }: { children: React.ReactNode }) {
                       "group flex items-center gap-2.5 rounded-xl px-3 py-2 text-[13px] font-semibold transition-all",
                       active
                         ? "bg-indigo-600 text-white shadow-sm shadow-indigo-600/25"
-                        : locked
-                          ? "text-amber-700/80 dark:text-amber-300/80 bg-amber-50/40 dark:bg-amber-950/15 hover:bg-amber-50 dark:hover:bg-amber-950/30"
-                          : "text-slate-600 dark:text-slate-300 hover:bg-slate-100/90 dark:hover:bg-slate-800/70 hover:text-slate-900 dark:hover:text-white",
+                        : "text-slate-600 dark:text-slate-300 hover:bg-slate-100/90 dark:hover:bg-slate-800/70 hover:text-slate-900 dark:hover:text-white",
                     )}
                   >
                     <Icon
@@ -571,14 +602,21 @@ export function WebPortalShell({ children }: { children: React.ReactNode }) {
                         "h-4 w-4 shrink-0 transition-colors",
                         active
                           ? "text-white"
-                          : locked
-                            ? "text-amber-500"
-                            : "text-slate-400 group-hover:text-indigo-600 dark:group-hover:text-indigo-400",
+                          : "text-slate-400 group-hover:text-indigo-600 dark:group-hover:text-indigo-400",
                       )}
                     />
                     <span className="truncate flex-1">{item.label}</span>
-                    {locked && (
-                      <Lock className="h-3.5 w-3.5 shrink-0 text-amber-500" />
+                    {locked && !active && (
+                      isCreditEligible ? (
+                        <span className="shrink-0 rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[9px] font-extrabold text-amber-700 dark:text-amber-300">
+                          Credits
+                        </span>
+                      ) : (
+                        <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-slate-200/80 dark:bg-slate-800 px-1.5 py-0.5 text-[9px] font-bold text-slate-600 dark:text-slate-300">
+                          <Lock className="h-2.5 w-2.5" />
+                          Pro
+                        </span>
+                      )
                     )}
                   </Link>
                 );
@@ -782,6 +820,91 @@ export function WebPortalShell({ children }: { children: React.ReactNode }) {
         </header>
 
         <main className="mx-auto w-full max-w-7xl flex-1 p-4 sm:p-6 lg:p-8 space-y-6">
+          {(() => {
+            const activeNavItem = navItems.find((i) => isNavItemActive(pathname, i.href));
+            const activeGateKey = isInstitutional
+              ? activeNavItem?.instModuleKey
+              : activeNavItem?.indModuleKey;
+            const activeRouteLocked = isModuleLocked(activeGateKey);
+            if (!activeNavItem || !activeRouteLocked) return null;
+            const isCreditEligible = Boolean(
+              !isInstitutional && activeGateKey && CREDIT_ELIGIBLE_IND_KEYS.has(activeGateKey),
+            );
+            const balance = wallet?.balance ?? 0;
+            const autoUseOff = Boolean(wallet && !wallet.autoUse && balance > 0);
+            if (isCreditEligible) {
+              return (
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-indigo-200 dark:border-indigo-500/30 bg-indigo-50/70 dark:bg-indigo-950/30 px-4 py-3 text-xs">
+                  <div className="flex items-center gap-2.5 text-indigo-900 dark:text-indigo-200">
+                    <Coins className="h-4 w-4 shrink-0 text-amber-500" />
+                    <span>
+                      <strong>{activeNavItem.label}</strong> is outside your base plan, but you can run actions using{" "}
+                      <strong>Spark Credits</strong> ({balance} credit{balance === 1 ? "" : "s"} available) or upgrade.
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {autoUseOff && (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          try {
+                            await walletAndPlansApi.setCreditAutoUse(true);
+                            toast.success("Auto-Use Spark Credits turned ON!");
+                            void queryClient.invalidateQueries({ queryKey: ["web", "credits"], refetchType: "all" });
+                            void queryClient.invalidateQueries({ queryKey: ["web", "learning", "access"], refetchType: "all" });
+                            void queryClient.invalidateQueries({ queryKey: ["web", "games", "access"], refetchType: "all" });
+                          } catch {
+                            toast.error("Could not update Auto-Use setting.");
+                          }
+                        }}
+                        className="rounded-xl bg-emerald-600 hover:bg-emerald-500 px-3 py-1.5 font-bold text-white cursor-pointer"
+                      >
+                        Turn ON Auto-Use
+                      </button>
+                    )}
+                    <Link
+                      href="/app/profile?tab=CREDITS"
+                      className="rounded-xl bg-amber-500 hover:bg-amber-400 px-3 py-1.5 font-bold text-slate-950"
+                    >
+                      Spark Credits
+                    </Link>
+                    <Link
+                      href="/app/profile?tab=PLANS"
+                      className="rounded-xl border border-indigo-300 dark:border-indigo-700 bg-white dark:bg-slate-900 px-3 py-1.5 font-bold text-indigo-600 dark:text-indigo-300"
+                    >
+                      Upgrade Plan
+                    </Link>
+                  </div>
+                </div>
+              );
+            }
+            return (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 dark:border-amber-500/30 bg-amber-50/70 dark:bg-amber-950/30 px-4 py-3 text-xs">
+                <div className="flex items-center gap-2.5 text-amber-900 dark:text-amber-200">
+                  <Lock className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                  <span>
+                    <strong>{activeNavItem.label}</strong> is in view-only preview on your current plan — actions require upgrading or renewing.
+                  </span>
+                </div>
+                {isInstitutional ? (
+                  <button
+                    type="button"
+                    onClick={() => guardModule(activeGateKey, activeNavItem.label)}
+                    className="rounded-xl bg-amber-600 hover:bg-amber-500 px-3 py-1.5 font-bold text-white cursor-pointer"
+                  >
+                    Unlock Module
+                  </button>
+                ) : (
+                  <Link
+                    href="/app/profile?tab=PLANS"
+                    className="rounded-xl bg-amber-600 hover:bg-amber-500 px-3 py-1.5 font-bold text-white"
+                  >
+                    Upgrade Plan
+                  </Link>
+                )}
+              </div>
+            );
+          })()}
           {children}
         </main>
       </div>

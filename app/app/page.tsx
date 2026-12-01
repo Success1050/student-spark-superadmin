@@ -61,8 +61,8 @@ export default function StudentPortalHomePage() {
     {
       id: "ai-tutor",
       href: "/app/ai-tutor",
-      instKey: "AI_LIVE_STUDY_TOOLS",
-      indKey: "AI_TUTOR",
+      instKey: "AI_STUDY_TOOLS",
+      indKey: "AI_STUDY_TOOLS",
       title: "Personal AI Study Tutor",
       desc: "5 study modes (Simple, Deep Dive, Quiz Me, Exam Tips) with note context & TTS",
       icon: Sparkles,
@@ -73,7 +73,7 @@ export default function StudentPortalHomePage() {
       id: "academics",
       href: "/app/academics",
       instKey: "CLASS_NOTES",
-      indKey: "NOTES_AI",
+      indKey: "AI_STUDY_TOOLS",
       title: "AI Study Studio & Quizzes",
       desc: "Upload PDFs/slides, generate summaries, flashcards, TTS audio & Ask Note AI",
       icon: BookOpen,
@@ -83,7 +83,7 @@ export default function StudentPortalHomePage() {
     {
       id: "exam-tracks",
       href: "/app/exam-tracks",
-      indKey: "STUDY_PLANS",
+      indKey: "STUDY_PLANNER",
       title: "Exam Tracks & Mock CBT",
       desc: isTertiary
         ? "JAMB, WAEC, NECO, Post-UTME & University syllabus drills & timed mocks"
@@ -95,8 +95,8 @@ export default function StudentPortalHomePage() {
     {
       id: "planner",
       href: "/app/planner",
-      instKey: "AI_LIVE_STUDY_TOOLS",
-      indKey: "STUDY_PLANS",
+      instKey: "AI_STUDY_TOOLS",
+      indKey: "STUDY_PLANNER",
       title: "Adaptive Planner & Drills",
       desc: "Exam-date timetable, Pomodoro timer, daily drills & weekly report PNG",
       icon: Calendar,
@@ -106,8 +106,8 @@ export default function StudentPortalHomePage() {
     {
       id: "past-questions",
       href: "/app/past-questions",
-      instKey: "DEPARTMENTAL_PQ_ARCHIVE",
-      indKey: "PAST_QUESTIONS",
+      instKey: "COURSE_REP_PORTAL",
+      indKey: "PQ_PREDICTOR",
       title: !isInstitutional
         ? "PQ Predictor & Exam Bank"
         : isTertiary
@@ -125,7 +125,8 @@ export default function StudentPortalHomePage() {
     {
       id: "arcade",
       href: "/app/arcade",
-      indKey: "GAMIFIED_ARCADE",
+      instKey: "GAMES_ARCADE",
+      indKey: "GAMES_ARCADE",
       title: "Educative Games Arcade",
       desc: "Speed Math, Memory Match, Scramble, Order It, 1v1 & Group Battles",
       icon: Gamepad2,
@@ -151,6 +152,7 @@ export default function StudentPortalHomePage() {
       id: "tournaments",
       href: "/app/tournaments",
       instKey: "INTER_SCHOOL_OLYMPIADS",
+      indKey: "INTER_SCHOOL_OLYMPIADS",
       title: !isInstitutional ? "National Open Olympiads" : "Inter-School Olympiads",
       desc: !isInstitutional
         ? "Compete in live open tournaments & earn Scholar Ladder XP"
@@ -175,7 +177,6 @@ export default function StudentPortalHomePage() {
     {
       id: "opportunities",
       href: "/app/opportunities",
-      indKey: "OPPORTUNITIES_HUB",
       title: "Opportunities, Jobs & News",
       desc: "Curated scholarships, online jobs, grants, hackathons & education news",
       icon: Award,
@@ -408,22 +409,17 @@ export default function StudentPortalHomePage() {
             const Icon = mod.icon;
             const gateKey = isInstitutional ? mod.instKey : mod.indKey;
             const locked = isModuleLocked(gateKey);
+            const isCreditEligible = Boolean(
+              !isInstitutional &&
+              gateKey &&
+              ["AI_STUDY_TOOLS", "STUDY_PLANNER", "PQ_PREDICTOR", "GAMES_ARCADE"].includes(gateKey),
+            );
             return (
               <Link
                 key={mod.id}
                 id={mod.id}
                 href={mod.href}
-                onClick={(e) => {
-                  if (locked) {
-                    e.preventDefault();
-                    guardModule(gateKey, mod.title);
-                  }
-                }}
-                className={`group rounded-2xl border p-5 shadow-xs transition-all ${
-                  locked
-                    ? "border-amber-300 dark:border-amber-700 bg-amber-50/40 dark:bg-amber-950/15"
-                    : "border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/80 hover:border-indigo-400/70"
-                }`}
+                className="group rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/80 hover:border-indigo-400/70 p-5 shadow-xs transition-all"
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex items-center gap-3">
@@ -437,9 +433,15 @@ export default function StudentPortalHomePage() {
                     </h3>
                   </div>
                   {locked && (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/20 px-2 py-0.5 text-[10px] font-extrabold text-amber-800 dark:text-amber-300">
-                      <Lock className="h-3 w-3" /> LOCKED
-                    </span>
+                    isCreditEligible ? (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-indigo-500/15 px-2 py-0.5 text-[10px] font-extrabold text-indigo-700 dark:text-indigo-300">
+                        CREDITS / PRO
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/20 px-2 py-0.5 text-[10px] font-extrabold text-amber-800 dark:text-amber-300">
+                        <Lock className="h-3 w-3" /> UPGRADE
+                      </span>
+                    )
                   )}
                 </div>
                 <p className="mt-3 text-xs leading-relaxed text-slate-500 dark:text-slate-400">

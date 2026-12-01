@@ -1,5 +1,5 @@
 import { get, set } from "idb-keyval";
-import { WEB_API_BASE_URL, webApiClient } from "./web-client";
+import { notifyCreditSync, WEB_API_BASE_URL, webApiClient } from "./web-client";
 import { useWebAuthStore } from "@/store/web-auth.store";
 import { dispatchHttp403Enforcement } from "./enforcement-events";
 
@@ -84,6 +84,7 @@ export function uploadNoteWithProgress(params: {
       }
       const data = body?.data ?? body;
       if (xhr.status >= 200 && xhr.status < 300) {
+        notifyCreditSync();
         resolve({ noteId: data?.noteId || "" });
         return;
       }
