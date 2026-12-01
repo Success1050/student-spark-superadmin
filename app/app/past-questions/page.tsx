@@ -42,6 +42,7 @@ export default function PastQuestionsPage() {
   const user = useWebAuthStore((s) => s.user);
   const entitlements = useWebAuthStore((s) => s.entitlements);
   const userId = user?.id || "";
+  const isIndependent = !user?.schoolId;
   const isTertiary = Boolean(
     entitlements?.isTertiary ?? isTertiaryInstitution(user?.institutionType),
   );
@@ -64,8 +65,13 @@ export default function PastQuestionsPage() {
   // Departmental PQ state
   const [deptSearch, setDeptSearch] = useState("");
   const [deptScope, setDeptScope] = useState<"MY_SCHOOL" | "ALL_UNIVERSITIES">(
-    "MY_SCHOOL",
+    isIndependent ? "ALL_UNIVERSITIES" : "MY_SCHOOL",
   );
+  useEffect(() => {
+    if (isIndependent && deptScope === "MY_SCHOOL") {
+      setDeptScope("ALL_UNIVERSITIES");
+    }
+  }, [isIndependent, deptScope]);
   const [deptCourseFilter, setDeptCourseFilter] = useState("");
   const [deptYearFilter, setDeptYearFilter] = useState("");
   const [uploadDeptOpen, setUploadDeptOpen] = useState(false);
@@ -242,9 +248,11 @@ export default function PastQuestionsPage() {
             Past Questions &amp; AI Predictor
           </h1>
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            {isTertiary
-              ? "Scan past papers, view recurring high-probability topics, and solve 10-year departmental PQs."
-              : "Scan past exam papers, view recurring high-probability topics, and practice school exam archives."}
+            {isIndependent
+              ? "Scan past exam papers, view recurring high-probability topics, and practice public exam archives."
+              : isTertiary
+                ? "Scan past papers, view recurring high-probability topics, and solve 10-year departmental PQs."
+                : "Scan past exam papers, view recurring high-probability topics, and practice school exam archives."}
           </p>
         </div>
 
@@ -269,7 +277,11 @@ export default function PastQuestionsPage() {
                 : "text-slate-600 dark:text-slate-300"
             }`}
           >
-            {isTertiary ? "10-Yr Departmental PQs" : "10-Yr School PQ Bank"}
+            {isIndependent
+              ? "10-Yr Exam PQ Bank"
+              : isTertiary
+                ? "10-Yr Departmental PQs"
+                : "10-Yr School PQ Bank"}
           </button>
         </div>
       </div>
@@ -548,9 +560,13 @@ export default function PastQuestionsPage() {
                   onChange={(e) => setDeptScope(e.target.value as any)}
                   className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 font-semibold"
                 >
-                  <option value="MY_SCHOOL">My School</option>
+                  {!isIndependent && <option value="MY_SCHOOL">My School</option>}
                   <option value="ALL_UNIVERSITIES">
-                    {isTertiary ? "All Universities" : "All Schools"}
+                    {isIndependent
+                      ? "All Public Exam Banks"
+                      : isTertiary
+                        ? "All Universities"
+                        : "All Schools"}
                   </option>
                 </select>
               </div>

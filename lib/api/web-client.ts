@@ -23,6 +23,31 @@ export interface WebApiError extends Error {
 
 let sessionExpiring = false;
 
+type ActivityListener = (activeCount: number) => void;
+const activityListeners = new Set<ActivityListener>();
+let activeMutationCount = 0;
+
+function updateActiveMutations(delta: number) {
+  activeMutationCount = Math.max(0, activeMutationCount + delta);
+  activityListeners.forEach((listener) => {
+    try {
+      listener(activeMutationCount);
+    } catch {
+      // ignore subscriber errors
+    }
+  });
+}
+
+export function subscribeGlobalWebActivity(
+  listener: ActivityListener,
+): () => void {
+  activityListeners.add(listener);
+  listener(activeMutationCount);
+  return () => {
+    activityListeners.delete(listener);
+  };
+}
+
 function handleExpiredSession(errorCode?: string) {
   if (sessionExpiring || typeof window === "undefined") return;
   sessionExpiring = true;
@@ -72,12 +97,20 @@ async function webRequest<T = unknown>(
     headers.set("x-school-id", activeSchoolId);
   }
 
+  const method = String(options.method || "GET").toUpperCase();
+  const isSilentTelemetry = /\/(click|read|motivation-gen)(\?|$)/i.test(
+    cleanEndpoint,
+  );
+  const trackAsAction =
+    method !== "GET" && method !== "HEAD" && !isSilentTelemetry;
+
   const controller = new AbortController();
   const timeoutMs = options.timeoutMs ?? 25_000;
   const timer = setTimeout(() => controller.abort(), timeoutMs);
 
   let response: Response;
   let payload: any = {};
+  if (trackAsAction) updateActiveMutations(1);
   try {
     response = await fetch(url, {
       ...options,
@@ -96,6 +129,7 @@ async function webRequest<T = unknown>(
     );
   } finally {
     clearTimeout(timer);
+    if (trackAsAction) updateActiveMutations(-1);
   }
 
   if (!response.ok) {

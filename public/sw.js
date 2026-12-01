@@ -1,5 +1,6 @@
-const CACHE_NAME = "studentspark-pwa-v1";
+const CACHE_NAME = "studentspark-pwa-v2";
 const STATIC_ASSETS = [
+  "/logo/adaptive-icon.png",
   "/icons/icon-192.png",
   "/icons/icon-512.png",
   "/icons/apple-touch-icon.png",
@@ -51,8 +52,9 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Cache-first for static brand icons & onboarding art
+  // Cache-first for static brand icons, logos & onboarding art
   if (
+    url.pathname.startsWith("/logo/") ||
     url.pathname.startsWith("/icons/") ||
     url.pathname.startsWith("/images/onboarding/")
   ) {

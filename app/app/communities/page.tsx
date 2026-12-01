@@ -10,6 +10,8 @@ import {
   BellOff,
   BellRing,
   Calculator,
+  Check,
+  CheckCheck,
   CornerUpLeft,
   Flame,
   Gamepad2,
@@ -17,6 +19,7 @@ import {
   Hash,
   KeyRound,
   ListOrdered,
+  Loader2,
   LogOut,
   MessageCircle,
   Mic,
@@ -125,6 +128,53 @@ const CHAT_GAMES_CATALOG: ChatGameItem[] = [
 
 const QUICK_REACTIONS = ["👍", "🔥", "❤️", "💡", "👏"];
 
+function MessageStatusTick({
+  isDm,
+  readAt,
+  deliveredAt,
+  onAccent = true,
+}: {
+  isDm: boolean;
+  readAt?: string | null;
+  deliveredAt?: string | null;
+  onAccent?: boolean;
+}) {
+  if (!isDm) {
+    return (
+      <span title="Sent" className="inline-flex items-center">
+        <Check
+          className={`h-3.5 w-3.5 ${onAccent ? "text-white/75" : "text-slate-400"}`}
+        />
+      </span>
+    );
+  }
+  if (readAt) {
+    return (
+      <span title="Seen" className="inline-flex items-center">
+        <CheckCheck
+          className={`h-3.5 w-3.5 ${onAccent ? "text-sky-300" : "text-sky-500"}`}
+        />
+      </span>
+    );
+  }
+  if (deliveredAt) {
+    return (
+      <span title="Delivered" className="inline-flex items-center">
+        <CheckCheck
+          className={`h-3.5 w-3.5 ${onAccent ? "text-white/75" : "text-slate-400"}`}
+        />
+      </span>
+    );
+  }
+  return (
+    <span title="Sent" className="inline-flex items-center">
+      <Check
+        className={`h-3.5 w-3.5 ${onAccent ? "text-white/75" : "text-slate-400"}`}
+      />
+    </span>
+  );
+}
+
 function CommunitiesContent() {
   const router = useRouter();
   const pathname = usePathname();
@@ -132,6 +182,7 @@ function CommunitiesContent() {
   const queryClient = useQueryClient();
   const accessToken = useWebAuthStore((s) => s.accessToken);
   const user = useWebAuthStore((s) => s.user);
+  const isIndependent = !user?.schoolId;
   const [isGamePickerOpen, setIsGamePickerOpen] = useState(false);
   const [sendingGameInvite, setSendingGameInvite] = useState<string | null>(null);
 
@@ -140,7 +191,7 @@ function CommunitiesContent() {
   const paramChannelId = searchParams.get("channelId");
 
   const [zone, setZone] = useState<"MY_CAMPUS" | "CROSS_SCHOOL" | "DMS" | "PEERS">(() =>
-    paramTab === "DMS" || paramDmId ? "DMS" : "MY_CAMPUS",
+    paramTab === "DMS" || paramDmId ? "DMS" : isIndependent ? "CROSS_SCHOOL" : "MY_CAMPUS",
   );
   const [activeChannelId, setActiveChannelId] = useState<string | null>(paramChannelId);
   const [activeDmId, setActiveDmId] = useState<string | null>(paramDmId);
@@ -154,12 +205,35 @@ function CommunitiesContent() {
   const [replyTo, setReplyTo] = useState<any | null>(null);
   const [lightboxImg, setLightboxImg] = useState<string | null>(null);
 
+  // Action loading states
+  const [joiningCommId, setJoiningCommId] = useState<string | null>(null);
+  const [mutingCommId, setMutingCommId] = useState<string | null>(null);
+  const [leavingCommId, setLeavingCommId] = useState<string | null>(null);
+  const [joiningByCode, setJoiningByCode] = useState(false);
+  const [startingDmUserId, setStartingDmUserId] = useState<string | null>(null);
+  const [sendingText, setSendingText] = useState(false);
+  const [uploadingAttachment, setUploadingAttachment] = useState(false);
+
   // Create Community & Channel Modals
   const [createCommOpen, setCreateCommOpen] = useState(false);
   const [newCommName, setNewCommName] = useState("");
   const [newCommDesc, setNewCommDesc] = useState("");
-  const [newCommZone, setNewCommZone] = useState<"MY_CAMPUS" | "CROSS_SCHOOL">("MY_CAMPUS");
+  const [newCommZone, setNewCommZone] = useState<"MY_CAMPUS" | "CROSS_SCHOOL">(
+    isIndependent ? "CROSS_SCHOOL" : "MY_CAMPUS",
+  );
   const [creatingComm, setCreatingComm] = useState(false);
+
+  useEffect(() => {
+    if (isIndependent && zone === "MY_CAMPUS") {
+      setZone("CROSS_SCHOOL");
+    }
+    if (isIndependent && newCommZone === "MY_CAMPUS") {
+      setNewCommZone("CROSS_SCHOOL");
+    }
+    if (isIndependent && peerScope === "MY_CAMPUS") {
+      setPeerScope("ALL");
+    }
+  }, [isIndependent, zone, newCommZone, peerScope]);
 
   const [createChanForComm, setCreateChanForComm] = useState<any | null>(null);
   const [newChanName, setNewChanName] = useState("");
@@ -185,13 +259,13 @@ function CommunitiesContent() {
       setActiveDmId(paramDmId);
       setActiveChannelId(null);
     } else if (paramChannelId) {
-      setZone("MY_CAMPUS");
+      setZone(isIndependent ? "CROSS_SCHOOL" : "MY_CAMPUS");
       setActiveChannelId(paramChannelId);
       setActiveDmId(null);
     } else if (paramTab === "DMS") {
       setZone("DMS");
     }
-  }, [paramTab, paramDmId, paramChannelId]);
+  }, [paramTab, paramDmId, paramChannelId, isIndependent]);
 
   const isChannelZone = zone === "MY_CAMPUS" || zone === "CROSS_SCHOOL";
 
@@ -334,7 +408,33 @@ function CommunitiesContent() {
       void refetchHub();
     });
 
-    socket.on("dm:read", () => {
+    socket.on("dm:read", (payload?: { conversationId?: string; readerId?: string; readAt?: string }) => {
+      const dmId = payload?.conversationId;
+      const readAt = payload?.readAt || new Date().toISOString();
+      if (dmId && payload?.readerId && payload.readerId !== user?.id) {
+        queryClient.setQueryData(["web", "communities", "dm", dmId], (old: any) => {
+          if (!old?.messages) return old;
+          return {
+            ...old,
+            messages: old.messages.map((m: any) =>
+              m.senderId === user?.id && !m.readAt
+                ? { ...m, readAt, deliveredAt: m.deliveredAt || readAt }
+                : m,
+            ),
+          };
+        });
+        queryClient.setQueryData(["web", "communities", "dms"], (old: any[] | undefined) => {
+          if (!Array.isArray(old)) return old;
+          return old.map((d) =>
+            d.id === dmId && d.lastSenderId === user?.id
+              ? { ...d, lastReadAt: readAt }
+              : d,
+          );
+        });
+      }
+      if (dmId && dmId === activeDmRef.current) {
+        void refetchDmMsgs();
+      }
       void refetchDms();
       void refetchHub();
     });
@@ -493,7 +593,8 @@ function CommunitiesContent() {
   const handleSendText = async (e: React.FormEvent) => {
     e.preventDefault();
     const content = msgInput.trim();
-    if (!content) return;
+    if (!content || sendingText) return;
+    setSendingText(true);
     setMsgInput("");
     const currentReply = replyTo;
     setReplyTo(null);
@@ -511,13 +612,19 @@ function CommunitiesContent() {
         void refetchDms();
       }
     } catch (err) {
+      setMsgInput(content);
+      setReplyTo(currentReply);
       toast.error(extractWebApiError(err));
+    } finally {
+      setSendingText(false);
     }
   };
 
   const handleFileAttachment = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = "";
     if (!file) return;
+    setUploadingAttachment(true);
     const reader = new FileReader();
     reader.onload = async () => {
       const full = String(reader.result || "");
@@ -546,7 +653,13 @@ function CommunitiesContent() {
         }
       } catch (err) {
         toast.error(extractWebApiError(err));
+      } finally {
+        setUploadingAttachment(false);
       }
+    };
+    reader.onerror = () => {
+      setUploadingAttachment(false);
+      toast.error("Could not read selected file.");
     };
     reader.readAsDataURL(file);
   };
@@ -717,8 +830,14 @@ function CommunitiesContent() {
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex gap-1.5 overflow-x-auto rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-1">
             {[
-              { id: "MY_CAMPUS" as const, label: "My Campus", unreadCount: totalUnreadCampus },
-              { id: "CROSS_SCHOOL" as const, label: "Cross-School", unreadCount: totalUnreadCross },
+              ...(!isIndependent
+                ? [{ id: "MY_CAMPUS" as const, label: "My Campus", unreadCount: totalUnreadCampus }]
+                : []),
+              {
+                id: "CROSS_SCHOOL" as const,
+                label: isIndependent ? "Study Hubs" : "Cross-School",
+                unreadCount: totalUnreadCross,
+              },
               {
                 id: "DMS" as const,
                 label: dms.length > 0 ? `DMs (${dms.length})` : "DMs",
@@ -781,10 +900,13 @@ function CommunitiesContent() {
             <div className="flex gap-1.5 text-xs">
               {(
                 [
-                  { id: "ALL", label: "All Scholars" },
-                  { id: "MY_CAMPUS", label: "My Campus" },
-                  { id: "OTHER_SCHOOLS", label: "Other Schools" },
-                ] as const
+                  { id: "ALL" as const, label: "All Scholars" },
+                  ...(!isIndependent ? [{ id: "MY_CAMPUS" as const, label: "My Campus" }] : []),
+                  {
+                    id: "OTHER_SCHOOLS" as const,
+                    label: isIndependent ? "School Scholars" : "Other Schools",
+                  },
+                ]
               ).map((sc) => (
                 <button
                   key={sc.id}
@@ -811,21 +933,35 @@ function CommunitiesContent() {
                   <UserAvatar avatarUrl={p.avatarUrl} name={p.fullName} size="sm" />
                   <div className="min-w-0">
                     <p className="truncate font-bold">{p.fullName}</p>
-                    <p className="truncate text-slate-500">{p.schoolName}</p>
+                    <p className="truncate text-slate-500">
+                      {p.schoolName || "Independent Scholar"}
+                    </p>
                   </div>
                 </div>
                 <button
                   type="button"
+                  disabled={startingDmUserId === p.id}
                   onClick={async () => {
-                    const dm = await communitiesApi.startDm(p.id);
-                    setZone("DMS");
-                    setActiveDmId(dm.id);
-                    void refetchDms();
+                    setStartingDmUserId(p.id);
+                    try {
+                      const dm = await communitiesApi.startDm(p.id);
+                      setZone("DMS");
+                      setActiveDmId(dm.id);
+                      await refetchDms();
+                    } catch (err) {
+                      toast.error(extractWebApiError(err));
+                    } finally {
+                      setStartingDmUserId(null);
+                    }
                   }}
-                  className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-indigo-600 px-3 py-1.5 font-bold text-white cursor-pointer"
+                  className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-indigo-600 px-3 py-1.5 font-bold text-white disabled:opacity-60 cursor-pointer"
                 >
-                  <MessageCircle className="h-3.5 w-3.5" />
-                  Chat
+                  {startingDmUserId === p.id ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <MessageCircle className="h-3.5 w-3.5" />
+                  )}
+                  {startingDmUserId === p.id ? "Opening..." : "Chat"}
                 </button>
               </div>
             ))}
@@ -853,7 +989,11 @@ function CommunitiesContent() {
                 <form
                   onSubmit={async (e) => {
                     e.preventDefault();
-                    if (!inviteCodeInput.trim()) return;
+                    if (!inviteCodeInput.trim()) {
+                      toast.error("Enter a community invite code first.");
+                      return;
+                    }
+                    setJoiningByCode(true);
                     try {
                       await communitiesApi.joinCode(inviteCodeInput.trim());
                       setInviteCodeInput("");
@@ -861,6 +1001,8 @@ function CommunitiesContent() {
                       toast.success("Joined community!");
                     } catch (err) {
                       toast.error(extractWebApiError(err));
+                    } finally {
+                      setJoiningByCode(false);
                     }
                   }}
                   className="flex gap-2"
@@ -873,10 +1015,15 @@ function CommunitiesContent() {
                   />
                   <button
                     type="submit"
-                    className="rounded-xl bg-indigo-600 px-3 py-2 text-xs font-bold text-white cursor-pointer"
+                    disabled={joiningByCode}
+                    className="inline-flex items-center justify-center rounded-xl bg-indigo-600 px-3 py-2 text-xs font-bold text-white disabled:opacity-60 cursor-pointer"
                     title="Join community"
                   >
-                    <Plus className="h-4 w-4" />
+                    {joiningByCode ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <Plus className="h-4 w-4" />
+                    )}
                   </button>
                 </form>
 
@@ -930,19 +1077,25 @@ function CommunitiesContent() {
                                   </button>
                                   <button
                                     type="button"
+                                    disabled={mutingCommId === comm.id}
                                     title={comm.isMuted ? "Unmute notifications" : "Mute notifications"}
                                     onClick={async () => {
+                                      setMutingCommId(comm.id);
                                       try {
                                         await communitiesApi.setMuted(comm.id, !comm.isMuted);
                                         await refetchHub();
                                         toast.success(comm.isMuted ? "Unmuted community" : "Muted community");
                                       } catch (err) {
                                         toast.error(extractWebApiError(err));
+                                      } finally {
+                                        setMutingCommId(null);
                                       }
                                     }}
-                                    className="rounded-lg p-1 text-slate-400 hover:text-amber-500 cursor-pointer"
+                                    className="rounded-lg p-1 text-slate-400 hover:text-amber-500 disabled:opacity-50 cursor-pointer"
                                   >
-                                    {comm.isMuted ? (
+                                    {mutingCommId === comm.id ? (
+                                      <Loader2 className="h-3.5 w-3.5 animate-spin text-amber-500" />
+                                    ) : comm.isMuted ? (
                                       <BellOff className="h-3.5 w-3.5 text-amber-500" />
                                     ) : (
                                       <BellRing className="h-3.5 w-3.5" />
@@ -950,31 +1103,68 @@ function CommunitiesContent() {
                                   </button>
                                   <button
                                     type="button"
+                                    disabled={leavingCommId === comm.id}
                                     title="Leave community"
                                     onClick={async () => {
+                                      setLeavingCommId(comm.id);
                                       try {
                                         await communitiesApi.leave(comm.id);
+                                        if (
+                                          (comm.channels || []).some(
+                                            (ch: any) => ch.id === activeChannelId,
+                                          )
+                                        ) {
+                                          setActiveChannelId(null);
+                                        }
                                         await refetchHub();
                                         toast.success(`Left ${comm.name}`);
                                       } catch (err) {
                                         toast.error(extractWebApiError(err));
+                                      } finally {
+                                        setLeavingCommId(null);
                                       }
                                     }}
-                                    className="rounded-lg p-1 text-slate-400 hover:text-rose-500 cursor-pointer"
+                                    className="rounded-lg p-1 text-slate-400 hover:text-rose-500 disabled:opacity-50 cursor-pointer"
                                   >
-                                    <LogOut className="h-3.5 w-3.5" />
+                                    {leavingCommId === comm.id ? (
+                                      <Loader2 className="h-3.5 w-3.5 animate-spin text-rose-500" />
+                                    ) : (
+                                      <LogOut className="h-3.5 w-3.5" />
+                                    )}
                                   </button>
                                 </>
                               ) : (
                                 <button
                                   type="button"
+                                  disabled={joiningCommId === comm.id}
                                   onClick={async () => {
-                                    await communitiesApi.join(comm.id);
-                                    await refetchHub();
+                                    setJoiningCommId(comm.id);
+                                    try {
+                                      await communitiesApi.join(comm.id);
+                                      const fresh = await refetchHub();
+                                      const joinedList = [
+                                        ...(fresh.data?.myCampus || []),
+                                        ...(fresh.data?.crossSchool || []),
+                                      ];
+                                      const joinedComm =
+                                        joinedList.find((c: any) => c.id === comm.id) || comm;
+                                      const firstCh = joinedComm?.channels?.[0];
+                                      if (firstCh?.id) {
+                                        setActiveChannelId(firstCh.id);
+                                      }
+                                      toast.success(`Joined ${comm.name}!`);
+                                    } catch (err) {
+                                      toast.error(extractWebApiError(err));
+                                    } finally {
+                                      setJoiningCommId(null);
+                                    }
                                   }}
-                                  className="rounded-lg bg-indigo-600 px-2.5 py-1 font-bold text-white cursor-pointer"
+                                  className="inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-2.5 py-1 font-bold text-white hover:bg-indigo-500 disabled:opacity-60 cursor-pointer"
                                 >
-                                  Join
+                                  {joiningCommId === comm.id && (
+                                    <Loader2 className="h-3 w-3 animate-spin" />
+                                  )}
+                                  {joiningCommId === comm.id ? "Joining..." : "Join"}
                                 </button>
                               )}
                             </div>
@@ -1077,13 +1267,21 @@ function CommunitiesContent() {
                               </p>
                             )}
                             <p
-                              className={`truncate text-[11px] ${
+                              className={`flex items-center gap-1 truncate text-[11px] ${
                                 unread > 0
                                   ? "font-bold text-slate-800 dark:text-slate-200"
                                   : "text-slate-500"
                               }`}
                             >
-                              {lastPreview}
+                              {dm.lastSenderId === user?.id && (
+                                <MessageStatusTick
+                                  isDm
+                                  readAt={dm.lastReadAt}
+                                  deliveredAt={dm.lastDeliveredAt}
+                                  onAccent={false}
+                                />
+                              )}
+                              <span className="truncate">{lastPreview}</span>
                             </p>
                           </div>
                         </div>
@@ -1302,6 +1500,24 @@ function CommunitiesContent() {
                           {m.content && m.attachmentType !== "DOCUMENT" && (
                             <p className="whitespace-pre-wrap">{m.content}</p>
                           )}
+                          {isMine && (
+                            <div className="flex items-center justify-end gap-1 pt-0.5 text-[10px] text-indigo-100/90">
+                              <span>
+                                {m.createdAt
+                                  ? new Date(m.createdAt).toLocaleTimeString([], {
+                                      hour: "2-digit",
+                                      minute: "2-digit",
+                                    })
+                                  : ""}
+                              </span>
+                              <MessageStatusTick
+                                isDm={!isChannelZone}
+                                readAt={m.readAt}
+                                deliveredAt={m.deliveredAt}
+                                onAccent
+                              />
+                            </div>
+                          )}
                         </div>
                         {reactionsList.length > 0 && (
                           <div className="mt-1 flex flex-wrap gap-1">
@@ -1393,12 +1609,21 @@ function CommunitiesContent() {
                   onSubmit={handleSendText}
                   className="mt-3 flex items-center gap-2 border-t border-slate-100 dark:border-slate-800 pt-3"
                 >
-                  <label className="rounded-xl border border-slate-200 dark:border-slate-700 p-2.5 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer">
-                    <Paperclip className="h-4 w-4" />
+                  <label
+                    className={`rounded-xl border border-slate-200 dark:border-slate-700 p-2.5 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer ${
+                      uploadingAttachment ? "opacity-60 pointer-events-none" : ""
+                    }`}
+                  >
+                    {uploadingAttachment ? (
+                      <Loader2 className="h-4 w-4 animate-spin text-indigo-500" />
+                    ) : (
+                      <Paperclip className="h-4 w-4" />
+                    )}
                     <input
                       type="file"
                       accept="image/*,.pdf,.doc,.docx"
                       onChange={handleFileAttachment}
+                      disabled={uploadingAttachment}
                       className="hidden"
                     />
                   </label>
@@ -1447,9 +1672,14 @@ function CommunitiesContent() {
                   />
                   <button
                     type="submit"
-                    className="rounded-xl bg-indigo-600 p-2.5 text-white hover:bg-indigo-500 cursor-pointer"
+                    disabled={sendingText || !msgInput.trim()}
+                    className="rounded-xl bg-indigo-600 p-2.5 text-white hover:bg-indigo-500 disabled:opacity-60 cursor-pointer"
                   >
-                    <Send className="h-4 w-4" />
+                    {sendingText ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <Send className="h-4 w-4" />
+                    )}
                   </button>
                 </form>
               </>
@@ -1555,22 +1785,24 @@ function CommunitiesContent() {
             placeholder="Short description..."
             className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 p-3"
           />
-          <div className="grid grid-cols-2 gap-2">
-            {(["MY_CAMPUS", "CROSS_SCHOOL"] as const).map((z) => (
-              <button
-                key={z}
-                type="button"
-                onClick={() => setNewCommZone(z)}
-                className={`rounded-xl py-2 font-bold cursor-pointer ${
-                  newCommZone === z
-                    ? "bg-indigo-600 text-white"
-                    : "border border-slate-200 dark:border-slate-700"
-                }`}
-              >
-                {z === "MY_CAMPUS" ? "My Campus Only" : "Cross-School"}
-              </button>
-            ))}
-          </div>
+          {!isIndependent && (
+            <div className="grid grid-cols-2 gap-2">
+              {(["MY_CAMPUS", "CROSS_SCHOOL"] as const).map((z) => (
+                <button
+                  key={z}
+                  type="button"
+                  onClick={() => setNewCommZone(z)}
+                  className={`rounded-xl py-2 font-bold cursor-pointer ${
+                    newCommZone === z
+                      ? "bg-indigo-600 text-white"
+                      : "border border-slate-200 dark:border-slate-700"
+                  }`}
+                >
+                  {z === "MY_CAMPUS" ? "My Campus Only" : "Cross-School"}
+                </button>
+              ))}
+            </div>
+          )}
           <div className="flex justify-end gap-2 pt-2">
             <button
               type="button"

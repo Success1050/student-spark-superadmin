@@ -1241,7 +1241,7 @@ function PlannerAndDrillsContent() {
                   </h2>
                 </div>
                 <img
-                  src="/icons/icon-192.png"
+                  src="/logo/adaptive-icon.png"
                   alt="StudentSpark"
                   className="h-10 w-10 rounded-xl"
                 />

@@ -61,6 +61,7 @@ import { SchoolLogo, UserAvatar } from "@/components/ui/Avatars";
 import { cn } from "@/lib/utils/format";
 import { EnforcementModals } from "@/components/entitlements/EnforcementModals";
 import { useCreditWallet, useModuleGate } from "@/hooks/useEntitlements";
+import { startGlobalNavigation } from "@/components/ui/GlobalLoader";
 
 export interface PortalNavItem {
   href: string;
@@ -241,8 +242,48 @@ function getNavForRole(
     default: {
       const baseStudentNav = STUDENT_NAV.filter((i) => {
         if (!isIndependent && i.href === "/schools") return false;
+        if (isIndependent && i.href === "/app/campus") return false;
         return true;
       });
+      if (isIndependent) {
+        return baseStudentNav.map((i) => {
+          const nextSection =
+            i.section === "Campus & Account" ? "Explore & Account" : i.section;
+          if (i.href === "/app/tournaments") {
+            return {
+              ...i,
+              section: nextSection,
+              label: "National Olympiads",
+              shortLabel: "Olympiads",
+            };
+          }
+          if (i.href === "/app/opportunities") {
+            return {
+              ...i,
+              section: nextSection,
+              label: "Opportunities, Jobs & News",
+              shortLabel: "Explore",
+            };
+          }
+          if (i.href === "/app/referrals") {
+            return {
+              ...i,
+              section: nextSection,
+              label: "Refer & Earn",
+              shortLabel: "Refer",
+            };
+          }
+          if (i.href === "/app/profile") {
+            return {
+              ...i,
+              section: nextSection,
+              label: "Profile, Credits & Plans",
+              shortLabel: "Account",
+            };
+          }
+          return { ...i, section: nextSection };
+        });
+      }
       if (!isTertiary) {
         return baseStudentNav.map((i) => {
           const nextSection =
@@ -259,13 +300,17 @@ function getNavForRole(
             return {
               ...i,
               section: nextSection,
-              label: "Scholarships & Awards",
+              label: "Opportunities, Jobs & News",
             };
           }
           return { ...i, section: nextSection };
         });
       }
-      return baseStudentNav;
+      return baseStudentNav.map((i) =>
+        i.href === "/app/opportunities"
+          ? { ...i, label: "Opportunities, Jobs & News" }
+          : i,
+      );
     }
   }
 }
@@ -464,7 +509,7 @@ export function WebPortalShell({ children }: { children: React.ReactNode }) {
         <div className="flex h-16 items-center justify-between border-b border-slate-200/80 dark:border-slate-800/80 px-4">
           <Link href={navItems[0]?.href || "/app"} className="flex items-center gap-2.5 min-w-0">
             <img
-              src="/icons/icon-192.png"
+              src="/logo/adaptive-icon.png"
               alt="StudentSpark"
               className="h-9 w-9 shrink-0 rounded-xl shadow-xs ring-1 ring-indigo-500/20"
             />
@@ -506,6 +551,9 @@ export function WebPortalShell({ children }: { children: React.ReactNode }) {
                         e.preventDefault();
                         guardModule(gateKey, item.label);
                         return;
+                      }
+                      if (item.href !== pathname) {
+                        startGlobalNavigation(item.label);
                       }
                       setMobileMenuOpen(false);
                     }}
@@ -750,6 +798,11 @@ export function WebPortalShell({ children }: { children: React.ReactNode }) {
             <Link
               key={item.href}
               href={item.href}
+              onClick={() => {
+                if (item.href !== pathname) {
+                  startGlobalNavigation(item.label);
+                }
+              }}
               className={cn(
                 "flex flex-col items-center gap-0.5 rounded-xl px-2.5 py-1 text-[10px] font-semibold",
                 active

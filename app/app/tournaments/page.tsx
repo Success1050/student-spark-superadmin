@@ -83,6 +83,7 @@ function TournamentsPageContent() {
   const user = useWebAuthStore((s) => s.user);
   const entitlements = useWebAuthStore((s) => s.entitlements);
   const schoolId = user?.schoolId || undefined;
+  const isIndependent = !schoolId && String(user?.role || "").toUpperCase() === "STUDENT";
   const upperRole = String(user?.role || "").toUpperCase();
   const isStaffOrAdmin =
     upperRole === "SCHOOL_ADMIN" ||
@@ -424,10 +425,14 @@ function TournamentsPageContent() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-white">
-            Inter-School Olympiads &amp; Tournaments
+            {isIndependent
+              ? "National Open Olympiads & Tournaments"
+              : "Inter-School Olympiads & Tournaments"}
           </h1>
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            Compete live, nominate verified delegates, watch real-time school standings &amp; cheer your squad.
+            {isIndependent
+              ? "Compete live in national open tournaments, test your speed & climb Scholar Ladder XP."
+              : "Compete live, nominate verified delegates, watch real-time school standings & cheer your squad."}
           </p>
         </div>
 

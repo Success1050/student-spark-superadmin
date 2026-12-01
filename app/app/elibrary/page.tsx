@@ -39,6 +39,7 @@ export default function ELibraryPage() {
   const entitlements = useWebAuthStore((s) => s.entitlements);
   const accessToken = useWebAuthStore((s) => s.accessToken);
   const userId = user?.id;
+  const isIndependent = !user?.schoolId;
   const isTertiary = Boolean(
     entitlements?.isTertiary ?? isTertiaryInstitution(user?.institutionType),
   );
@@ -46,6 +47,15 @@ export default function ELibraryPage() {
   const [shelf, setShelf] = useState<
     "PUBLIC_MARKETPLACE" | "INSTITUTION_SCOPED" | "COURSE_OR_CLASS" | "DOWNLOADED" | "MY_UPLOADS"
   >("PUBLIC_MARKETPLACE");
+
+  useEffect(() => {
+    if (
+      isIndependent &&
+      (shelf === "INSTITUTION_SCOPED" || shelf === "COURSE_OR_CLASS")
+    ) {
+      setShelf("PUBLIC_MARKETPLACE");
+    }
+  }, [isIndependent, shelf]);
   const [search, setSearch] = useState("");
   const [instFilter, setInstFilter] = useState<"ALL" | "UNIVERSITY" | "POLYTECHNIC" | "SECONDARY">("ALL");
   const [matFilter, setMatFilter] = useState<string>("ALL");
@@ -121,7 +131,9 @@ export default function ELibraryPage() {
       else if (t === "UNIVERSITY") setUpInstType("UNIVERSITY");
       else if (!isTertiary) setUpInstType("SECONDARY");
 
-      if (!isTertiary && upVisibilityScope === "DEPARTMENT_OR_FACULTY") {
+      if (isIndependent && upVisibilityScope !== "PUBLIC_MARKETPLACE") {
+        setUpVisibilityScope("PUBLIC_MARKETPLACE");
+      } else if (!isTertiary && upVisibilityScope === "DEPARTMENT_OR_FACULTY") {
         setUpVisibilityScope("COURSE_OR_CLASS");
       }
       if (!upClassId && selectableClasses.length > 0) {
@@ -132,6 +144,7 @@ export default function ELibraryPage() {
     uploadModalOpen,
     user?.fullName,
     user?.institutionType,
+    isIndependent,
     isTertiary,
     upAuthor,
     upVisibilityScope,
@@ -360,9 +373,11 @@ export default function ELibraryPage() {
             E-Library &amp; Bookstore
           </h1>
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            {isTertiary
-              ? "Browse textbooks, campus handouts & offline DRM books with TTS audio and AI Tutor."
-              : "Browse school textbooks, revision guides & offline DRM books with TTS audio and AI Tutor."}
+            {isIndependent
+              ? "Browse textbooks, revision guides & offline DRM books with TTS audio and AI Tutor."
+              : isTertiary
+                ? "Browse textbooks, campus handouts & offline DRM books with TTS audio and AI Tutor."
+                : "Browse school textbooks, revision guides & offline DRM books with TTS audio and AI Tutor."}
           </p>
         </div>
 
@@ -392,8 +407,12 @@ export default function ELibraryPage() {
         <div className="flex gap-2 overflow-x-auto pb-1">
           {[
             { id: "PUBLIC_MARKETPLACE" as const, label: "Public Marketplace" },
-            { id: "INSTITUTION_SCOPED" as const, label: "My School" },
-            { id: "COURSE_OR_CLASS" as const, label: isTertiary ? "My Courses" : "My Class" },
+            ...(!isIndependent
+              ? [
+                  { id: "INSTITUTION_SCOPED" as const, label: "My School" },
+                  { id: "COURSE_OR_CLASS" as const, label: isTertiary ? "My Courses" : "My Class" },
+                ]
+              : []),
             { id: "MY_UPLOADS" as const, label: "My Uploads" },
             { id: "DOWNLOADED" as const, label: `Offline (${offlineBooks.length})` },
           ].map((s) => (
@@ -416,7 +435,7 @@ export default function ELibraryPage() {
           <div className="flex flex-wrap items-center gap-1">
             {(
               [
-                { id: "ALL", label: "All Campuses" },
+                { id: "ALL", label: isIndependent ? "All Levels" : "All Campuses" },
                 { id: "UNIVERSITY", label: "University" },
                 { id: "POLYTECHNIC", label: "Polytechnic" },
                 { id: "SECONDARY", label: "Secondary / JAMB" },
@@ -1174,7 +1193,14 @@ export default function ELibraryPage() {
                   Publish Destination Shelf
                 </label>
                 <div className="space-y-1.5">
-                  {(isTertiary
+                  {(isIndependent
+                    ? [
+                        {
+                          label: "Public Marketplace (All learners nationwide)",
+                          val: "PUBLIC_MARKETPLACE" as const,
+                        },
+                      ]
+                    : isTertiary
                     ? [
                         {
                           label: "My Course / Level Shelf (For students in selected class)",

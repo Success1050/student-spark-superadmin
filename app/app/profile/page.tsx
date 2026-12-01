@@ -524,21 +524,32 @@ function StudentProfileContent() {
 
           {/* What credits pay for & Recent Transaction Ledger (matching mobile credits.tsx) */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            {wallet?.costs && Object.keys(wallet.costs).length > 0 && (
+            {((Array.isArray(wallet?.costs) && wallet.costs.length > 0) ||
+              (!Array.isArray(wallet?.costs) && wallet?.costs && Object.keys(wallet.costs).length > 0)) && (
               <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-2">
                 <p className="font-extrabold text-sm flex items-center gap-1.5">
                   <Coins className="h-4 w-4 text-amber-500" />
                   What Spark Credits Pay For
                 </p>
                 <div className="divide-y divide-slate-100 dark:divide-slate-800">
-                  {Object.entries(wallet.costs).map(([k, cost]: [string, any]) => (
-                    <div key={k} className="flex items-center justify-between py-2">
+                  {(Array.isArray(wallet.costs)
+                    ? wallet.costs.map((item: any, idx: number) => ({
+                        key: item?.key || String(idx),
+                        label: item?.label || String(item?.key || `Action ${idx + 1}`).replace(/_/g, " "),
+                        credits: Number(item?.credits ?? item?.cost ?? 1),
+                      }))
+                    : Object.entries(wallet.costs).map(([k, cost]: [string, any]) => ({
+                        key: k,
+                        label: k.replace(/_/g, " "),
+                        credits: Number(typeof cost === "object" ? cost?.credits ?? cost?.cost ?? 1 : cost),
+                      }))
+                  ).map((row: { key: string; label: string; credits: number }) => (
+                    <div key={row.key} className="flex items-center justify-between py-2">
                       <span className="capitalize text-slate-600 dark:text-slate-300">
-                        {k.replace(/_/g, " ")}
+                        {row.label}
                       </span>
                       <span className="font-mono font-bold text-indigo-600 dark:text-indigo-400">
-                        {typeof cost === "object" ? cost?.cost ?? 1 : cost} credit
-                        {Number(typeof cost === "object" ? cost?.cost ?? 1 : cost) === 1 ? "" : "s"}
+                        {row.credits} credit{row.credits === 1 ? "" : "s"}
                       </span>
                     </div>
                   ))}
@@ -554,7 +565,7 @@ function StudentProfileContent() {
                     <div key={tx.id || idx} className="flex items-center justify-between py-2">
                       <div>
                         <p className="font-bold text-slate-800 dark:text-slate-100">
-                          {tx.reason || tx.kind || "Credit Transaction"}
+                          {tx.note || (tx.action ? String(tx.action).replace(/_/g, " ") : null) || tx.reason || tx.kind || "Credit Transaction"}
                         </p>
                         {tx.createdAt && (
                           <p className="text-[10px] text-slate-400">{formatDate(tx.createdAt)}</p>

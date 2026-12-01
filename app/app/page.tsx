@@ -108,10 +108,16 @@ export default function StudentPortalHomePage() {
       href: "/app/past-questions",
       instKey: "DEPARTMENTAL_PQ_ARCHIVE",
       indKey: "PAST_QUESTIONS",
-      title: isTertiary ? "PQ Predictor & 10-Yr Bank" : "PQ Predictor & School Bank",
-      desc: isTertiary
-        ? "Scan past papers, topic frequency & solve 10-year departmental PQs with AI"
-        : "Scan past papers, topic frequency & solve school exam past questions with AI",
+      title: !isInstitutional
+        ? "PQ Predictor & Exam Bank"
+        : isTertiary
+          ? "PQ Predictor & 10-Yr Bank"
+          : "PQ Predictor & School Bank",
+      desc: !isInstitutional
+        ? "Scan past papers, topic frequency & solve national exam past questions with AI"
+        : isTertiary
+          ? "Scan past papers, topic frequency & solve 10-year departmental PQs with AI"
+          : "Scan past papers, topic frequency & solve school exam past questions with AI",
       icon: FileSearch,
       color: "bg-emerald-500/15 text-emerald-600 dark:text-emerald-300",
       show: true,
@@ -132,9 +138,11 @@ export default function StudentPortalHomePage() {
       instKey: "STUDY_COMMUNITIES",
       indKey: "STUDY_COMMUNITIES",
       title: "Study Communities",
-      desc: isTertiary
-        ? "Campus channels, peer DMs, voice notes & shared study packs"
-        : "School channels, peer DMs, voice notes & shared study packs",
+      desc: !isInstitutional
+        ? "Public study hubs, peer DMs, voice notes & shared study packs"
+        : isTertiary
+          ? "Campus channels, peer DMs, voice notes & shared study packs"
+          : "School channels, peer DMs, voice notes & shared study packs",
       icon: Users,
       color: "bg-emerald-500/15 text-emerald-600 dark:text-emerald-300",
       show: true,
@@ -143,8 +151,10 @@ export default function StudentPortalHomePage() {
       id: "tournaments",
       href: "/app/tournaments",
       instKey: "INTER_SCHOOL_OLYMPIADS",
-      title: "Inter-School Olympiads",
-      desc: "Compete in live school tournaments & earn Scholar Ladder XP",
+      title: !isInstitutional ? "National Open Olympiads" : "Inter-School Olympiads",
+      desc: !isInstitutional
+        ? "Compete in live open tournaments & earn Scholar Ladder XP"
+        : "Compete in live school tournaments & earn Scholar Ladder XP",
       icon: Trophy,
       color: "bg-amber-500/15 text-amber-600 dark:text-amber-300",
       show: true,
@@ -166,10 +176,8 @@ export default function StudentPortalHomePage() {
       id: "opportunities",
       href: "/app/opportunities",
       indKey: "OPPORTUNITIES_HUB",
-      title: isTertiary ? "Scholarships & Vacancies" : "Scholarships & Awards",
-      desc: isTertiary
-        ? "Curated scholarships, grants, academic events & partner school jobs"
-        : "Curated scholarships, academic competitions, awards & study events",
+      title: "Opportunities, Jobs & News",
+      desc: "Curated scholarships, online jobs, grants, hackathons & education news",
       icon: Award,
       color: "bg-emerald-500/15 text-emerald-600 dark:text-emerald-300",
       show: true,
@@ -374,7 +382,7 @@ export default function StudentPortalHomePage() {
       <div>
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-base font-bold text-slate-900 dark:text-white">
-            Your Study &amp; Campus Modules
+            {isInstitutional ? "Your Study & Campus Modules" : "Your Study & Growth Modules"}
           </h2>
           <div className="flex items-center gap-2">
             <div className="relative">

@@ -2,7 +2,9 @@
 
 import React, { Suspense, useEffect, useRef, useState } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
-import { useIsFetching, useIsMutating } from "@tanstack/react-query";
+import { useIsMutating } from "@tanstack/react-query";
+import { Loader2 } from "lucide-react";
+import { subscribeGlobalWebActivity } from "@/lib/api/web-client";
 
 const NAV_START_EVENT = "sa:nav-start";
 
@@ -16,8 +18,8 @@ function GlobalLoaderInner() {
   const searchParams = useSearchParams();
   const searchKey = searchParams.toString();
 
-  const isFetching = useIsFetching();
   const isMutating = useIsMutating();
+  const [activeMutations, setActiveMutations] = useState(0);
 
   const [isNavigating, setIsNavigating] = useState(false);
   const safetyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -35,6 +37,12 @@ function GlobalLoaderInner() {
       setIsNavigating(false);
     }, 12_000);
   };
+
+  useEffect(() => {
+    return subscribeGlobalWebActivity((count) => {
+      setActiveMutations(count);
+    });
+  }, []);
 
   useEffect(() => {
     const handleNavStart = () => {
@@ -104,22 +112,30 @@ function GlobalLoaderInner() {
     };
   }, []);
 
-  // Complete route transition whenever pathname or query string updates
   useEffect(() => {
     clearSafetyTimer();
     setIsNavigating(false);
   }, [pathname, searchKey]);
 
-  const isBusy = isNavigating || isFetching > 0 || isMutating > 0;
+  const isBusy = isNavigating || isMutating > 0 || activeMutations > 0;
 
   if (!isBusy) return null;
 
   return (
     <div
-      aria-hidden
-      className="fixed top-0 inset-x-0 z-[100] h-[3px] overflow-hidden bg-indigo-500/15 pointer-events-none"
+      role="status"
+      aria-live="polite"
+      className="fixed top-4 left-1/2 -translate-x-1/2 z-[120] pointer-events-none"
     >
-      <div className="h-full w-2/5 rounded-full bg-gradient-to-r from-indigo-500 via-violet-500 to-cyan-400 shadow-[0_0_12px_rgba(99,102,241,0.75)] animate-sa-loader" />
+      <div className="inline-flex items-center gap-2.5 rounded-full border border-indigo-200/80 dark:border-indigo-500/35 bg-white/95 dark:bg-slate-900/95 px-4 py-2 text-xs font-extrabold text-slate-800 dark:text-slate-100 shadow-xl shadow-indigo-500/15 backdrop-blur-md">
+        <img
+          src="/logo/adaptive-icon.png"
+          alt="StudentSpark"
+          className="h-5 w-5 rounded-md object-cover"
+        />
+        <Loader2 className="h-4 w-4 animate-spin text-indigo-600 dark:text-indigo-400" />
+        <span>{isNavigating ? "Loading page..." : "Working..."}</span>
+      </div>
     </div>
   );
 }

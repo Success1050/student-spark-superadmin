@@ -30,7 +30,7 @@ export function IosInstallGuideModal({
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-3">
             <img
-              src="/icons/icon-192.png"
+              src="/logo/adaptive-icon.png"
               alt="StudentSpark"
               className="h-12 w-12 rounded-2xl shadow-md"
             />
@@ -173,7 +173,7 @@ export function PwaSupport() {
         <div className="fixed bottom-4 left-4 right-4 z-40 mx-auto max-w-md rounded-2xl border border-indigo-500/30 bg-slate-900/95 p-3.5 text-white shadow-2xl backdrop-blur-lg">
           <div className="flex items-center gap-3">
             <img
-              src="/icons/icon-192.png"
+              src="/logo/adaptive-icon.png"
               alt="StudentSpark"
               className="h-10 w-10 shrink-0 rounded-xl"
             />

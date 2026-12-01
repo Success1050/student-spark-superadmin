@@ -24,6 +24,7 @@ import {
   Wallet,
 } from "lucide-react";
 import { webApiClient } from "@/lib/api/web-client";
+import { useWebAuthStore } from "@/store/web-auth.store";
 import { opportunitiesApi } from "@/lib/api/student-social-campus.api";
 import { ModalDialog } from "@/components/ui/ModalDialog";
 import { SchoolLogo } from "@/components/ui/Avatars";
@@ -369,6 +370,8 @@ function parseOpportunityOverview(
 }
 
 function OpportunitiesContent() {
+  const user = useWebAuthStore((s) => s.user);
+  const isIndependent = !user?.schoolId && String(user?.role || "").toUpperCase() === "STUDENT";
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -377,7 +380,7 @@ function OpportunitiesContent() {
   const paramCategory = searchParams.get("category");
 
   const [tab, setTab] = useState<"OPPORTUNITIES" | "VACANCIES">(
-    paramTab === "vacancies" ? "VACANCIES" : "OPPORTUNITIES",
+    paramTab === "vacancies" && !isIndependent ? "VACANCIES" : "OPPORTUNITIES",
   );
   const [category, setCategory] = useState(
     paramCategory && paramCategory in CATEGORY_META ? paramCategory : "ALL",
@@ -388,12 +391,16 @@ function OpportunitiesContent() {
   const [selectedOppSnapshot, setSelectedOppSnapshot] = useState<any | null>(null);
 
   useEffect(() => {
+    if (isIndependent) {
+      setTab("OPPORTUNITIES");
+      return;
+    }
     if (paramTab === "vacancies") {
       setTab("VACANCIES");
     } else if (paramTab === "opportunities") {
       setTab("OPPORTUNITIES");
     }
-  }, [paramTab]);
+  }, [paramTab, isIndependent]);
 
   useEffect(() => {
     if (paramCategory && paramCategory in CATEGORY_META) {
@@ -572,33 +579,39 @@ function OpportunitiesContent() {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-white">
-            Scholarships, News &amp; School Vacancies
+            {isIndependent
+              ? "Opportunities, Jobs & News"
+              : "Opportunities, Jobs & School Vacancies"}
           </h1>
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            AI-verified scholarships, hackathons, education news &amp; open campus positions.
+            {isIndependent
+              ? "AI-verified scholarships, online jobs, grants, hackathons & education news."
+              : "AI-verified scholarships, hackathons, online jobs, education news & campus positions."}
           </p>
         </div>
 
-        <div className="flex gap-1.5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-1 self-start">
-          <button
-            type="button"
-            onClick={() => setTab("OPPORTUNITIES")}
-            className={`rounded-xl px-4 py-2 text-xs font-bold cursor-pointer ${
-              tab === "OPPORTUNITIES" ? "bg-indigo-600 text-white" : ""
-            }`}
-          >
-            Opportunities &amp; News
-          </button>
-          <button
-            type="button"
-            onClick={() => setTab("VACANCIES")}
-            className={`rounded-xl px-4 py-2 text-xs font-bold cursor-pointer ${
-              tab === "VACANCIES" ? "bg-indigo-600 text-white" : ""
-            }`}
-          >
-            School Vacancies
-          </button>
-        </div>
+        {!isIndependent && (
+          <div className="flex gap-1.5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-1 self-start">
+            <button
+              type="button"
+              onClick={() => setTab("OPPORTUNITIES")}
+              className={`rounded-xl px-4 py-2 text-xs font-bold cursor-pointer ${
+                tab === "OPPORTUNITIES" ? "bg-indigo-600 text-white" : ""
+              }`}
+            >
+              Opportunities &amp; News
+            </button>
+            <button
+              type="button"
+              onClick={() => setTab("VACANCIES")}
+              className={`rounded-xl px-4 py-2 text-xs font-bold cursor-pointer ${
+                tab === "VACANCIES" ? "bg-indigo-600 text-white" : ""
+              }`}
+            >
+              School Vacancies
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Search Bar */}
@@ -607,7 +620,11 @@ function OpportunitiesContent() {
         <input
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search scholarships, organizations, vacancies..."
+          placeholder={
+            isIndependent
+              ? "Search scholarships, jobs, grants, news..."
+              : "Search scholarships, organizations, vacancies..."
+          }
           className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 pl-9 pr-3 py-2 text-xs"
         />
       </div>
