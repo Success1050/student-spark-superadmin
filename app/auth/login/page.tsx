@@ -81,6 +81,7 @@ function WebLoginContent() {
   const [pendingRole, setPendingRole] = useState<string>("STUDENT");
 
   const [loading, setLoading] = useState(false);
+  const [googleLoading, setGoogleLoading] = useState(false);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
 
   useEffect(() => {
@@ -558,13 +559,61 @@ function WebLoginContent() {
 
               <button
                 type="submit"
-                disabled={loading}
+                disabled={loading || googleLoading}
                 className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 py-3 text-sm font-bold text-white shadow-lg shadow-indigo-600/25 hover:from-indigo-500 hover:to-violet-500 disabled:opacity-60 cursor-pointer"
               >
                 {loading ? "Signing In..." : "Sign In"}
                 <ArrowRight className="h-4 w-4" />
               </button>
             </form>
+
+            {mode === "PERSONAL" && (
+              <div className="mt-4 space-y-3">
+                <div className="relative flex items-center">
+                  <div className="flex-1 border-t border-slate-200 dark:border-slate-800" />
+                  <span className="px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                    or
+                  </span>
+                  <div className="flex-1 border-t border-slate-200 dark:border-slate-800" />
+                </div>
+
+                <button
+                  type="button"
+                  disabled={googleLoading || loading}
+                  onClick={() => {
+                    setGoogleLoading(true);
+                    window.location.href = webAuthApi.getGoogleStartUrl({
+                      redirectUri: `${window.location.origin}/auth/google-callback`,
+                      mode: "signin",
+                    });
+                  }}
+                  className="flex w-full items-center justify-center gap-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 py-2.5 px-4 text-sm font-bold text-slate-800 dark:text-slate-100 shadow-xs hover:bg-slate-50 dark:hover:bg-slate-800/80 disabled:opacity-60 cursor-pointer transition-colors"
+                >
+                  <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                    <path
+                      fill="#4285F4"
+                      d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
+                    />
+                    <path
+                      fill="#34A853"
+                      d="M12 24c3.3 0 6.08-1.09 8.11-2.96l-3.88-3.05c-1.1.74-2.51 1.18-4.23 1.18-3.25 0-6-2.19-6.98-5.14H1.01v3.14C3.03 21.18 7.19 24 12 24Z"
+                    />
+                    <path
+                      fill="#FBBC05"
+                      d="M5.02 14.03A7.2 7.2 0 0 1 4.64 12c0-.7.13-1.39.38-2.03V6.83H1.01A11.98 11.98 0 0 0 0 12c0 1.93.46 3.76 1.01 5.17l4.01-3.14Z"
+                    />
+                    <path
+                      fill="#EA4335"
+                      d="M12 4.75c1.8 0 3.41.62 4.68 1.84l3.51-3.51C18.07 1.19 15.3 0 12 0 7.19 0 3.03 2.82 1.01 6.83l4.01 3.14C6 6.94 8.75 4.75 12 4.75Z"
+                    />
+                  </svg>
+                  {googleLoading ? "Connecting to Google..." : "Continue with Google"}
+                </button>
+                <p className="text-center text-[11px] text-slate-400">
+                  For independent accounts only. School &amp; Parent accounts sign in above.
+                </p>
+              </div>
+            )}
 
             <div className="mt-6 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 dark:border-slate-800 pt-4 text-xs text-slate-500 dark:text-slate-400">
               <span>

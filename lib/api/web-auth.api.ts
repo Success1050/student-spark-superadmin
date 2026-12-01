@@ -1,4 +1,4 @@
-import { webApiClient } from "./web-client";
+import { webApiClient, WEB_API_BASE_URL } from "./web-client";
 import type { WebAuthUser, WebEntitlementsSnapshot } from "@/store/web-auth.store";
 
 export interface WebSessionResponse {
@@ -99,4 +99,24 @@ export const webAuthApi = {
 
   getEntitlements: () =>
     webApiClient.get<WebEntitlementsSnapshot>("/auth/entitlements"),
+
+  getGoogleStartUrl: (params: {
+    redirectUri: string;
+    role?: "STUDENT" | "TEACHER" | "PARENT";
+    referralCode?: string;
+    mode?: "signup" | "signin";
+  }) => {
+    const sp = new URLSearchParams();
+    sp.set("redirectUri", params.redirectUri);
+    if (params.role) sp.set("role", params.role);
+    if (params.referralCode?.trim()) sp.set("referralCode", params.referralCode.trim());
+    if (params.mode) sp.set("mode", params.mode);
+    return `${WEB_API_BASE_URL}/auth/google/start?${sp.toString()}`;
+  },
+
+  exchangeGoogleCode: (code: string) =>
+    webApiClient.post<WebSessionResponse & { isNewUser?: boolean }>(
+      "/auth/google/exchange",
+      { code },
+    ),
 };
