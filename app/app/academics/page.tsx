@@ -109,7 +109,7 @@ export default function StudentAcademicsPage() {
       }
     >
   >([]);
-  const [askHydratedKey, setAskHydratedKey] = useState("");
+  const [noteChatCounts, setNoteChatCounts] = useState<Record<string, number>>({});
   const [asking, setAsking] = useState(false);
   const [generatingQuiz, setGeneratingQuiz] = useState(false);
 
@@ -192,6 +192,44 @@ export default function StudentAcademicsPage() {
     [notes, activeNoteId],
   );
 
+  const selectNote = (id: string) => {
+    setActiveNoteId(id);
+    setCardIndex(0);
+    setCardFlipped(false);
+    setShowDocViewer(false);
+    if (!userId) return;
+    try {
+      localStorage.setItem(`studentspark_academics_last_note_${userId}`, id);
+    } catch {
+      // Ignore storage errors
+    }
+  };
+
+  const selectNoteSubTab = (tab: "SUMMARY" | "FLASHCARDS" | "FORMULAS" | "ASK") => {
+    setNoteSubTab(tab);
+    if (!userId) return;
+    try {
+      localStorage.setItem(`studentspark_academics_last_subtab_${userId}`, tab);
+    } catch {
+      // Ignore storage errors
+    }
+  };
+
+  const updateAskHistory = (noteId: string, next: typeof askHistory) => {
+    setAskHistory(next);
+    setNoteChatCounts((prev) => ({ ...prev, [noteId]: next.length }));
+    if (!userId || !noteId) return;
+    try {
+      localStorage.setItem(
+        `studentspark_asknote_${userId}_${noteId}`,
+        JSON.stringify(next.slice(-50)),
+      );
+    } catch {
+      // Ignore quota errors
+    }
+  };
+
+  // Restore last opened note once notes arrive
   useEffect(() => {
     if (!userId || notes.length === 0) return;
     if (activeNoteId && notes.some((n) => n.id === activeNoteId)) return;
@@ -207,15 +245,7 @@ export default function StudentAcademicsPage() {
     setActiveNoteId(notes[0].id);
   }, [notes, activeNoteId, userId]);
 
-  useEffect(() => {
-    if (!userId || !activeNoteId) return;
-    try {
-      localStorage.setItem(`studentspark_academics_last_note_${userId}`, activeNoteId);
-    } catch {
-      // Ignore storage errors
-    }
-  }, [userId, activeNoteId]);
-
+  // Restore last opened note sub-tab (e.g. ASK, SUMMARY) on mount without overwriting
   useEffect(() => {
     if (!userId) return;
     try {
@@ -233,15 +263,25 @@ export default function StudentAcademicsPage() {
     }
   }, [userId]);
 
+  // Compute saved chat counts across all uploaded notes
   useEffect(() => {
-    if (!userId) return;
-    try {
-      localStorage.setItem(`studentspark_academics_last_subtab_${userId}`, noteSubTab);
-    } catch {
-      // Ignore storage errors
+    if (!userId || notes.length === 0) return;
+    const counts: Record<string, number> = {};
+    for (const n of notes) {
+      try {
+        const raw = localStorage.getItem(`studentspark_asknote_${userId}_${n.id}`);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed) && parsed.length > 0) counts[n.id] = parsed.length;
+        }
+      } catch {
+        // Ignore storage errors
+      }
     }
-  }, [userId, noteSubTab]);
+    setNoteChatCounts(counts);
+  }, [userId, notes]);
 
+  // Load saved Ask Note AI messages whenever active note changes (zero mount-wipe risk)
   const askStorageKey = useMemo(
     () => (userId && activeNote?.id ? `studentspark_asknote_${userId}_${activeNote.id}` : ""),
     [userId, activeNote?.id],
@@ -249,7 +289,7 @@ export default function StudentAcademicsPage() {
 
   useEffect(() => {
     if (!askStorageKey) {
-      setAskHydratedKey("");
+      setAskHistory([]);
       return;
     }
     try {
@@ -262,19 +302,8 @@ export default function StudentAcademicsPage() {
       }
     } catch {
       setAskHistory([]);
-    } finally {
-      setAskHydratedKey(askStorageKey);
     }
   }, [askStorageKey]);
-
-  useEffect(() => {
-    if (!askStorageKey || askHydratedKey !== askStorageKey) return;
-    try {
-      localStorage.setItem(askStorageKey, JSON.stringify(askHistory.slice(-50)));
-    } catch {
-      // Ignore quota errors
-    }
-  }, [askStorageKey, askHydratedKey, askHistory]);
 
   const {
     data: studyPackRes,
@@ -328,7 +357,7 @@ export default function StudentAcademicsPage() {
       setUploadTitle("");
       if (fileInputRef.current) fileInputRef.current.value = "";
       await queryClient.invalidateQueries({ queryKey: ["web", "notes", userId] });
-      if (res.noteId) setActiveNoteId(res.noteId);
+      if (res.noteId) selectNote(res.noteId);
     } catch (err) {
       toast.error(extractWebApiError(err));
     } finally {
@@ -350,21 +379,22 @@ export default function StudentAcademicsPage() {
 
   const handleAskNote = async (questionOverride?: string) => {
     if (!activeNote) return;
+    const targetNoteId = activeNote.id;
     const q = (questionOverride ?? askInput).trim();
     if (!q) return;
     if (!questionOverride) setAskInput("");
 
     const nextHistory = [...askHistory, { role: "user" as const, content: q }];
-    setAskHistory(nextHistory);
+    updateAskHistory(targetNoteId, nextHistory);
     setAsking(true);
 
     try {
       const res = await studentNotesApi.askNote(
-        activeNote.id,
+        targetNoteId,
         q,
         nextHistory.map(({ role, content }) => ({ role, content })),
       );
-      setAskHistory([
+      updateAskHistory(targetNoteId, [
         ...nextHistory,
         {
           role: "assistant",
@@ -663,17 +693,20 @@ export default function StudentAcademicsPage() {
                       >
                         <button
                           type="button"
-                          onClick={() => {
-                            setActiveNoteId(n.id);
-                            setCardIndex(0);
-                            setCardFlipped(false);
-                            setShowDocViewer(false);
-                          }}
+                          onClick={() => selectNote(n.id)}
                           className="min-w-0 flex-1 text-left cursor-pointer"
                         >
-                          <p className="truncate text-xs font-bold text-slate-900 dark:text-white">
-                            {n.title}
-                          </p>
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <p className="truncate text-xs font-bold text-slate-900 dark:text-white">
+                              {n.title}
+                            </p>
+                            {(noteChatCounts[n.id] ?? 0) > 0 && (
+                              <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-indigo-500/15 px-1.5 py-0.5 text-[10px] font-bold text-indigo-700 dark:text-indigo-300">
+                                <MessageSquare className="h-2.5 w-2.5" />
+                                {noteChatCounts[n.id]}
+                              </span>
+                            )}
+                          </div>
                           <p className="mt-0.5 flex items-center gap-1.5 text-[11px] text-slate-500">
                             {processing ? (
                               <>
@@ -854,7 +887,11 @@ export default function StudentAcademicsPage() {
                     { id: "SUMMARY" as const, label: "Summary & Audio", icon: FileText },
                     { id: "FLASHCARDS" as const, label: `Flashcards (${flashcards.length})`, icon: Layers },
                     { id: "FORMULAS" as const, label: "Formulas & Terms", icon: BookOpen },
-                    { id: "ASK" as const, label: "Ask Note AI", icon: MessageSquare },
+                    {
+                      id: "ASK" as const,
+                      label: askHistory.length > 0 ? `Ask Note AI (${askHistory.length})` : "Ask Note AI",
+                      icon: MessageSquare,
+                    },
                   ].map((tab) => {
                     const Icon = tab.icon;
                     const active = noteSubTab === tab.id;
@@ -862,7 +899,7 @@ export default function StudentAcademicsPage() {
                       <button
                         key={tab.id}
                         type="button"
-                        onClick={() => setNoteSubTab(tab.id)}
+                        onClick={() => selectNoteSubTab(tab.id)}
                         className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition-all cursor-pointer ${
                           active
                             ? "bg-indigo-600 text-white"
@@ -1096,7 +1133,7 @@ export default function StudentAcademicsPage() {
                         {askHistory.length > 0 && (
                           <button
                             type="button"
-                            onClick={() => setAskHistory([])}
+                            onClick={() => updateAskHistory(activeNote.id, [])}
                             className="inline-flex items-center gap-1 rounded-xl border border-slate-200 dark:border-slate-700 px-2.5 py-1 text-[11px] font-bold text-slate-500 hover:text-rose-500 cursor-pointer"
                           >
                             <Trash2 className="h-3 w-3" />

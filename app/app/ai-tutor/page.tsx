@@ -1,14 +1,21 @@
 "use client";
 
-import React, { Suspense, useEffect, useMemo, useRef, useState } from "react";
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
+import { get as idbGet, set as idbSet } from "idb-keyval";
 import { toast } from "sonner";
 import {
   BookOpen,
   Bot,
+  Clock,
+  Eye,
   FileText,
+  History,
+  MessageSquare,
   Paperclip,
+  Plus,
   Send,
   ShieldAlert,
   Sparkles,
@@ -76,93 +83,152 @@ type ChatMsg = {
   followUps?: string[];
 };
 
+type UploadedFileCtx = {
+  fileName: string;
+  extractedText: string;
+  charCount: number;
+};
+
+type TutorSession = {
+  id: string;
+  title: string;
+  mode: TutorMode;
+  noteId?: string;
+  noteTitle?: string;
+  uploadedFile?: UploadedFileCtx | null;
+  customContext?: string;
+  messages: ChatMsg[];
+  createdAt: string;
+  updatedAt: string;
+};
+
+const sessionsKeyFor = (uid: string) => `studentspark_aitutor_sessions_${uid}`;
+const activeIdKeyFor = (uid: string) => `studentspark_aitutor_active_${uid}`;
+
+function createSessionId(): string {
+  return `ts_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+}
+
+function formatShortTime(iso?: string): string {
+  if (!iso) return "";
+  try {
+    const d = new Date(iso);
+    return d.toLocaleDateString(undefined, { month: "short", day: "numeric" }) +
+      " · " +
+      d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+  } catch {
+    return "";
+  }
+}
+
+function sortSessions(list: TutorSession[]): TutorSession[] {
+  return [...list].sort(
+    (a, b) => new Date(b.updatedAt || 0).getTime() - new Date(a.updatedAt || 0).getTime(),
+  );
+}
+
+function mergeSessionLists(a: TutorSession[], b: TutorSession[]): TutorSession[] {
+  const byId = new Map<string, TutorSession>();
+  for (const item of [...a, ...b]) {
+    if (!item?.id) continue;
+    const prev = byId.get(item.id);
+    if (!prev) {
+      byId.set(item.id, item);
+      continue;
+    }
+    const prevMsgs = Array.isArray(prev.messages) ? prev.messages.length : 0;
+    const nextMsgs = Array.isArray(item.messages) ? item.messages.length : 0;
+    const prevTime = new Date(prev.updatedAt || 0).getTime();
+    const nextTime = new Date(item.updatedAt || 0).getTime();
+    const winner =
+      nextMsgs > prevMsgs || (nextMsgs === prevMsgs && nextTime >= prevTime)
+        ? item
+        : prev;
+    const fullFile =
+      (item.uploadedFile?.extractedText?.length || 0) >=
+      (prev.uploadedFile?.extractedText?.length || 0)
+        ? item.uploadedFile
+        : prev.uploadedFile;
+    byId.set(item.id, {
+      ...winner,
+      uploadedFile: fullFile ?? winner.uploadedFile ?? null,
+    });
+  }
+  return sortSessions(Array.from(byId.values())).slice(0, 40);
+}
+
+function writeSessionsSync(
+  uid: string,
+  list: TutorSession[],
+  nextActiveId?: string | null,
+) {
+  if (!uid) return;
+  const trimmed = sortSessions(list)
+    .slice(0, 40)
+    .map((s) => ({ ...s, messages: (s.messages || []).slice(-60) }));
+  void idbSet(sessionsKeyFor(uid), trimmed).catch(() => undefined);
+  try {
+    localStorage.setItem(sessionsKeyFor(uid), JSON.stringify(trimmed));
+  } catch {
+    try {
+      const compact = trimmed.map((s) => ({
+        ...s,
+        uploadedFile: s.uploadedFile
+          ? {
+              ...s.uploadedFile,
+              extractedText: s.uploadedFile.extractedText.slice(0, 4000),
+            }
+          : null,
+      }));
+      localStorage.setItem(sessionsKeyFor(uid), JSON.stringify(compact));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }
+  if (nextActiveId !== undefined) {
+    try {
+      if (nextActiveId) {
+        localStorage.setItem(activeIdKeyFor(uid), nextActiveId);
+      } else {
+        localStorage.removeItem(activeIdKeyFor(uid));
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }
+}
+
 function AiTutorContent() {
   const user = useWebAuthStore((s) => s.user);
   const userId = user?.id || "";
   const searchParams = useSearchParams();
   const { badgeTextFor } = usePremiumStudyAccess();
 
+  const [sessions, setSessions] = useState<TutorSession[]>([]);
+  const sessionsRef = useRef<TutorSession[]>([]);
+  const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
   const [mode, setMode] = useState<TutorMode>("GENERAL");
   const [selectedNoteId, setSelectedNoteId] = useState<string>("");
   const [customContext, setCustomContext] = useState("");
-  const [uploadedFileCtx, setUploadedFileCtx] = useState<{
-    fileName: string;
-    extractedText: string;
-    charCount: number;
-  } | null>(null);
+  const [uploadedFileCtx, setUploadedFileCtx] = useState<UploadedFileCtx | null>(null);
+  const [showSourcePreview, setShowSourcePreview] = useState(false);
   const [extractingFile, setExtractingFile] = useState(false);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [examLocked, setExamLocked] = useState(false);
   const [messages, setMessages] = useState<ChatMsg[]>([]);
-  const [hydratedStorageKey, setHydratedStorageKey] = useState<string>("");
-  const hydratedParamsRef = useRef(false);
+  const [sessionsLoaded, setSessionsLoaded] = useState(false);
+  const hydratedUserRef = useRef<string>("");
 
-  const storageKey = useMemo(() => {
-    const scope = selectedNoteId
-      ? `note_${selectedNoteId}`
-      : uploadedFileCtx?.fileName
-      ? `file_${uploadedFileCtx.fileName}`
-      : "general";
-    return userId ? `studentspark_aitutor_${userId}_${scope}` : "";
-  }, [userId, selectedNoteId, uploadedFileCtx?.fileName]);
-
-  useEffect(() => {
-    if (!storageKey) {
-      setHydratedStorageKey("");
-      return;
-    }
-    try {
-      const raw = localStorage.getItem(storageKey);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        setMessages(Array.isArray(parsed) ? parsed : []);
-      } else {
-        setMessages([]);
-      }
-    } catch {
-      setMessages([]);
-    } finally {
-      setHydratedStorageKey(storageKey);
-    }
-  }, [storageKey]);
-
-  useEffect(() => {
-    if (!storageKey || hydratedStorageKey !== storageKey) return;
-    try {
-      localStorage.setItem(storageKey, JSON.stringify(messages.slice(-50)));
-    } catch {
-      // Ignore quota errors
-    }
-  }, [storageKey, hydratedStorageKey, messages]);
-
-  useEffect(() => {
-    if (!userId || !hydratedParamsRef.current) return;
-    try {
-      const key = `studentspark_aitutor_last_note_${userId}`;
-      if (selectedNoteId) {
-        localStorage.setItem(key, selectedNoteId);
-      } else {
-        localStorage.removeItem(key);
-      }
-    } catch {
-      // Ignore storage errors
-    }
-  }, [userId, selectedNoteId]);
-
-  useEffect(() => {
-    if (!userId) return;
-    try {
-      const key = `studentspark_aitutor_file_${userId}`;
-      if (uploadedFileCtx) {
-        sessionStorage.setItem(key, JSON.stringify(uploadedFileCtx));
-      } else {
-        sessionStorage.removeItem(key);
-      }
-    } catch {
-      // Ignore storage errors
-    }
-  }, [userId, uploadedFileCtx]);
+  const persistSessions = useCallback(
+    (nextList: TutorSession[], nextActiveId?: string | null) => {
+      const sorted = sortSessions(nextList).slice(0, 40);
+      sessionsRef.current = sorted;
+      setSessions(sorted);
+      writeSessionsSync(userId, sorted, nextActiveId);
+    },
+    [userId],
+  );
 
   useEffect(() => {
     const checkLock = () => {
@@ -188,38 +254,246 @@ function AiTutorContent() {
   });
 
   useEffect(() => {
-    if (hydratedParamsRef.current || !userId) return;
-    hydratedParamsRef.current = true;
-    const paramNote = searchParams.get("noteId");
-    const paramTopic = searchParams.get("topic");
-    const paramMode = searchParams.get("mode") as TutorMode | null;
-    if (paramNote) {
-      setSelectedNoteId(paramNote);
-    } else {
+    if (!userId || hydratedUserRef.current === userId) return;
+    hydratedUserRef.current = userId;
+    let cancelled = false;
+
+    const loadAll = async () => {
+      let lsList: TutorSession[] = [];
+      let idbList: TutorSession[] = [];
       try {
-        const savedNote = localStorage.getItem(`studentspark_aitutor_last_note_${userId}`);
-        if (savedNote) setSelectedNoteId(savedNote);
+        const raw = localStorage.getItem(sessionsKeyFor(userId));
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) lsList = parsed;
+        }
       } catch {
-        // Ignore storage errors
+        // Ignore parse error
       }
-    }
-    try {
-      const savedFile = sessionStorage.getItem(`studentspark_aitutor_file_${userId}`);
-      if (savedFile) {
-        const parsed = JSON.parse(savedFile);
-        if (parsed?.fileName && parsed?.extractedText) {
-          setUploadedFileCtx(parsed);
+      try {
+        const stored = await idbGet<TutorSession[]>(sessionsKeyFor(userId));
+        if (Array.isArray(stored)) idbList = stored;
+      } catch {
+        // Ignore IDB error
+      }
+
+      // Recover any legacy single-key chats into TutorSession records
+      const migrated: TutorSession[] = [];
+      try {
+        const prefix = `studentspark_aitutor_${userId}_`;
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i);
+          if (!k || !k.startsWith(prefix)) continue;
+          const suffix = k.slice(prefix.length);
+          if (
+            suffix === `sessions_${userId}` ||
+            suffix.startsWith("sessions_") ||
+            suffix.startsWith("active_") ||
+            suffix.startsWith("last_note_")
+          ) {
+            continue;
+          }
+          const rawLegacy = localStorage.getItem(k);
+          if (!rawLegacy) continue;
+          const parsedLegacy = JSON.parse(rawLegacy);
+          if (!Array.isArray(parsedLegacy) || parsedLegacy.length === 0) continue;
+          const noteId = suffix.startsWith("note_") ? suffix.slice(5) : undefined;
+          const fileName = suffix.startsWith("file_") ? suffix.slice(5) : undefined;
+          const firstQ =
+            parsedLegacy.find((m: any) => m?.role === "user")?.content || "Saved Study Chat";
+          const nowIso = new Date().toISOString();
+          migrated.push({
+            id: `legacy_${suffix}`,
+            title: fileName || firstQ.slice(0, 56),
+            mode: "GENERAL",
+            ...(noteId ? { noteId } : {}),
+            ...(fileName
+              ? {
+                  uploadedFile: {
+                    fileName,
+                    extractedText: "",
+                    charCount: 0,
+                  },
+                }
+              : {}),
+            messages: parsedLegacy,
+            createdAt: nowIso,
+            updatedAt: nowIso,
+          });
+        }
+      } catch {
+        // Ignore legacy migration errors
+      }
+
+      if (cancelled) return;
+      const merged = mergeSessionLists(mergeSessionLists(idbList, lsList), migrated);
+      if (migrated.length > 0 && merged.length > 0) {
+        writeSessionsSync(userId, merged);
+      }
+      sessionsRef.current = merged;
+      setSessions(merged);
+
+      const paramNote = searchParams.get("noteId");
+      const paramTopic = searchParams.get("topic");
+      const paramMode = searchParams.get("mode") as TutorMode | null;
+
+      if (paramMode && MODES.some((m) => m.id === paramMode)) {
+        setMode(paramMode);
+      }
+
+      if (paramTopic) {
+        setActiveSessionId(null);
+        setSelectedNoteId(paramNote || "");
+        setUploadedFileCtx(null);
+        setCustomContext(`Topic focus: ${paramTopic}`);
+        setMessages([]);
+        setInput(`Teach me "${paramTopic}" clearly with examples and exam tips.`);
+        setSessionsLoaded(true);
+        return;
+      }
+
+      if (paramNote) {
+        const match = merged.find((s) => s.noteId === paramNote);
+        if (match) {
+          setActiveSessionId(match.id);
+          setMode(match.mode || "GENERAL");
+          setSelectedNoteId(match.noteId || paramNote);
+          setUploadedFileCtx(match.uploadedFile || null);
+          setCustomContext(match.customContext || "");
+          setMessages(match.messages || []);
+        } else {
+          setActiveSessionId(null);
+          setSelectedNoteId(paramNote);
+          setUploadedFileCtx(null);
+          setCustomContext("");
+          setMessages([]);
+        }
+        setSessionsLoaded(true);
+        return;
+      }
+
+      let savedActiveId: string | null = null;
+      try {
+        savedActiveId = localStorage.getItem(activeIdKeyFor(userId));
+      } catch {
+        // Ignore storage error
+      }
+      const chosen =
+        (savedActiveId ? merged.find((s) => s.id === savedActiveId) : null) ||
+        merged[0] ||
+        null;
+      if (chosen) {
+        setActiveSessionId(chosen.id);
+        setMode(chosen.mode || "GENERAL");
+        setSelectedNoteId(chosen.noteId || "");
+        setUploadedFileCtx(chosen.uploadedFile || null);
+        setCustomContext(chosen.customContext || "");
+        setMessages(chosen.messages || []);
+      }
+      setSessionsLoaded(true);
+    };
+
+    void loadAll();
+    return () => {
+      cancelled = true;
+    };
+  }, [userId, searchParams]);
+
+  // Fill in noteTitle for migrated/legacy sessions once notes load
+  useEffect(() => {
+    if (!userId || notes.length === 0 || sessionsRef.current.length === 0) return;
+    let changed = false;
+    const next = sessionsRef.current.map((s) => {
+      if (s.noteId && !s.noteTitle) {
+        const found = notes.find((n) => n.id === s.noteId);
+        if (found?.title) {
+          changed = true;
+          return {
+            ...s,
+            noteTitle: found.title,
+            title:
+              s.title === "Saved Study Chat" || !s.title ? found.title : s.title,
+          };
         }
       }
+      return s;
+    });
+    if (changed) persistSessions(next);
+  }, [notes, userId, persistSessions]);
+
+  const startNewChat = () => {
+    setActiveSessionId(null);
+    setMessages([]);
+    setSelectedNoteId("");
+    setUploadedFileCtx(null);
+    setCustomContext("");
+    setShowSourcePreview(false);
+    try {
+      if (userId) localStorage.removeItem(activeIdKeyFor(userId));
     } catch {
-      // Ignore storage errors
+      // Ignore storage error
     }
-    if (paramMode && MODES.some((m) => m.id === paramMode)) setMode(paramMode);
-    if (paramTopic) {
-      setCustomContext((prev) => prev || `Topic focus: ${paramTopic}`);
-      setInput(`Teach me "${paramTopic}" clearly with examples and exam tips.`);
+  };
+
+  const selectSession = (session: TutorSession) => {
+    setActiveSessionId(session.id);
+    setMode(session.mode || "GENERAL");
+    setSelectedNoteId(session.noteId || "");
+    setUploadedFileCtx(session.uploadedFile || null);
+    setCustomContext(session.customContext || "");
+    setMessages(session.messages || []);
+    setShowSourcePreview(false);
+    try {
+      if (userId) localStorage.setItem(activeIdKeyFor(userId), session.id);
+    } catch {
+      // Ignore storage error
     }
-  }, [searchParams, userId]);
+  };
+
+  const deleteSession = (sessionId: string) => {
+    const remaining = sessionsRef.current.filter((s) => s.id !== sessionId);
+    if (activeSessionId === sessionId) {
+      const nextActive = remaining[0] || null;
+      persistSessions(remaining, nextActive?.id ?? null);
+      if (nextActive) {
+        setActiveSessionId(nextActive.id);
+        setMode(nextActive.mode || "GENERAL");
+        setSelectedNoteId(nextActive.noteId || "");
+        setUploadedFileCtx(nextActive.uploadedFile || null);
+        setCustomContext(nextActive.customContext || "");
+        setMessages(nextActive.messages || []);
+      } else {
+        setActiveSessionId(null);
+        setMessages([]);
+        setUploadedFileCtx(null);
+        setSelectedNoteId("");
+        setCustomContext("");
+      }
+      setShowSourcePreview(false);
+    } else {
+      persistSessions(remaining);
+    }
+  };
+
+  const handleSelectNote = (nextNoteId: string) => {
+    if (!nextNoteId) {
+      setSelectedNoteId("");
+      return;
+    }
+    const existingForNote = sessionsRef.current.find((s) => s.noteId === nextNoteId);
+    if (existingForNote) {
+      selectSession(existingForNote);
+      return;
+    }
+    if (messages.length > 0 || uploadedFileCtx) {
+      setActiveSessionId(null);
+      setMessages([]);
+      setUploadedFileCtx(null);
+      setCustomContext("");
+      setShowSourcePreview(false);
+    }
+    setSelectedNoteId(nextNoteId);
+  };
 
   const handleFileUploadForTutor = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -232,12 +506,50 @@ function AiTutorContent() {
     setExtractingFile(true);
     try {
       const res = await studentNotesApi.extractTutorFile(file);
-      setUploadedFileCtx({
+      const nextFile: UploadedFileCtx = {
         fileName: res.fileName || file.name,
         extractedText: res.extractedText,
         charCount: res.charCount,
-      });
-      toast.success(`Loaded "${res.fileName || file.name}" into AI Tutor context!`);
+      };
+      const nowIso = new Date().toISOString();
+      const shouldStartFresh = Boolean(
+        messages.length > 0 ||
+          selectedNoteId ||
+          (uploadedFileCtx && uploadedFileCtx.fileName !== nextFile.fileName),
+      );
+      if (!shouldStartFresh && activeSessionId) {
+        const updated = sessionsRef.current.map((s) =>
+          s.id === activeSessionId
+            ? {
+                ...s,
+                title: nextFile.fileName,
+                uploadedFile: nextFile,
+                updatedAt: nowIso,
+              }
+            : s,
+        );
+        setUploadedFileCtx(nextFile);
+        persistSessions(updated, activeSessionId);
+      } else {
+        const newSession: TutorSession = {
+          id: createSessionId(),
+          title: nextFile.fileName,
+          mode,
+          uploadedFile: nextFile,
+          customContext: "",
+          messages: [],
+          createdAt: nowIso,
+          updatedAt: nowIso,
+        };
+        setActiveSessionId(newSession.id);
+        setSelectedNoteId("");
+        setCustomContext("");
+        setMessages([]);
+        setUploadedFileCtx(nextFile);
+        setShowSourcePreview(false);
+        persistSessions([newSession, ...sessionsRef.current], newSession.id);
+      }
+      toast.success(`Loaded "${nextFile.fileName}" into AI Tutor context!`);
     } catch (err) {
       toast.error(extractWebApiError(err));
     } finally {
@@ -254,9 +566,43 @@ function AiTutorContent() {
     if (!q) return;
     if (!questionOverride) setInput("");
 
-    const nextMsgs = [...messages, { role: "user" as const, content: q }];
+    const nextMsgs: ChatMsg[] = [...messages, { role: "user", content: q }];
     setMessages(nextMsgs);
     setLoading(true);
+
+    const nowIso = new Date().toISOString();
+    const linkedNote = notes.find((n) => n.id === selectedNoteId);
+    const targetSessionId = activeSessionId || createSessionId();
+    const existingTarget = sessionsRef.current.find((s) => s.id === targetSessionId);
+    const derivedTitle =
+      uploadedFileCtx?.fileName ||
+      linkedNote?.title ||
+      existingTarget?.title ||
+      q.slice(0, 56);
+
+    const updatedSessionBeforeApi: TutorSession = {
+      id: targetSessionId,
+      title: derivedTitle,
+      mode,
+      ...(selectedNoteId ? { noteId: selectedNoteId } : {}),
+      ...(linkedNote?.title || existingTarget?.noteTitle
+        ? { noteTitle: linkedNote?.title || existingTarget?.noteTitle }
+        : {}),
+      uploadedFile: uploadedFileCtx ?? existingTarget?.uploadedFile ?? null,
+      customContext: customContext.trim() || undefined,
+      messages: nextMsgs,
+      createdAt: existingTarget?.createdAt || nowIso,
+      updatedAt: nowIso,
+    };
+
+    setActiveSessionId(targetSessionId);
+    persistSessions(
+      [
+        updatedSessionBeforeApi,
+        ...sessionsRef.current.filter((s) => s.id !== targetSessionId),
+      ],
+      targetSessionId,
+    );
 
     const combinedContext = [
       uploadedFileCtx
@@ -278,14 +624,26 @@ function AiTutorContent() {
           content: m.content,
         })),
       });
-      setMessages([
+      const finalMsgs: ChatMsg[] = [
         ...nextMsgs,
         {
           role: "assistant",
           content: res.answer,
           followUps: res.suggestedFollowUps || [],
         },
-      ]);
+      ];
+      setMessages(finalMsgs);
+      const finishedAt = new Date().toISOString();
+      const currentTarget =
+        sessionsRef.current.find((s) => s.id === targetSessionId) ||
+        updatedSessionBeforeApi;
+      persistSessions(
+        [
+          { ...currentTarget, messages: finalMsgs, mode, updatedAt: finishedAt },
+          ...sessionsRef.current.filter((s) => s.id !== targetSessionId),
+        ],
+        targetSessionId,
+      );
     } catch (err) {
       toast.error(extractWebApiError(err));
     } finally {
@@ -324,16 +682,38 @@ function AiTutorContent() {
           </p>
         </div>
 
-        {messages.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={() => setMessages([])}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 px-3 py-2 text-xs font-bold text-slate-500 hover:text-rose-500 cursor-pointer"
+            onClick={startNewChat}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 dark:border-indigo-500/30 bg-indigo-50/70 dark:bg-indigo-500/10 px-3 py-2 text-xs font-bold text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 cursor-pointer"
           >
-            <Trash2 className="h-3.5 w-3.5" />
-            Clear Chat
+            <Plus className="h-3.5 w-3.5" />
+            New Chat
           </button>
-        )}
+          {messages.length > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                setMessages([]);
+                if (activeSessionId) {
+                  persistSessions(
+                    sessionsRef.current.map((s) =>
+                      s.id === activeSessionId
+                        ? { ...s, messages: [], updatedAt: new Date().toISOString() }
+                        : s,
+                    ),
+                    activeSessionId,
+                  );
+                }
+              }}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 px-3 py-2 text-xs font-bold text-slate-500 hover:text-rose-500 cursor-pointer"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              Clear Messages
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Mode Switcher */}
@@ -366,8 +746,109 @@ function AiTutorContent() {
       </div>
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-        {/* Left Context Selector */}
+        {/* Left Context & Past Chats Sidebar */}
         <div className="lg:col-span-4 space-y-4 text-xs">
+          {/* Past Chats & Notes History */}
+          <div className="rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <p className="font-bold flex items-center gap-1.5 text-slate-900 dark:text-white">
+                <History className="h-4 w-4 text-indigo-500" />
+                Past Chats ({sessions.length})
+              </p>
+              <button
+                type="button"
+                onClick={startNewChat}
+                className="inline-flex items-center gap-1 rounded-lg bg-indigo-50 dark:bg-indigo-500/15 px-2.5 py-1 text-[11px] font-bold text-indigo-600 dark:text-indigo-300 hover:bg-indigo-100 cursor-pointer"
+              >
+                <Plus className="h-3 w-3" />
+                New
+              </button>
+            </div>
+
+            {!sessionsLoaded ? (
+              <p className="py-4 text-center text-[11px] text-slate-400">
+                Loading past chats...
+              </p>
+            ) : sessions.length === 0 ? (
+              <p className="py-4 text-center text-[11px] text-slate-400">
+                Your uploaded note chats and AI conversations will appear here automatically.
+              </p>
+            ) : (
+              <div className="max-h-[260px] space-y-1.5 overflow-y-auto pr-1">
+                {sessions.map((s) => {
+                  const isActive = activeSessionId === s.id;
+                  const resolvedNoteTitle =
+                    s.noteTitle ||
+                    (s.noteId ? notes.find((n) => n.id === s.noteId)?.title : undefined);
+                  const lastMsg = s.messages?.[s.messages.length - 1]?.content;
+                  return (
+                    <div
+                      key={s.id}
+                      className={`group flex items-start justify-between gap-2 rounded-2xl border p-2.5 transition-colors ${
+                        isActive
+                          ? "border-indigo-500 bg-indigo-50/70 dark:bg-indigo-500/15"
+                          : "border-slate-100 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/60"
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => selectSession(s)}
+                        className="min-w-0 flex-1 text-left cursor-pointer space-y-1"
+                      >
+                        <p className="truncate font-bold text-slate-900 dark:text-white">
+                          {s.title || "AI Tutor Session"}
+                        </p>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {s.uploadedFile ? (
+                            <span className="inline-flex max-w-full items-center gap-1 truncate rounded-md bg-indigo-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-700 dark:text-indigo-300">
+                              <FileText className="h-2.5 w-2.5 shrink-0" />
+                              <span className="truncate">{s.uploadedFile.fileName}</span>
+                            </span>
+                          ) : resolvedNoteTitle ? (
+                            <span className="inline-flex max-w-full items-center gap-1 truncate rounded-md bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
+                              <BookOpen className="h-2.5 w-2.5 shrink-0" />
+                              <span className="truncate">{resolvedNoteTitle}</span>
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 text-[10px] font-semibold text-slate-500 dark:text-slate-400">
+                              <Sparkles className="h-2.5 w-2.5 shrink-0" />
+                              General
+                            </span>
+                          )}
+                          <span className="inline-flex items-center gap-0.5 text-[10px] text-slate-400">
+                            <MessageSquare className="h-2.5 w-2.5" />
+                            {s.messages?.length || 0}
+                          </span>
+                        </div>
+                        {lastMsg && (
+                          <p className="truncate text-[10px] text-slate-500 dark:text-slate-400">
+                            {lastMsg}
+                          </p>
+                        )}
+                        <p className="flex items-center gap-1 text-[10px] text-slate-400">
+                          <Clock className="h-2.5 w-2.5" />
+                          {formatShortTime(s.updatedAt)}
+                        </p>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          deleteSession(s.id);
+                        }}
+                        className="rounded-lg p-1 text-slate-400 hover:bg-rose-500/10 hover:text-rose-500 cursor-pointer"
+                        title="Delete chat"
+                        aria-label="Delete chat"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
           <div className="rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-3">
             <label className="font-bold flex items-center gap-1.5">
               <BookOpen className="h-4 w-4 text-indigo-500" />
@@ -375,7 +856,7 @@ function AiTutorContent() {
             </label>
             <select
               value={selectedNoteId}
-              onChange={(e) => setSelectedNoteId(e.target.value)}
+              onChange={(e) => handleSelectNote(e.target.value)}
               className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2"
             >
               <option value="">General Subject / All Topics</option>
@@ -399,13 +880,18 @@ function AiTutorContent() {
                         {uploadedFileCtx.fileName}
                       </p>
                       <p className="text-[10px] text-indigo-600 dark:text-indigo-300">
-                        {uploadedFileCtx.charCount.toLocaleString()} chars extracted
+                        {uploadedFileCtx.charCount > 0
+                          ? `${uploadedFileCtx.charCount.toLocaleString()} chars extracted`
+                          : "Attached study file"}
                       </p>
                     </div>
                   </div>
                   <button
                     type="button"
-                    onClick={() => setUploadedFileCtx(null)}
+                    onClick={() => {
+                      setUploadedFileCtx(null);
+                      setShowSourcePreview(false);
+                    }}
                     className="rounded-lg p-1 text-slate-400 hover:text-rose-500 cursor-pointer"
                     aria-label="Remove uploaded file"
                   >
@@ -454,7 +940,60 @@ function AiTutorContent() {
         </div>
 
         {/* Right Chat Area */}
-        <div className="lg:col-span-8 rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-5 flex flex-col min-h-[460px] max-h-[650px]">
+        <div className="lg:col-span-8 rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-5 flex flex-col min-h-[500px] max-h-[700px]">
+          {/* Active Note / File Source Banner */}
+          {(() => {
+            const activeNoteObj = selectedNoteId
+              ? notes.find((n) => n.id === selectedNoteId)
+              : null;
+            const activeSessionObj = activeSessionId
+              ? sessions.find((s) => s.id === activeSessionId)
+              : null;
+            if (!uploadedFileCtx && !activeNoteObj && !activeSessionObj?.noteTitle) {
+              return null;
+            }
+            return (
+              <div className="mb-3 rounded-2xl border border-indigo-200/80 dark:border-indigo-500/30 bg-indigo-50/50 dark:bg-indigo-950/25 px-3.5 py-2.5 text-xs space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    {uploadedFileCtx ? (
+                      <FileText className="h-4 w-4 shrink-0 text-indigo-600 dark:text-indigo-400" />
+                    ) : (
+                      <BookOpen className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                    )}
+                    <span className="truncate font-bold text-slate-800 dark:text-slate-100">
+                      {uploadedFileCtx
+                        ? `Chat based on uploaded note: ${uploadedFileCtx.fileName}`
+                        : `Chat based on Studio Note: ${activeNoteObj?.title || activeSessionObj?.noteTitle}`}
+                    </span>
+                  </div>
+                  {uploadedFileCtx?.extractedText ? (
+                    <button
+                      type="button"
+                      onClick={() => setShowSourcePreview((v) => !v)}
+                      className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 dark:border-indigo-500/40 bg-white dark:bg-slate-900 px-2.5 py-1 text-[11px] font-bold text-indigo-600 dark:text-indigo-300 cursor-pointer"
+                    >
+                      <Eye className="h-3 w-3" />
+                      {showSourcePreview ? "Hide Note Text" : "Preview Note"}
+                    </button>
+                  ) : selectedNoteId ? (
+                    <Link
+                      href="/app/academics"
+                      className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 dark:border-emerald-500/40 bg-white dark:bg-slate-900 px-2.5 py-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-300"
+                    >
+                      <BookOpen className="h-3 w-3" />
+                      Open in Studio
+                    </Link>
+                  ) : null}
+                </div>
+                {showSourcePreview && uploadedFileCtx?.extractedText && (
+                  <pre className="max-h-40 overflow-y-auto whitespace-pre-wrap rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 p-3 font-sans text-[11px] leading-relaxed text-slate-700 dark:text-slate-300">
+                    {uploadedFileCtx.extractedText}
+                  </pre>
+                )}
+              </div>
+            );
+          })()}
           <div className="flex-1 space-y-3 overflow-y-auto pr-1">
             {messages.length === 0 ? (
               <div className="flex h-full flex-col items-center justify-center py-12 text-center space-y-4">
