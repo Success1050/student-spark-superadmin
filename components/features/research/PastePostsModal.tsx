@@ -84,11 +84,20 @@ export function PastePostsModal({ open, onClose }: { open: boolean; onClose: () 
       toast.error("Title and summary are required.");
       return;
     }
-    if (!row.applyUrl.trim()) {
+    let applyUrl = row.applyUrl.trim();
+    if (!applyUrl) {
+      const emailInHowTo = row.howToApply?.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i)?.[0];
+      if (emailInHowTo) applyUrl = `mailto:${emailInHowTo}`;
+    } else if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(applyUrl)) {
+      applyUrl = `mailto:${applyUrl}`;
+    } else if (!/^(https?:\/\/|mailto:)/i.test(applyUrl) && /^[\w.-]+\.[a-z]{2,}(\/\S*)?$/i.test(applyUrl)) {
+      applyUrl = `https://${applyUrl}`;
+    }
+    if (!applyUrl) {
       toast.error("Add an application link or email (mailto:...) first.");
       return;
     }
-    update(row.key, { state: "saving" });
+    update(row.key, { state: "saving", applyUrl });
     try {
       const fullContent = row.howToApply && !row.fullContent.includes(row.howToApply)
         ? `${row.fullContent}\n\nHow to apply: ${row.howToApply}`
@@ -103,7 +112,7 @@ export function PastePostsModal({ open, onClose }: { open: boolean; onClose: () 
         benefitOrSalary: row.benefitOrSalary || undefined,
         eligibilitySummary: row.eligibilitySummary || undefined,
         tags: row.tags,
-        applyUrl: row.applyUrl.trim(),
+        applyUrl,
         sourceName: sourceName.trim() || undefined,
         deadlineAt: row.deadlineAt || undefined,
         publishImmediately: publishNow,
@@ -298,7 +307,7 @@ export function PastePostsModal({ open, onClose }: { open: boolean; onClose: () 
                           onChange={(e) => update(d.key, { summary: e.target.value })}
                         />
                       </label>
-                      <details className="sm:col-span-2 text-[11px] text-slate-500">
+                      <details open className="sm:col-span-2 text-[11px] text-slate-500">
                         <summary className="cursor-pointer font-semibold">Full post, eligibility & how to apply</summary>
                         <textarea
                           rows={6}

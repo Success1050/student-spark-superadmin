@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import confetti from "canvas-confetti";
 import { io, type Socket } from "socket.io-client";
@@ -75,7 +76,9 @@ function getEligibilityTags(t: {
   return tags;
 }
 
-export default function TournamentsPage() {
+function TournamentsPageContent() {
+  const searchParams = useSearchParams();
+  const paramId = searchParams.get("id") || searchParams.get("tournamentId");
   const queryClient = useQueryClient();
   const user = useWebAuthStore((s) => s.user);
   const entitlements = useWebAuthStore((s) => s.entitlements);
@@ -184,10 +187,16 @@ export default function TournamentsPage() {
   }, [arenaTab, detail]);
 
   useEffect(() => {
-    if (!activeId && (hub?.tournaments?.length ?? 0) > 0) {
-      setActiveId(hub.tournaments[0].id);
+    if (paramId) {
+      setActiveId(paramId);
     }
-  }, [activeId, hub?.tournaments]);
+  }, [paramId]);
+
+  useEffect(() => {
+    if (!activeId && (hub?.tournaments?.length ?? 0) > 0) {
+      setActiveId(paramId || hub.tournaments[0].id);
+    }
+  }, [activeId, paramId, hub?.tournaments]);
 
   // Live Socket connection matching mobile app/tournaments/index.tsx
   useEffect(() => {
@@ -1655,5 +1664,19 @@ export default function TournamentsPage() {
         </form>
       </ModalDialog>
     </div>
+  );
+}
+
+export default function TournamentsPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="py-16 text-center text-xs text-slate-400">
+          Loading olympiads...
+        </div>
+      }
+    >
+      <TournamentsPageContent />
+    </Suspense>
   );
 }

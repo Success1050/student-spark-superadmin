@@ -426,6 +426,8 @@ export const gameHintsApi = {
 };
 
 export const opportunitiesApi = {
+  getDetail: (id: string) =>
+    webApiClient.get<any>(`/portals/feed/${encodeURIComponent(id)}`),
   trackApplyClick: (id: string) =>
     webApiClient.post<any>(`/portals/feed/${encodeURIComponent(id)}/click`, {}).catch(() => null),
 };

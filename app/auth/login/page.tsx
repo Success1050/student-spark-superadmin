@@ -36,6 +36,7 @@ function WebLoginContent() {
   const accessToken = useWebAuthStore((s) => s.accessToken);
   const user = useWebAuthStore((s) => s.user);
   const setSession = useWebAuthStore((s) => s.setSession);
+  const updateUser = useWebAuthStore((s) => s.updateUser);
 
   const [mode, setMode] = useState<LoginMode>(
     initialMode === "INSTITUTION"
@@ -84,10 +85,17 @@ function WebLoginContent() {
 
   useEffect(() => {
     if (!hydrated) return;
+    if (firstLoginOpen || user?.mustChangePassword) {
+      if (user?.mustChangePassword && !firstLoginOpen) {
+        setPendingRole(user?.role || "STUDENT");
+        setFirstLoginOpen(true);
+      }
+      return;
+    }
     if (accessToken && user && user.role !== "SUPER_ADMIN") {
       router.replace(getRoleHomeRoute(user.role));
     }
-  }, [hydrated, accessToken, user, router]);
+  }, [hydrated, accessToken, user, firstLoginOpen, router]);
 
   useEffect(() => {
     if (!otpModalOpen || resendCooldown <= 0) return;
@@ -110,7 +118,23 @@ function WebLoginContent() {
       return;
     }
 
-    setSession(token, refreshToken || null, authUser);
+    const needsPasswordChange = Boolean(
+      mustChangePassword || authUser?.mustChangePassword,
+    );
+
+    if (needsPasswordChange) {
+      setPendingRole(authUser?.role || "STUDENT");
+      setFirstLoginOpen(true);
+      setSession(token, refreshToken || null, {
+        ...authUser,
+        mustChangePassword: true,
+      });
+    } else {
+      setSession(token, refreshToken || null, {
+        ...authUser,
+        mustChangePassword: false,
+      });
+    }
 
     if (authUser?.id) {
       fetch(`${WEB_API_BASE_URL}/api/motivation-gen`, {
@@ -123,9 +147,7 @@ function WebLoginContent() {
       }).catch(() => undefined);
     }
 
-    if (mustChangePassword) {
-      setPendingRole(authUser?.role || "STUDENT");
-      setFirstLoginOpen(true);
+    if (needsPasswordChange) {
       return;
     }
 
@@ -266,6 +288,7 @@ function WebLoginContent() {
     setSavingPassword(true);
     try {
       await webAuthApi.firstLoginChangePassword(newPassword);
+      updateUser({ mustChangePassword: false });
       toast.success("Password updated! Launching your portal...");
       setFirstLoginOpen(false);
       router.replace(getRoleHomeRoute(pendingRole));

@@ -28,6 +28,7 @@ export interface WebAuthUser {
   academicContinuityMode?: string;
   strikeNoticeTitle?: string | null;
   strikeNoticeBody?: string | null;
+  mustChangePassword?: boolean;
 }
 
 export interface SchoolEntitlementDetail {

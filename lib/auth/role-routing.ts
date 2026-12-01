@@ -92,7 +92,11 @@ export function mapNotificationDeepLink(
     ? "/school-admin/opportunities"
     : isTeacher
       ? "/teacher/opportunities"
-      : "/app/opportunities";
+      : upperRole === "PARENT"
+        ? "/parent/opportunities"
+        : upperRole === "SCHOOL_FINANCE"
+          ? "/school-finance/opportunities"
+          : "/app/opportunities";
 
   if (!input) return getRoleHomeRoute(role);
 
@@ -101,12 +105,18 @@ export function mapNotificationDeepLink(
 
   const dataObj = obj.data || obj.dataJson || {};
 
-  // Prefer structured IDs first so notifications open the exact source thread
+  // Prefer structured IDs first so notifications open the exact source thread or detail item
   if (dataObj.conversationId) {
     return `${commBase}?tab=DMS&dmId=${encodeURIComponent(String(dataObj.conversationId))}`;
   }
   if (dataObj.channelId) {
     return `${commBase}?tab=CAMPUS&channelId=${encodeURIComponent(String(dataObj.channelId))}`;
+  }
+  if (dataObj.opportunityId) {
+    return `${oppBase}?id=${encodeURIComponent(String(dataObj.opportunityId))}`;
+  }
+  if (dataObj.tournamentId) {
+    return `${tourneyBase}?id=${encodeURIComponent(String(dataObj.tournamentId))}`;
   }
 
   let rawLink = String(
@@ -122,9 +132,15 @@ export function mapNotificationDeepLink(
     rawLink = "/" + rawLink.slice("studentspark://".length);
   }
 
-  // Already a web route? Still adapt /app/* if user is SCHOOL_ADMIN or TEACHER so RoleGuard permits it
+  // Already a web route? Still adapt /app/* if user is non-student so RoleGuard permits it and params stay intact
   if (rawLink.startsWith("/app/communities")) {
     return isAdmin || isTeacher ? rawLink.replace("/app/communities", commBase) : rawLink;
+  }
+  if (rawLink.startsWith("/app/opportunities")) {
+    return rawLink.replace("/app/opportunities", oppBase);
+  }
+  if (rawLink.startsWith("/app/tournaments")) {
+    return isAdmin || isTeacher ? rawLink.replace("/app/tournaments", tourneyBase) : rawLink;
   }
   if (
     rawLink.startsWith("/app") ||

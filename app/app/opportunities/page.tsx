@@ -1,49 +1,419 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { Suspense, useEffect, useMemo, useState } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
   Briefcase,
+  Building2,
   CalendarClock,
+  CheckCircle2,
   Copy,
   ExternalLink,
+  FileText,
   Globe2,
+  ListChecks,
+  Loader2,
   Mail,
+  MapPin,
   Search,
   Share2,
+  ShieldCheck,
   Sparkles,
+  Wallet,
 } from "lucide-react";
 import { webApiClient } from "@/lib/api/web-client";
 import { opportunitiesApi } from "@/lib/api/student-social-campus.api";
 import { ModalDialog } from "@/components/ui/ModalDialog";
 import { SchoolLogo } from "@/components/ui/Avatars";
 
+const CATEGORY_META: Record<
+  string,
+  { label: string; shortLabel: string; screenTitle: string; ctaLabel: string; orgLabel: string }
+> = {
+  SCHOLARSHIP: {
+    label: "Scholarships",
+    shortLabel: "Scholarship",
+    screenTitle: "Scholarship",
+    ctaLabel: "Apply for this Scholarship",
+    orgLabel: "Sponsor",
+  },
+  NEWS: {
+    label: "Education News",
+    shortLabel: "News",
+    screenTitle: "Education News",
+    ctaLabel: "Read Full Article",
+    orgLabel: "Publisher",
+  },
+  JOB_VACANCY: {
+    label: "Online Jobs",
+    shortLabel: "Online Job",
+    screenTitle: "Job Opening",
+    ctaLabel: "Apply for this Job",
+    orgLabel: "Employer",
+  },
+  ACADEMIC_EVENT: {
+    label: "Events",
+    shortLabel: "Event",
+    screenTitle: "Academic Event",
+    ctaLabel: "View Event & Register",
+    orgLabel: "Organizer",
+  },
+  GRANT_HACKATHON: {
+    label: "Grants & Hackathons",
+    shortLabel: "Grant / Hackathon",
+    screenTitle: "Grant / Hackathon",
+    ctaLabel: "Apply / Register",
+    orgLabel: "Organizer",
+  },
+};
+
+function decodeHtmlEntities(raw?: string | null): string {
+  if (!raw) return "";
+  return String(raw)
+    .replace(/&amp;/gi, "&")
+    .replace(/&quot;/gi, '"')
+    .replace(/&apos;/gi, "'")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&ndash;/gi, "–")
+    .replace(/&mdash;/gi, "—")
+    .replace(/&hellip;/gi, "…")
+    .replace(/&#x([0-9a-fA-F]+);/gi, (_, hex) => {
+      try {
+        const code = parseInt(hex, 16);
+        return !Number.isNaN(code) && code > 0 ? String.fromCodePoint(code) : "";
+      } catch {
+        return "";
+      }
+    })
+    .replace(/&#(\d+);/gi, (_, dec) => {
+      try {
+        const code = parseInt(dec, 10);
+        return !Number.isNaN(code) && code > 0 ? String.fromCodePoint(code) : "";
+      } catch {
+        return "";
+      }
+    });
+}
+
+function stripInlineMarkdown(text: string): string {
+  return text
+    .replace(/\r/g, "")
+    .replace(/^#{1,6}\s+/gm, "")
+    .replace(/\*\*([^*]+)\*\*/g, "$1")
+    .replace(/__([^_]+)__/g, "$1")
+    .trim();
+}
+
+type ResolvedApplyTarget =
+  | { kind: "email"; email: string; href: string }
+  | { kind: "url"; href: string }
+  | { kind: "none" };
+
+function resolveApplyTarget(item: any): ResolvedApplyTarget {
+  if (!item) return { kind: "none" };
+  const raw = decodeHtmlEntities(item.applyUrl || "").trim();
+  const title = decodeHtmlEntities(item.title || "").trim();
+  const emailRegex = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i;
+
+  const makeMailto = (email: string, existingQuery = ""): ResolvedApplyTarget => {
+    const cleanEmail = email.trim();
+    const subjectParam = title ? `subject=${encodeURIComponent(title)}` : "";
+    const href = existingQuery
+      ? `mailto:${cleanEmail}?${existingQuery}`
+      : subjectParam
+        ? `mailto:${cleanEmail}?${subjectParam}`
+        : `mailto:${cleanEmail}`;
+    return { kind: "email", email: cleanEmail, href };
+  };
+
+  if (/^mailto:/i.test(raw)) {
+    const withoutScheme = raw.replace(/^mailto:/i, "");
+    const [addrPart, queryPart = ""] = withoutScheme.split("?");
+    const emailMatch = addrPart.match(emailRegex);
+    if (emailMatch) {
+      return makeMailto(emailMatch[0], queryPart);
+    }
+  }
+
+  if (raw && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(raw)) {
+    return makeMailto(raw);
+  }
+
+  if (raw && !/studentspark\.ng/i.test(raw)) {
+    if (/^https?:\/\/\S+/i.test(raw)) {
+      return { kind: "url", href: raw };
+    }
+    if (/^[\w.-]+\.[a-z]{2,}(\/\S*)?$/i.test(raw)) {
+      return { kind: "url", href: `https://${raw}` };
+    }
+    const emailInRaw = raw.match(emailRegex)?.[0];
+    if (emailInRaw) {
+      return makeMailto(emailInRaw);
+    }
+  }
+
+  // Fallback: inspect fullContent / summary for an email or external application URL
+  const fallbackText = decodeHtmlEntities(`${item.fullContent || ""}\n${item.summary || ""}`);
+  const fallbackEmail = fallbackText.match(emailRegex)?.[0];
+  if (fallbackEmail) {
+    return makeMailto(fallbackEmail);
+  }
+  const urlMatches = fallbackText.match(/https?:\/\/[^\s)"'<>]+/gi) || [];
+  const externalUrl = urlMatches.find((u) => !/studentspark\.ng/i.test(u));
+  if (externalUrl) {
+    return { kind: "url", href: externalUrl };
+  }
+
+  return { kind: "none" };
+}
+
+function getDisplaySource(item: any): string {
+  const target = resolveApplyTarget(item);
+  if (target.kind === "email") {
+    const emailDomain = target.email.split("@")[1]?.trim().toLowerCase();
+    if (
+      !item?.sourceDomain ||
+      item.sourceDomain === "studentspark.ng" ||
+      item.sourceDomain === "Official Portal"
+    ) {
+      return emailDomain || item?.sourceName || "Direct Email Application";
+    }
+  }
+  return decodeHtmlEntities(item?.sourceDomain || item?.sourceName || "Official Portal");
+}
+
 function deadlineBadge(deadline?: string | null): { label: string; cls: string } | null {
   if (!deadline) return null;
   const d = new Date(deadline);
   if (Number.isNaN(d.getTime())) return null;
   const diffDays = Math.ceil((d.getTime() - Date.now()) / (1000 * 60 * 60 * 24));
-  if (diffDays < 0) return { label: "Closed", cls: "bg-slate-200 text-slate-600" };
-  if (diffDays === 0) return { label: "Deadline: Today", cls: "bg-rose-500/15 text-rose-600" };
+  if (diffDays < 0) return { label: "Closed", cls: "bg-slate-200 text-slate-600 dark:bg-slate-800 dark:text-slate-400" };
+  if (diffDays === 0) return { label: "Deadline: Today", cls: "bg-rose-500/15 text-rose-600 dark:text-rose-400" };
   return {
     label: `${diffDays}d left`,
-    cls: diffDays <= 7 ? "bg-amber-500/15 text-amber-700" : "bg-emerald-500/15 text-emerald-700",
+    cls: diffDays <= 7
+      ? "bg-amber-500/15 text-amber-700 dark:text-amber-300"
+      : "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300",
   };
 }
 
-export default function OpportunitiesAndVacanciesPage() {
-  const [tab, setTab] = useState<"OPPORTUNITIES" | "VACANCIES">("OPPORTUNITIES");
-  const [category, setCategory] = useState("ALL");
+interface ParsedSection {
+  id: string;
+  title: string;
+  content?: string;
+  bullets?: string[];
+}
+
+function extractBulletsFromSection(content: string): {
+  intro?: string;
+  bullets?: string[];
+} {
+  const lines = content
+    .split("\n")
+    .map((l) => l.trim())
+    .filter(Boolean);
+  const bulletLineRe = /^(?:[-•*●▪◦]|\d+[.)])\s+(.+)$/;
+  const bulletItems: string[] = [];
+  const introLines: string[] = [];
+  let sawBullet = false;
+
+  for (const line of lines) {
+    const m = line.match(bulletLineRe);
+    if (m && m[1]?.trim()) {
+      sawBullet = true;
+      bulletItems.push(m[1].trim());
+    } else if (!sawBullet) {
+      introLines.push(line);
+    } else {
+      bulletItems.push(line);
+    }
+  }
+
+  if (bulletItems.length >= 1) {
+    return {
+      intro: introLines.length > 0 ? introLines.join("\n") : undefined,
+      bullets: bulletItems,
+    };
+  }
+
+  if (content.includes("•")) {
+    const split = content
+      .split("•")
+      .map((b) => b.trim())
+      .filter(Boolean);
+    if (split.length > 1) {
+      return { bullets: split };
+    }
+  }
+
+  return {};
+}
+
+function parseOpportunityOverview(
+  content?: string | null,
+  summary?: string | null,
+): { sections: ParsedSection[]; paragraphs: string[] } {
+  const raw = stripInlineMarkdown(decodeHtmlEntities(content || summary || ""));
+  if (!raw) return { sections: [], paragraphs: [] };
+
+  const sectionKeywords = [
+    { label: "About the Role", title: "About the Role" },
+    { label: "About This Role", title: "About the Role" },
+    { label: "About This Opportunity", title: "About This Opportunity" },
+    { label: "Role Overview", title: "Role Overview" },
+    { label: "Job Description", title: "Job Description" },
+    { label: "Brief description", title: "About This Opportunity" },
+    { label: "Overview", title: "Overview" },
+    { label: "Description", title: "Description" },
+    { label: "Job Type", title: "Job Type" },
+    { label: "Employment Type", title: "Employment Type" },
+    { label: "Work Mode", title: "Work Mode" },
+    { label: "Key Responsibilities", title: "Key Responsibilities" },
+    { label: "Responsibilities", title: "Responsibilities" },
+    { label: "Duties & Responsibilities", title: "Duties & Responsibilities" },
+    { label: "What You Will Do", title: "What You Will Do" },
+    { label: "Key Requirements", title: "Requirements" },
+    { label: "Requirements", title: "Requirements" },
+    { label: "Qualifications & Requirements", title: "Qualifications & Requirements" },
+    { label: "Qualifications", title: "Qualifications" },
+    { label: "Who Can Apply", title: "Who Can Apply" },
+    { label: "Host Institution\\(s\\)", title: "Host Institution" },
+    { label: "Host Institution", title: "Host Institution" },
+    { label: "Study in", title: "Study Location" },
+    { label: "Location", title: "Location" },
+    { label: "Course starts", title: "Course Starts" },
+    { label: "Level/Field of study", title: "Level & Field of Study" },
+    { label: "Field of study", title: "Field of Study" },
+    { label: "Level of study", title: "Level of Study" },
+    { label: "Number of Awards", title: "Number of Awards" },
+    { label: "Number of scholarships", title: "Number of Scholarships" },
+    { label: "Target group", title: "Target Group & Eligibility" },
+    { label: "Eligibility", title: "Eligibility Requirements" },
+    { label: "Scholarship value/inclusions", title: "Scholarship Value & Benefits" },
+    { label: "Scholarship value", title: "Scholarship Value & Benefits" },
+    { label: "Value/inclusions", title: "Benefits & Inclusions" },
+    { label: "Benefits", title: "Benefits & Package" },
+    { label: "Compensation", title: "Compensation & Benefits" },
+    { label: "Salary", title: "Salary & Remuneration" },
+    { label: "Application instructions", title: "Application Instructions" },
+    { label: "How to apply", title: "How to Apply" },
+    { label: "Official website", title: "Official Portal" },
+    { label: "Website", title: "Official Website" },
+  ];
+
+  const labelPattern = sectionKeywords.map((k) => k.label).join("|");
+  const labelRegex = new RegExp(
+    `(?:^|\\n)[ \\t]*(${labelPattern})(?::[ \\t]*|[ \\t]*(?=\\n))`,
+    "gi",
+  );
+  const matches = [...raw.matchAll(labelRegex)];
+
+  if (matches.length === 0) {
+    const paras = raw
+      .split(/\n\s*\n|\n/)
+      .map((p) => p.trim())
+      .filter(Boolean);
+    return { sections: [], paragraphs: paras };
+  }
+
+  const sections: ParsedSection[] = [];
+
+  const firstIdx = matches[0].index ?? 0;
+  const preamble = raw.slice(0, firstIdx).trim();
+  if (preamble) {
+    const { intro, bullets } = extractBulletsFromSection(preamble);
+    sections.push({
+      id: "preamble-0",
+      title: "About This Opportunity",
+      bullets,
+      content: bullets ? intro : preamble,
+    });
+  }
+
+  for (let i = 0; i < matches.length; i++) {
+    const rawMatch = matches[i];
+    const matchedLabel = rawMatch[1];
+    const startIndex = (rawMatch.index || 0) + rawMatch[0].length;
+    const nextMatch = i + 1 < matches.length ? matches[i + 1] : null;
+    const endIndex = nextMatch && typeof nextMatch.index === "number" ? nextMatch.index : raw.length;
+    const secContent = raw.substring(startIndex, endIndex).trim();
+    if (!secContent) continue;
+
+    const config = sectionKeywords.find(
+      (k) =>
+        k.label.replace("\\(", "(").replace("\\)", ")").toLowerCase() ===
+        matchedLabel.toLowerCase(),
+    );
+    const { intro, bullets } = extractBulletsFromSection(secContent);
+    sections.push({
+      id: `${matchedLabel}-${i}`,
+      title: config?.title || matchedLabel,
+      bullets,
+      content: bullets ? intro : secContent,
+    });
+  }
+
+  if (sections.length === 0) {
+    const paras = raw
+      .split(/\n\s*\n|\n/)
+      .map((p) => p.trim())
+      .filter(Boolean);
+    return { sections: [], paragraphs: paras };
+  }
+
+  return { sections, paragraphs: [] };
+}
+
+function OpportunitiesContent() {
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const paramId = searchParams.get("id") || searchParams.get("opportunityId");
+  const paramTab = searchParams.get("tab");
+  const paramCategory = searchParams.get("category");
+
+  const [tab, setTab] = useState<"OPPORTUNITIES" | "VACANCIES">(
+    paramTab === "vacancies" ? "VACANCIES" : "OPPORTUNITIES",
+  );
+  const [category, setCategory] = useState(
+    paramCategory && paramCategory in CATEGORY_META ? paramCategory : "ALL",
+  );
   const [vacancyTypeFilter, setVacancyTypeFilter] = useState("ALL");
   const [search, setSearch] = useState("");
-  const [selectedOpp, setSelectedOpp] = useState<any | null>(null);
+  const [selectedOppId, setSelectedOppId] = useState<string | null>(paramId || null);
+  const [selectedOppSnapshot, setSelectedOppSnapshot] = useState<any | null>(null);
+
+  useEffect(() => {
+    if (paramTab === "vacancies") {
+      setTab("VACANCIES");
+    } else if (paramTab === "opportunities") {
+      setTab("OPPORTUNITIES");
+    }
+  }, [paramTab]);
+
+  useEffect(() => {
+    if (paramCategory && paramCategory in CATEGORY_META) {
+      setTab("OPPORTUNITIES");
+      setCategory(paramCategory);
+    }
+  }, [paramCategory]);
+
+  useEffect(() => {
+    if (paramId) {
+      setTab("OPPORTUNITIES");
+      setSelectedOppId(paramId);
+    }
+  }, [paramId]);
 
   const { data: oppData, isLoading: oppLoading } = useQuery({
     queryKey: ["web", "opportunities", category],
     queryFn: () =>
       webApiClient.get<any>(
-        `/portals/feed?limit=30${category !== "ALL" ? `&category=${category}` : ""}`,
+        `/portals/feed?limit=50${category !== "ALL" ? `&category=${category}` : ""}`,
       ),
     enabled: tab === "OPPORTUNITIES",
   });
@@ -54,8 +424,30 @@ export default function OpportunitiesAndVacanciesPage() {
     enabled: tab === "VACANCIES",
   });
 
+  const detailQuery = useQuery({
+    queryKey: ["web", "opportunities", "detail", selectedOppId],
+    queryFn: () => opportunitiesApi.getDetail(selectedOppId!),
+    enabled: Boolean(selectedOppId),
+    retry: 1,
+  });
+
   const rawOpps = Array.isArray(oppData) ? oppData : oppData?.data || oppData?.items || [];
   const rawVacs = Array.isArray(vacData) ? vacData : vacData?.vacancies || vacData?.data || [];
+
+  const activeOpp = useMemo(() => {
+    if (!selectedOppId) return null;
+    return (
+      detailQuery.data?.item ||
+      selectedOppSnapshot ||
+      rawOpps.find((item: any) => item.id === selectedOppId) ||
+      null
+    );
+  }, [selectedOppId, detailQuery.data?.item, selectedOppSnapshot, rawOpps]);
+
+  const parsedOverview = useMemo(
+    () => parseOpportunityOverview(activeOpp?.fullContent, activeOpp?.summary),
+    [activeOpp?.fullContent, activeOpp?.summary],
+  );
 
   const opps = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -64,7 +456,9 @@ export default function OpportunitiesAndVacanciesPage() {
       (item: any) =>
         (item.title || "").toLowerCase().includes(q) ||
         (item.summary || "").toLowerCase().includes(q) ||
-        (item.organization || "").toLowerCase().includes(q),
+        (item.fullContent || "").toLowerCase().includes(q) ||
+        (item.organizationName || item.organization || "").toLowerCase().includes(q) ||
+        (item.locationOrCountry || "").toLowerCase().includes(q),
     );
   }, [rawOpps, search]);
 
@@ -84,10 +478,94 @@ export default function OpportunitiesAndVacanciesPage() {
     });
   }, [rawVacs, search, vacancyTypeFilter]);
 
-  const handleOpenLink = (item: any) => {
-    if (item?.id) void opportunitiesApi.trackApplyClick(item.id);
-    if (item?.applyUrl) window.open(item.applyUrl, "_blank", "noopener,noreferrer");
+  const openDetailModal = (item: any) => {
+    setSelectedOppSnapshot(item);
+    setSelectedOppId(item.id);
   };
+
+  const closeDetailModal = () => {
+    setSelectedOppId(null);
+    setSelectedOppSnapshot(null);
+    if (paramId && pathname) {
+      router.replace(pathname, { scroll: false });
+    }
+  };
+
+  const handleOpenLink = (item: any) => {
+    const target = resolveApplyTarget(item);
+    if (target.kind === "none") {
+      openDetailModal(item);
+      toast.info("See the How to Apply instructions inside the details.");
+      return;
+    }
+
+    if (item?.id) void opportunitiesApi.trackApplyClick(item.id);
+
+    if (target.kind === "email") {
+      void navigator.clipboard?.writeText(target.email).catch(() => undefined);
+      toast.success(`Opening email app for ${target.email} (email copied!)`);
+      window.location.href = target.href;
+      return;
+    }
+
+    window.open(target.href, "_blank", "noopener,noreferrer");
+  };
+
+  const handleCopyTarget = (item: any) => {
+    const target = resolveApplyTarget(item);
+    if (target.kind === "email") {
+      void navigator.clipboard.writeText(target.email);
+      toast.success(`Email copied: ${target.email}`);
+      return;
+    }
+    if (target.kind === "url") {
+      void navigator.clipboard.writeText(target.href);
+      toast.success("Application link copied!");
+      return;
+    }
+    toast.info("No link or email to copy.");
+  };
+
+  const handleVacancyAction = (v: any) => {
+    const rawTarget = String(
+      v.applicationEmailOrLink || v.applyUrl || v.contactEmail || "",
+    ).trim();
+    if (!rawTarget) {
+      toast.info(
+        `Submit your application directly to the ${v.departmentOrUnit || "School"} office at ${v.school?.name || "the school"}.`,
+      );
+      return;
+    }
+    if (/^mailto:/i.test(rawTarget)) {
+      const email = rawTarget.replace(/^mailto:/i, "").split("?")[0];
+      void navigator.clipboard?.writeText(email).catch(() => undefined);
+      toast.success(`Opening email app for ${email} (copied!)`);
+      window.location.href = `${rawTarget}?subject=${encodeURIComponent(`Application: ${v.title}`)}`;
+      return;
+    }
+    if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawTarget)) {
+      void navigator.clipboard?.writeText(rawTarget).catch(() => undefined);
+      toast.success(`Opening email app for ${rawTarget} (copied!)`);
+      window.location.href = `mailto:${rawTarget}?subject=${encodeURIComponent(`Application: ${v.title}`)}`;
+      return;
+    }
+    if (/^(https?:\/\/|www\.)/i.test(rawTarget) || /^[\w.-]+\.[a-z]{2,}(\/\S*)?$/i.test(rawTarget)) {
+      const href = /^https?:\/\//i.test(rawTarget) ? rawTarget : `https://${rawTarget}`;
+      window.open(href, "_blank", "noopener,noreferrer");
+      return;
+    }
+    void navigator.clipboard?.writeText(rawTarget).catch(() => undefined);
+    toast.success(`Copied application details: ${rawTarget}`);
+  };
+
+  const detailMeta = activeOpp
+    ? CATEGORY_META[activeOpp.category] || CATEGORY_META.SCHOLARSHIP
+    : CATEGORY_META.SCHOLARSHIP;
+  const detailApplyTarget = activeOpp ? resolveApplyTarget(activeOpp) : { kind: "none" as const };
+  const detailOrg = activeOpp?.organizationName || activeOpp?.organization;
+  const detailEligibility = activeOpp?.eligibilitySummary || activeOpp?.eligibility;
+  const detailBenefits = activeOpp?.benefitOrSalary || activeOpp?.benefits;
+  const detailDeadline = activeOpp?.deadlineAt || activeOpp?.deadline || activeOpp?.expiresAt;
 
   return (
     <div className="space-y-6">
@@ -149,7 +627,7 @@ export default function OpportunitiesAndVacanciesPage() {
                       : "border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900"
                   }`}
                 >
-                  {cat.replace("_", " ")}
+                  {cat === "ALL" ? "ALL" : CATEGORY_META[cat]?.label || cat.replace("_", " ")}
                 </button>
               ),
             )}
@@ -164,17 +642,27 @@ export default function OpportunitiesAndVacanciesPage() {
           ) : (
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3 text-xs">
               {opps.map((item: any) => {
-                const badge = deadlineBadge(item.deadline || item.expiresAt);
+                const badge = deadlineBadge(item.deadlineAt || item.deadline || item.expiresAt);
+                const org = item.organizationName || item.organization;
+                const catMeta = CATEGORY_META[item.category];
+                const applyTarget = resolveApplyTarget(item);
                 return (
                   <div
                     key={item.id}
                     className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-xs flex flex-col justify-between gap-4"
                   >
                     <div className="space-y-2">
+                      {item.imageUrl && /^https?:\/\//i.test(item.imageUrl) && (
+                        <img
+                          src={item.imageUrl}
+                          alt={item.title}
+                          className="h-36 w-full rounded-xl object-cover border border-slate-100 dark:border-slate-800"
+                        />
+                      )}
                       <div className="flex flex-wrap items-center justify-between gap-1">
                         <span className="inline-flex items-center gap-1 rounded-md bg-indigo-500/15 px-2 py-0.5 text-[10px] font-bold text-indigo-600 dark:text-indigo-300">
                           <Sparkles className="h-3 w-3" />
-                          {item.category}
+                          {catMeta?.shortLabel || item.category}
                         </span>
                         <div className="flex items-center gap-1.5">
                           {badge && (
@@ -189,32 +677,45 @@ export default function OpportunitiesAndVacanciesPage() {
                           )}
                         </div>
                       </div>
-                      <h2 className="text-sm font-bold">{item.title}</h2>
-                      {item.organization && (
+                      <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+                        {decodeHtmlEntities(item.title)}
+                      </h2>
+                      {(org || item.locationOrCountry) && (
                         <p className="text-[11px] font-semibold text-indigo-600 dark:text-indigo-400">
-                          {item.organization}
+                          {[decodeHtmlEntities(org), decodeHtmlEntities(item.locationOrCountry)]
+                            .filter(Boolean)
+                            .join(" • ")}
                         </p>
                       )}
-                      <p className="line-clamp-3 text-slate-500 leading-relaxed">
-                        {item.summary}
+                      <p className="line-clamp-3 text-slate-500 dark:text-slate-400 leading-relaxed">
+                        {decodeHtmlEntities(item.summary)}
                       </p>
                     </div>
                     <div className="flex gap-2">
                       <button
                         type="button"
-                        onClick={() => setSelectedOpp(item)}
+                        onClick={() => openDetailModal(item)}
                         className="flex-1 rounded-xl border border-slate-200 dark:border-slate-700 py-2 font-bold hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
                       >
                         Full Details
                       </button>
-                      {item.applyUrl && (
+                      {applyTarget.kind !== "none" && (
                         <button
                           type="button"
                           onClick={() => handleOpenLink(item)}
                           className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-indigo-600 py-2 font-bold text-white hover:bg-indigo-500 cursor-pointer"
                         >
-                          Apply
-                          <ExternalLink className="h-3.5 w-3.5" />
+                          {applyTarget.kind === "email" ? (
+                            <>
+                              Email
+                              <Mail className="h-3.5 w-3.5" />
+                            </>
+                          ) : (
+                            <>
+                              Apply
+                              <ExternalLink className="h-3.5 w-3.5" />
+                            </>
+                          )}
                         </button>
                       )}
                     </div>
@@ -227,7 +728,7 @@ export default function OpportunitiesAndVacanciesPage() {
       ) : (
         <div className="space-y-4">
           <div className="flex gap-2 overflow-x-auto pb-1">
-            {["ALL", "TEACHING", "NON_TEACHING", "INTERNSHIP", "FELLOWSHIP"].map((vt) => (
+            {["ALL", "TEACHING", "NON_TEACHING", "INTERNSHIP", "CAMPUS_JOB", "FELLOWSHIP"].map((vt) => (
               <button
                 key={vt}
                 type="button"
@@ -252,151 +753,284 @@ export default function OpportunitiesAndVacanciesPage() {
             </div>
           ) : (
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2 text-xs">
-              {vacs.map((v: any) => (
-                <div
-                  key={v.id}
-                  className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-3"
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex items-center gap-2.5">
-                      <SchoolLogo logoUrl={v.school?.logoUrl} name={v.school?.name || "School"} size="sm" />
-                      <div>
-                        <p className="font-bold text-sm">{v.title}</p>
-                        <p className="text-slate-500">
-                          {v.school?.name || "Partner School"} · {v.employmentType || v.vacancyType}
+              {vacs.map((v: any) => {
+                const salaryText = v.salaryOrStipend || v.salaryRange;
+                const deadlineVal = v.deadlineAt || v.deadline;
+                const contactTarget = v.applicationEmailOrLink || v.applyUrl || v.contactEmail;
+                return (
+                  <div
+                    key={v.id}
+                    className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-3"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-center gap-2.5">
+                        <SchoolLogo logoUrl={v.school?.logoUrl} name={v.school?.name || "School"} size="sm" />
+                        <div>
+                          <p className="font-bold text-sm">{v.title}</p>
+                          <p className="text-slate-500">
+                            {v.school?.name || "Partner School"} · {v.employmentType || v.vacancyType}
+                            {v.departmentOrUnit ? ` · ${v.departmentOrUnit}` : ""}
+                          </p>
+                        </div>
+                      </div>
+                      {salaryText && (
+                        <span className="rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
+                          {salaryText}
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-slate-600 dark:text-slate-300 whitespace-pre-line">{v.description}</p>
+                    {v.requirements && (
+                      <div className="rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 p-3">
+                        <p className="font-bold text-[11px] text-slate-700 dark:text-slate-200 mb-1">
+                          Requirements
+                        </p>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400 whitespace-pre-line">
+                          {v.requirements}
                         </p>
                       </div>
-                    </div>
-                    {v.salaryRange && (
-                      <span className="rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[10px] font-bold text-emerald-700">
-                        {v.salaryRange}
-                      </span>
                     )}
-                  </div>
-                  <p className="text-slate-600 dark:text-slate-300">{v.description}</p>
-                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                    {v.deadline ? (
-                      <span className="inline-flex items-center gap-1 text-[11px] text-slate-400">
-                        <CalendarClock className="h-3.5 w-3.5" /> Closes{" "}
-                        {new Date(v.deadline).toLocaleDateString()}
-                      </span>
-                    ) : (
-                      <span />
-                    )}
-                    <div className="flex gap-2">
-                      {v.contactEmail && (
-                        <a
-                          href={`mailto:${v.contactEmail}?subject=${encodeURIComponent(`Application: ${v.title}`)}`}
-                          className="inline-flex items-center gap-1 rounded-xl border border-slate-200 dark:border-slate-700 px-3 py-1.5 font-bold hover:bg-slate-50"
-                        >
-                          <Mail className="h-3.5 w-3.5" /> Email School
-                        </a>
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                      {deadlineVal ? (
+                        <span className="inline-flex items-center gap-1 text-[11px] text-slate-400">
+                          <CalendarClock className="h-3.5 w-3.5" /> Closes{" "}
+                          {new Date(deadlineVal).toLocaleDateString()}
+                        </span>
+                      ) : (
+                        <span />
                       )}
-                      {v.applyUrl && (
-                        <a
-                          href={v.applyUrl}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="inline-flex items-center gap-1 rounded-xl bg-indigo-600 px-3.5 py-1.5 font-bold text-white"
-                        >
-                          <Briefcase className="h-3.5 w-3.5" /> Apply Now
-                        </a>
-                      )}
+                      <button
+                        type="button"
+                        onClick={() => handleVacancyAction(v)}
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-1.5 font-bold text-white hover:bg-indigo-500 cursor-pointer"
+                      >
+                        <Briefcase className="h-3.5 w-3.5" />
+                        {contactTarget ? "Apply / Contact" : "How to Apply"}
+                      </button>
                     </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>
       )}
 
-      {/* Opportunity Detail Modal matching mobile */}
+      {/* Opportunity Detail Modal matching mobile 1:1 */}
       <ModalDialog
-        open={Boolean(selectedOpp)}
-        onClose={() => setSelectedOpp(null)}
-        title={selectedOpp?.title || "Opportunity Details"}
-        subtitle={selectedOpp?.organization || selectedOpp?.category}
-        maxWidthClass="max-w-lg"
+        open={Boolean(selectedOppId)}
+        onClose={closeDetailModal}
+        title={activeOpp ? decodeHtmlEntities(activeOpp.title) : detailMeta.screenTitle}
+        subtitle={activeOpp ? decodeHtmlEntities(detailOrg || detailMeta.label) : undefined}
+        maxWidthClass="max-w-2xl"
       >
-        {selectedOpp && (
+        {!activeOpp && detailQuery.isLoading ? (
+          <div className="flex flex-col items-center justify-center py-12 gap-2 text-xs text-slate-500">
+            <Loader2 className="h-6 w-6 animate-spin text-indigo-600" />
+            <span>Loading full opportunity details...</span>
+          </div>
+        ) : !activeOpp ? (
+          <div className="py-10 text-center text-xs text-slate-500">
+            Opportunity details could not be loaded. It may have expired or been removed.
+          </div>
+        ) : (
           <div className="space-y-4 text-xs">
-            <div className="flex flex-wrap gap-2">
-              <span className="rounded-md bg-indigo-500/15 px-2.5 py-1 font-bold text-indigo-600">
-                {selectedOpp.category}
+            {activeOpp.imageUrl && /^https?:\/\//i.test(activeOpp.imageUrl) && (
+              <img
+                src={activeOpp.imageUrl}
+                alt={activeOpp.title}
+                className="max-h-56 w-full rounded-2xl object-cover border border-slate-200 dark:border-slate-800"
+              />
+            )}
+
+            {/* Top Badges */}
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1 rounded-md bg-indigo-500/15 px-2.5 py-1 font-bold text-indigo-600 dark:text-indigo-300">
+                <Sparkles className="h-3.5 w-3.5" />
+                {detailMeta.label}
               </span>
-              {selectedOpp.deadline && (
-                <span className="rounded-md bg-amber-500/15 px-2.5 py-1 font-bold text-amber-700">
-                  Deadline: {new Date(selectedOpp.deadline).toLocaleDateString()}
+              {activeOpp.isAiResearched && (
+                <span className="inline-flex items-center gap-1 rounded-md bg-emerald-500/15 px-2.5 py-1 font-bold text-emerald-700 dark:text-emerald-300">
+                  <ShieldCheck className="h-3.5 w-3.5" />
+                  AI Verified ({activeOpp.aiConfidenceScore}%)
+                </span>
+              )}
+              {detailDeadline && (
+                <span className="rounded-md bg-amber-500/15 px-2.5 py-1 font-bold text-amber-700 dark:text-amber-300">
+                  Deadline: {new Date(detailDeadline).toLocaleDateString()}
                 </span>
               )}
             </div>
 
-            {selectedOpp.summary && (
-              <div className="space-y-1">
-                <p className="font-bold text-slate-900 dark:text-white">Overview</p>
-                <p className="text-slate-600 dark:text-slate-300 leading-relaxed whitespace-pre-line">
-                  {selectedOpp.summary}
+            {/* Metadata Grid */}
+            <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 p-3.5 space-y-2">
+              {detailOrg && (
+                <div className="flex items-center gap-2">
+                  <Building2 className="h-4 w-4 shrink-0 text-indigo-500" />
+                  <span className="text-slate-500 dark:text-slate-400">{detailMeta.orgLabel}:</span>
+                  <span className="font-bold text-slate-900 dark:text-white">
+                    {decodeHtmlEntities(detailOrg)}
+                  </span>
+                </div>
+              )}
+              {activeOpp.locationOrCountry && (
+                <div className="flex items-center gap-2">
+                  <MapPin className="h-4 w-4 shrink-0 text-sky-500" />
+                  <span className="text-slate-500 dark:text-slate-400">Location:</span>
+                  <span className="font-semibold text-slate-900 dark:text-white">
+                    {decodeHtmlEntities(activeOpp.locationOrCountry)}
+                  </span>
+                </div>
+              )}
+              {detailBenefits && (
+                <div className="flex items-center gap-2">
+                  <Wallet className="h-4 w-4 shrink-0 text-emerald-500" />
+                  <span className="text-slate-500 dark:text-slate-400">Benefit / Value:</span>
+                  <span className="font-semibold text-emerald-600 dark:text-emerald-400">
+                    {decodeHtmlEntities(detailBenefits)}
+                  </span>
+                </div>
+              )}
+              <div className="flex items-center gap-2">
+                <Globe2 className="h-4 w-4 shrink-0 text-slate-400" />
+                <span className="text-slate-500 dark:text-slate-400">Source:</span>
+                <span className="font-semibold text-slate-800 dark:text-slate-200">
+                  {getDisplaySource(activeOpp)}
+                </span>
+              </div>
+            </div>
+
+            {/* Eligibility & Key Requirements */}
+            {detailEligibility && (
+              <div className="rounded-2xl border border-indigo-200 dark:border-indigo-800/70 bg-indigo-50/80 dark:bg-indigo-950/35 p-3.5 space-y-1">
+                <p className="font-bold text-indigo-950 dark:text-indigo-200">
+                  Eligibility &amp; Key Requirements
+                </p>
+                <p className="text-indigo-900/90 dark:text-indigo-100 leading-relaxed whitespace-pre-line">
+                  {decodeHtmlEntities(detailEligibility)}
                 </p>
               </div>
             )}
 
-            {selectedOpp.eligibility && (
-              <div className="space-y-1">
-                <p className="font-bold text-slate-900 dark:text-white">Eligibility</p>
-                <p className="text-slate-600 dark:text-slate-300 leading-relaxed">
-                  {selectedOpp.eligibility}
-                </p>
+            {/* Overview & Key Details (Full structured content) */}
+            <div className="space-y-3">
+              <div className="flex items-center gap-2 font-bold text-slate-900 dark:text-white">
+                <FileText className="h-4 w-4 text-indigo-500" />
+                <span>Overview &amp; Key Details</span>
+              </div>
+
+              {parsedOverview.sections.length > 0 ? (
+                <div className="space-y-2.5">
+                  {parsedOverview.sections.map((sec) => (
+                    <div
+                      key={sec.id}
+                      className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 p-3.5 space-y-2"
+                    >
+                      <div className="flex items-center gap-2 font-bold text-slate-900 dark:text-white">
+                        <ListChecks className="h-4 w-4 text-indigo-500 shrink-0" />
+                        <span>{sec.title}</span>
+                      </div>
+                      {sec.content && (
+                        <p className="text-slate-600 dark:text-slate-300 leading-relaxed whitespace-pre-line">
+                          {sec.content}
+                        </p>
+                      )}
+                      {sec.bullets && sec.bullets.length > 0 && (
+                        <ul className="space-y-1.5">
+                          {sec.bullets.map((b, idx) => (
+                            <li
+                              key={`${sec.id}-b-${idx}`}
+                              className="flex items-start gap-2 text-slate-700 dark:text-slate-200 leading-relaxed"
+                            >
+                              <CheckCircle2 className="h-3.5 w-3.5 mt-0.5 shrink-0 text-indigo-500" />
+                              <span>{b}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 p-3.5 space-y-2">
+                  {parsedOverview.paragraphs.map((para, idx) => (
+                    <p
+                      key={`p-${idx}`}
+                      className="text-slate-600 dark:text-slate-300 leading-relaxed whitespace-pre-line"
+                    >
+                      {para}
+                    </p>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Tags */}
+            {Array.isArray(activeOpp.tags) && activeOpp.tags.length > 0 && (
+              <div className="flex flex-wrap gap-1.5">
+                {activeOpp.tags.map((tag: string, idx: number) => (
+                  <span
+                    key={`${tag}-${idx}`}
+                    className="rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 px-2.5 py-1 text-[11px] font-semibold text-slate-600 dark:text-slate-300"
+                  >
+                    #{tag}
+                  </span>
+                ))}
               </div>
             )}
 
-            {selectedOpp.benefits && (
-              <div className="space-y-1">
-                <p className="font-bold text-slate-900 dark:text-white">Benefits &amp; Award</p>
-                <p className="text-slate-600 dark:text-slate-300 leading-relaxed">
-                  {selectedOpp.benefits}
-                </p>
-              </div>
-            )}
-
-            <div className="flex flex-wrap gap-2 pt-2">
-              {selectedOpp.applyUrl && (
+            {/* Action Buttons */}
+            <div className="flex flex-wrap gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+              {detailApplyTarget.kind !== "none" && (
                 <>
                   <button
                     type="button"
-                    onClick={() => handleOpenLink(selectedOpp)}
-                    className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2.5 font-bold text-white cursor-pointer"
+                    onClick={() => handleOpenLink(activeOpp)}
+                    className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2.5 font-bold text-white hover:bg-indigo-500 cursor-pointer"
                   >
-                    Open Official Application
-                    <ExternalLink className="h-3.5 w-3.5" />
+                    {detailApplyTarget.kind === "email" ? (
+                      <>
+                        <Mail className="h-3.5 w-3.5" />
+                        Email Application ({detailApplyTarget.email})
+                      </>
+                    ) : (
+                      <>
+                        {detailMeta.ctaLabel}
+                        <ExternalLink className="h-3.5 w-3.5" />
+                      </>
+                    )}
                   </button>
                   <button
                     type="button"
-                    onClick={() => {
-                      void navigator.clipboard.writeText(selectedOpp.applyUrl);
-                      toast.success("Link copied!");
-                    }}
-                    className="inline-flex items-center gap-1 rounded-xl border border-slate-200 dark:border-slate-700 px-3.5 py-2.5 font-bold cursor-pointer"
+                    onClick={() => handleCopyTarget(activeOpp)}
+                    className="inline-flex items-center gap-1 rounded-xl border border-slate-200 dark:border-slate-700 px-3.5 py-2.5 font-bold hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
                   >
-                    <Copy className="h-3.5 w-3.5" /> Copy
+                    <Copy className="h-3.5 w-3.5" />
+                    {detailApplyTarget.kind === "email" ? "Copy Email" : "Copy Link"}
                   </button>
                 </>
               )}
               <button
                 type="button"
                 onClick={() => {
+                  const shareUrl =
+                    detailApplyTarget.kind === "url"
+                      ? detailApplyTarget.href
+                      : window.location.href;
                   if (navigator.share) {
-                    void navigator.share({
-                      title: selectedOpp.title,
-                      text: selectedOpp.summary,
-                      url: selectedOpp.applyUrl || window.location.href,
-                    }).catch(() => undefined);
+                    void navigator
+                      .share({
+                        title: activeOpp.title,
+                        text: activeOpp.summary,
+                        url: shareUrl,
+                      })
+                      .catch(() => undefined);
                   } else {
-                    void navigator.clipboard.writeText(selectedOpp.applyUrl || window.location.href);
+                    void navigator.clipboard.writeText(shareUrl);
                     toast.success("Opportunity link copied!");
                   }
                 }}
-                className="inline-flex items-center gap-1 rounded-xl border border-slate-200 dark:border-slate-700 px-3.5 py-2.5 font-bold cursor-pointer"
+                className="inline-flex items-center gap-1 rounded-xl border border-slate-200 dark:border-slate-700 px-3.5 py-2.5 font-bold hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
               >
                 <Share2 className="h-3.5 w-3.5" /> Share
               </button>
@@ -405,5 +1039,19 @@ export default function OpportunitiesAndVacanciesPage() {
         )}
       </ModalDialog>
     </div>
+  );
+}
+
+export default function OpportunitiesAndVacanciesPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="py-16 text-center text-xs text-slate-400">
+          Loading opportunities &amp; vacancies...
+        </div>
+      }
+    >
+      <OpportunitiesContent />
+    </Suspense>
   );
 }
