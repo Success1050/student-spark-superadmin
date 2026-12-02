@@ -20,6 +20,7 @@ import {
   KeyRound,
   ListOrdered,
   Loader2,
+  Lock,
   LogOut,
   MessageCircle,
   Mic,
@@ -36,6 +37,7 @@ import {
   Zap,
 } from "lucide-react";
 import { useWebAuthStore } from "@/store/web-auth.store";
+import { useModuleGate } from "@/hooks/useEntitlements";
 import { communitiesApi } from "@/lib/api/student-social-campus.api";
 import { extractWebApiError, WEB_WS_BASE_URL } from "@/lib/api/web-client";
 import { UserAvatar } from "@/components/ui/Avatars";
@@ -182,6 +184,10 @@ function CommunitiesContent() {
   const queryClient = useQueryClient();
   const accessToken = useWebAuthStore((s) => s.accessToken);
   const user = useWebAuthStore((s) => s.user);
+  const { isModuleLocked, guardModule } = useModuleGate();
+  const commLocked = isModuleLocked("STUDY_COMMUNITIES");
+  const requireCommunitiesAccess = (actionLabel = "Communities & DMs") =>
+    guardModule("STUDY_COMMUNITIES", actionLabel);
   const isIndependent = !user?.schoolId;
   const [isGamePickerOpen, setIsGamePickerOpen] = useState(false);
   const [sendingGameInvite, setSendingGameInvite] = useState<string | null>(null);
@@ -536,6 +542,7 @@ function CommunitiesContent() {
   };
 
   const handleSendGameInvite = async (game: ChatGameItem) => {
+    if (!requireCommunitiesAccess("Game invites in chat")) return;
     if (isChannelZone && !activeChannelId) return;
     if (zone === "DMS" && !activeDmId) return;
     setSendingGameInvite(game.key);
@@ -592,6 +599,7 @@ function CommunitiesContent() {
 
   const handleSendText = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!requireCommunitiesAccess("Send messages")) return;
     const content = msgInput.trim();
     if (!content || sendingText) return;
     setSendingText(true);
@@ -621,6 +629,10 @@ function CommunitiesContent() {
   };
 
   const handleFileAttachment = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (!requireCommunitiesAccess("Send chat attachments")) {
+      e.target.value = "";
+      return;
+    }
     const file = e.target.files?.[0];
     e.target.value = "";
     if (!file) return;
@@ -665,6 +677,7 @@ function CommunitiesContent() {
   };
 
   const toggleVoiceRecording = async () => {
+    if (!recordingVoice && !requireCommunitiesAccess("Voice notes")) return;
     if (recordingVoice && mediaRecorderRef.current) {
       mediaRecorderRef.current.stop();
       setRecordingVoice(false);
@@ -723,6 +736,7 @@ function CommunitiesContent() {
 
   const handleCreateCommunity = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!requireCommunitiesAccess("Create community")) return;
     if (!newCommName.trim()) return;
     setCreatingComm(true);
     try {
@@ -746,6 +760,7 @@ function CommunitiesContent() {
 
   const handleCreateChannel = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!requireCommunitiesAccess("Create channel")) return;
     if (!createChanForComm?.id || !newChanName.trim()) return;
     setCreatingChan(true);
     try {
@@ -876,6 +891,7 @@ function CommunitiesContent() {
             <button
               type="button"
               onClick={() => {
+                if (!requireCommunitiesAccess("Create community")) return;
                 setNewCommZone(zone === "CROSS_SCHOOL" ? "CROSS_SCHOOL" : "MY_CAMPUS");
                 setCreateCommOpen(true);
               }}
@@ -942,6 +958,7 @@ function CommunitiesContent() {
                   type="button"
                   disabled={startingDmUserId === p.id}
                   onClick={async () => {
+                    if (!requireCommunitiesAccess("Start direct message")) return;
                     setStartingDmUserId(p.id);
                     try {
                       const dm = await communitiesApi.startDm(p.id);
@@ -989,6 +1006,7 @@ function CommunitiesContent() {
                 <form
                   onSubmit={async (e) => {
                     e.preventDefault();
+                    if (!requireCommunitiesAccess("Join community")) return;
                     if (!inviteCodeInput.trim()) {
                       toast.error("Enter a community invite code first.");
                       return;
@@ -1070,7 +1088,10 @@ function CommunitiesContent() {
                                   <button
                                     type="button"
                                     title="Create Channel"
-                                    onClick={() => setCreateChanForComm(comm)}
+                                    onClick={() => {
+                                      if (!requireCommunitiesAccess("Create channel")) return;
+                                      setCreateChanForComm(comm);
+                                    }}
                                     className="rounded-lg p-1 text-slate-400 hover:text-indigo-600 cursor-pointer"
                                   >
                                     <Plus className="h-3.5 w-3.5" />
@@ -1080,6 +1101,7 @@ function CommunitiesContent() {
                                     disabled={mutingCommId === comm.id}
                                     title={comm.isMuted ? "Unmute notifications" : "Mute notifications"}
                                     onClick={async () => {
+                                      if (!requireCommunitiesAccess("Manage notifications")) return;
                                       setMutingCommId(comm.id);
                                       try {
                                         await communitiesApi.setMuted(comm.id, !comm.isMuted);
@@ -1106,6 +1128,7 @@ function CommunitiesContent() {
                                     disabled={leavingCommId === comm.id}
                                     title="Leave community"
                                     onClick={async () => {
+                                      if (!requireCommunitiesAccess("Leave community")) return;
                                       setLeavingCommId(comm.id);
                                       try {
                                         await communitiesApi.leave(comm.id);
@@ -1138,6 +1161,7 @@ function CommunitiesContent() {
                                   type="button"
                                   disabled={joiningCommId === comm.id}
                                   onClick={async () => {
+                                    if (!requireCommunitiesAccess("Join community")) return;
                                     setJoiningCommId(comm.id);
                                     try {
                                       await communitiesApi.join(comm.id);
@@ -1349,7 +1373,10 @@ function CommunitiesContent() {
                     )}
                     <button
                       type="button"
-                      onClick={() => setIsGamePickerOpen(true)}
+                      onClick={() => {
+                        if (!requireCommunitiesAccess("Play Games in chat")) return;
+                        setIsGamePickerOpen(true);
+                      }}
                       className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-pink-600 to-rose-600 px-3 py-1.5 text-[11px] font-extrabold text-white shadow-xs hover:from-pink-500 hover:to-rose-500 cursor-pointer"
                       title="Challenge chat members to play an educative game together"
                     >
@@ -1526,9 +1553,13 @@ function CommunitiesContent() {
                                 key={`${r.emoji}-${ri}`}
                                 type="button"
                                 onClick={async () => {
-                                  if (!isChannelZone) return;
-                                  await communitiesApi.reactMessage(m.id, r.emoji);
-                                  void refetchChannelMsgs();
+                                  if (!isChannelZone || !requireCommunitiesAccess("React to messages")) return;
+                                  try {
+                                    await communitiesApi.reactMessage(m.id, r.emoji);
+                                    void refetchChannelMsgs();
+                                  } catch (err) {
+                                    toast.error(extractWebApiError(err));
+                                  }
                                 }}
                                 className="rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-0.5 text-[10px] font-bold cursor-pointer"
                               >
@@ -1544,8 +1575,13 @@ function CommunitiesContent() {
                                 key={emo}
                                 type="button"
                                 onClick={async () => {
-                                  await communitiesApi.reactMessage(m.id, emo);
-                                  void refetchChannelMsgs();
+                                  if (!requireCommunitiesAccess("React to messages")) return;
+                                  try {
+                                    await communitiesApi.reactMessage(m.id, emo);
+                                    void refetchChannelMsgs();
+                                  } catch (err) {
+                                    toast.error(extractWebApiError(err));
+                                  }
                                 }}
                                 className="rounded px-1 py-0.5 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
                               >
@@ -1554,7 +1590,10 @@ function CommunitiesContent() {
                             ))}
                             <button
                               type="button"
-                              onClick={() => setReplyTo(m)}
+                              onClick={() => {
+                                if (!requireCommunitiesAccess("Reply to messages")) return;
+                                setReplyTo(m);
+                              }}
                               className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 font-semibold text-slate-500 hover:text-indigo-600 cursor-pointer"
                             >
                               <CornerUpLeft className="h-3 w-3" /> Reply
@@ -1562,8 +1601,13 @@ function CommunitiesContent() {
                             <button
                               type="button"
                               onClick={async () => {
-                                await communitiesApi.togglePin(m.id);
-                                void refetchChannelMsgs();
+                                if (!requireCommunitiesAccess("Pin messages")) return;
+                                try {
+                                  await communitiesApi.togglePin(m.id);
+                                  void refetchChannelMsgs();
+                                } catch (err) {
+                                  toast.error(extractWebApiError(err));
+                                }
                               }}
                               className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 font-semibold text-slate-500 hover:text-amber-500 cursor-pointer"
                             >
@@ -1573,8 +1617,13 @@ function CommunitiesContent() {
                               <button
                                 type="button"
                                 onClick={async () => {
-                                  await communitiesApi.deleteMessage(m.id);
-                                  void refetchChannelMsgs();
+                                  if (!requireCommunitiesAccess("Delete messages")) return;
+                                  try {
+                                    await communitiesApi.deleteMessage(m.id);
+                                    void refetchChannelMsgs();
+                                  } catch (err) {
+                                    toast.error(extractWebApiError(err));
+                                  }
                                 }}
                                 className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 font-semibold text-slate-500 hover:text-rose-500 cursor-pointer"
                               >
@@ -1605,83 +1654,102 @@ function CommunitiesContent() {
                   </div>
                 )}
 
-                <form
-                  onSubmit={handleSendText}
-                  className="mt-3 flex items-center gap-2 border-t border-slate-100 dark:border-slate-800 pt-3"
-                >
-                  <label
-                    className={`rounded-xl border border-slate-200 dark:border-slate-700 p-2.5 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer ${
-                      uploadingAttachment ? "opacity-60 pointer-events-none" : ""
-                    }`}
+                {commLocked ? (
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-200 dark:border-amber-800/60 bg-amber-50/80 dark:bg-amber-950/30 px-4 py-3 text-xs">
+                    <span className="inline-flex items-center gap-2 font-semibold text-amber-900 dark:text-amber-200">
+                      <Lock className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                      Communities &amp; DMs is in view-only preview on your current plan.
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => requireCommunitiesAccess("Communities & DMs")}
+                      className="rounded-xl bg-amber-600 px-3.5 py-1.5 font-bold text-white hover:bg-amber-500 cursor-pointer"
+                    >
+                      Upgrade Plan
+                    </button>
+                  </div>
+                ) : (
+                  <form
+                    onSubmit={handleSendText}
+                    className="mt-3 flex items-center gap-2 border-t border-slate-100 dark:border-slate-800 pt-3"
                   >
-                    {uploadingAttachment ? (
-                      <Loader2 className="h-4 w-4 animate-spin text-indigo-500" />
-                    ) : (
-                      <Paperclip className="h-4 w-4" />
-                    )}
+                    <label
+                      className={`rounded-xl border border-slate-200 dark:border-slate-700 p-2.5 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer ${
+                        uploadingAttachment ? "opacity-60 pointer-events-none" : ""
+                      }`}
+                    >
+                      {uploadingAttachment ? (
+                        <Loader2 className="h-4 w-4 animate-spin text-indigo-500" />
+                      ) : (
+                        <Paperclip className="h-4 w-4" />
+                      )}
+                      <input
+                        type="file"
+                        accept="image/*,.pdf,.doc,.docx"
+                        onChange={handleFileAttachment}
+                        disabled={uploadingAttachment}
+                        className="hidden"
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => void toggleVoiceRecording()}
+                      className={`rounded-xl p-2.5 cursor-pointer ${
+                        recordingVoice
+                          ? "bg-rose-600 text-white animate-pulse"
+                          : "border border-slate-200 dark:border-slate-700 text-slate-500"
+                      }`}
+                      title={recordingVoice ? "Stop & send voice note" : "Record voice note"}
+                    >
+                      {recordingVoice ? (
+                        <Square className="h-4 w-4" />
+                      ) : (
+                        <Mic className="h-4 w-4" />
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!requireCommunitiesAccess("Play Games in chat")) return;
+                        setIsGamePickerOpen(true);
+                      }}
+                      className="rounded-xl border border-pink-200 dark:border-pink-800/60 bg-pink-50/60 dark:bg-pink-950/30 p-2.5 text-pink-600 dark:text-pink-400 hover:bg-pink-100 dark:hover:bg-pink-950/60 cursor-pointer"
+                      title="Play Educative Games Together"
+                    >
+                      <Gamepad2 className="h-4 w-4" />
+                    </button>
                     <input
-                      type="file"
-                      accept="image/*,.pdf,.doc,.docx"
-                      onChange={handleFileAttachment}
-                      disabled={uploadingAttachment}
-                      className="hidden"
+                      value={msgInput}
+                      onChange={(e) => {
+                        setMsgInput(e.target.value);
+                        if (isChannelZone && activeChannelId) {
+                          socketRef.current?.emit("channel:typing", {
+                            channelId: activeChannelId,
+                            isTyping: e.target.value.length > 0,
+                          });
+                        } else if (zone === "DMS" && activeDmId) {
+                          socketRef.current?.emit("dm:typing", {
+                            conversationId: activeDmId,
+                            isTyping: e.target.value.length > 0,
+                          });
+                        }
+                      }}
+                      placeholder="Type a message..."
+                      className="flex-1 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3.5 py-2.5 text-xs focus:border-indigo-500 focus:outline-none"
                     />
-                  </label>
-                  <button
-                    type="button"
-                    onClick={() => void toggleVoiceRecording()}
-                    className={`rounded-xl p-2.5 cursor-pointer ${
-                      recordingVoice
-                        ? "bg-rose-600 text-white animate-pulse"
-                        : "border border-slate-200 dark:border-slate-700 text-slate-500"
-                    }`}
-                    title={recordingVoice ? "Stop & send voice note" : "Record voice note"}
-                  >
-                    {recordingVoice ? (
-                      <Square className="h-4 w-4" />
-                    ) : (
-                      <Mic className="h-4 w-4" />
-                    )}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setIsGamePickerOpen(true)}
-                    className="rounded-xl border border-pink-200 dark:border-pink-800/60 bg-pink-50/60 dark:bg-pink-950/30 p-2.5 text-pink-600 dark:text-pink-400 hover:bg-pink-100 dark:hover:bg-pink-950/60 cursor-pointer"
-                    title="Play Educative Games Together"
-                  >
-                    <Gamepad2 className="h-4 w-4" />
-                  </button>
-                  <input
-                    value={msgInput}
-                    onChange={(e) => {
-                      setMsgInput(e.target.value);
-                      if (isChannelZone && activeChannelId) {
-                        socketRef.current?.emit("channel:typing", {
-                          channelId: activeChannelId,
-                          isTyping: e.target.value.length > 0,
-                        });
-                      } else if (zone === "DMS" && activeDmId) {
-                        socketRef.current?.emit("dm:typing", {
-                          conversationId: activeDmId,
-                          isTyping: e.target.value.length > 0,
-                        });
-                      }
-                    }}
-                    placeholder="Type a message..."
-                    className="flex-1 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3.5 py-2.5 text-xs focus:border-indigo-500 focus:outline-none"
-                  />
-                  <button
-                    type="submit"
-                    disabled={sendingText || !msgInput.trim()}
-                    className="rounded-xl bg-indigo-600 p-2.5 text-white hover:bg-indigo-500 disabled:opacity-60 cursor-pointer"
-                  >
-                    {sendingText ? (
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                    ) : (
-                      <Send className="h-4 w-4" />
-                    )}
-                  </button>
-                </form>
+                    <button
+                      type="submit"
+                      disabled={sendingText || !msgInput.trim()}
+                      className="rounded-xl bg-indigo-600 p-2.5 text-white hover:bg-indigo-500 disabled:opacity-60 cursor-pointer"
+                    >
+                      {sendingText ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : (
+                        <Send className="h-4 w-4" />
+                      )}
+                    </button>
+                  </form>
+                )}
               </>
             )}
           </div>

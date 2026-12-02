@@ -32,7 +32,7 @@ import { useWebAuthStore } from "@/store/web-auth.store";
 import { arcadeApi, gameHintsApi } from "@/lib/api/student-social-campus.api";
 import { studentNotesApi } from "@/lib/api/student-core.api";
 import { extractWebApiError } from "@/lib/api/web-client";
-import { useGameAccess } from "@/hooks/useEntitlements";
+import { useGameAccess, useModuleGate } from "@/hooks/useEntitlements";
 import { UserAvatar } from "@/components/ui/Avatars";
 import { ModalDialog } from "@/components/ui/ModalDialog";
 import { OneVOneBattleArena } from "@/components/arcade/OneVOneBattleArena";
@@ -186,6 +186,7 @@ function GamesArcadeContent() {
     Array<{ statement: string; isTrue: boolean; explanation?: string }>
   >([]);
 
+  const { guardModule } = useModuleGate();
   const { accessByKey, groupPolicy, guardGamePlay, refetchAccess } = useGameAccess();
 
   const { data: overview } = useQuery({
@@ -342,6 +343,7 @@ function GamesArcadeContent() {
   }, [searchParams, accessToken, user?.id]);
 
   const launchSoloGame = async (mode: SoloMode) => {
+    if (!guardModule("GAMES_ARCADE", "Games Arcade")) return;
     if (!guardGamePlay(mode)) return;
     setLaunchingMode(mode);
     setConfigMode(null);
@@ -435,6 +437,7 @@ function GamesArcadeContent() {
     },
   ) => {
     if (!gameMode || !activeGame || submitResult || submitting) return;
+    if (!guardModule("GAMES_ARCADE", "Games Arcade")) return;
     setSubmitting(true);
 
     const totalItems =

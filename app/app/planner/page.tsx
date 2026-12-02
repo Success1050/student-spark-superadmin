@@ -554,11 +554,10 @@ function PlannerAndDrillsContent() {
               key={t.id}
               type="button"
               onClick={() => setTab(t.id)}
-              className={`shrink-0 rounded-xl px-3.5 py-2 text-xs font-bold cursor-pointer ${
-                tab === t.id
-                  ? "bg-indigo-600 text-white"
-                  : "text-slate-600 dark:text-slate-300"
-              }`}
+              className={`shrink-0 rounded-xl px-3.5 py-2 text-xs font-bold cursor-pointer ${tab === t.id
+                ? "bg-indigo-600 text-white"
+                : "text-slate-600 dark:text-slate-300"
+                }`}
             >
               {t.label}
             </button>
@@ -585,9 +584,8 @@ function PlannerAndDrillsContent() {
                             ? "Exam is today!"
                             : adaptive.plan.daysToExam < 0
                               ? "Exam passed"
-                              : `${adaptive.plan.daysToExam} ${
-                                  adaptive.plan.daysToExam === 1 ? "day" : "days"
-                                } to ${adaptive.plan.planName || "Exam"}`}
+                              : `${adaptive.plan.daysToExam} ${adaptive.plan.daysToExam === 1 ? "day" : "days"
+                              } to ${adaptive.plan.planName || "Exam"}`}
                         </p>
                         {adaptive.plan.examDay && (
                           <p className="text-[11px] font-medium text-indigo-700 dark:text-indigo-300">
@@ -682,18 +680,16 @@ function PlannerAndDrillsContent() {
                           className="flex min-w-0 flex-1 items-center gap-3 text-left cursor-pointer"
                         >
                           <CheckCircle2
-                            className={`h-5 w-5 shrink-0 ${
-                              task.completed ? "text-emerald-500" : "text-slate-300"
-                            }`}
+                            className={`h-5 w-5 shrink-0 ${task.completed ? "text-emerald-500" : "text-slate-300"
+                              }`}
                           />
                           <div className="min-w-0">
                             <div className="flex flex-wrap items-center gap-1.5">
                               <p
-                                className={`font-bold ${
-                                  task.completed
-                                    ? "line-through text-slate-400"
-                                    : "text-slate-900 dark:text-white"
-                                }`}
+                                className={`font-bold ${task.completed
+                                  ? "line-through text-slate-400"
+                                  : "text-slate-900 dark:text-white"
+                                  }`}
                               >
                                 {task.topic || task.title}
                               </p>
@@ -903,11 +899,10 @@ function PlannerAndDrillsContent() {
                                         >
                                           <div className="min-w-0">
                                             <p
-                                              className={`font-semibold ${
-                                                t.completed
-                                                  ? "line-through text-slate-400"
-                                                  : "text-slate-800 dark:text-slate-200"
-                                              }`}
+                                              className={`font-semibold ${t.completed
+                                                ? "line-through text-slate-400"
+                                                : "text-slate-800 dark:text-slate-200"
+                                                }`}
                                             >
                                               {t.topic || t.title}
                                             </p>
@@ -917,11 +912,10 @@ function PlannerAndDrillsContent() {
                                             </p>
                                           </div>
                                           <CheckCircle2
-                                            className={`h-4 w-4 shrink-0 ${
-                                              t.completed
-                                                ? "text-emerald-500"
-                                                : "text-slate-300"
-                                            }`}
+                                            className={`h-4 w-4 shrink-0 ${t.completed
+                                              ? "text-emerald-500"
+                                              : "text-slate-300"
+                                              }`}
                                           />
                                         </button>
                                       ))}
@@ -958,9 +952,8 @@ function PlannerAndDrillsContent() {
                         setPomoMinutes(m);
                         setPomoLeft(m * 60);
                       }}
-                      className={`rounded-lg px-2 py-1 text-[11px] font-bold cursor-pointer ${
-                        pomoMinutes === m ? "bg-white text-indigo-700" : "bg-white/15"
-                      }`}
+                      className={`rounded-lg px-2 py-1 text-[11px] font-bold cursor-pointer ${pomoMinutes === m ? "bg-white text-indigo-700" : "bg-white/15"
+                        }`}
                     >
                       {m}m
                     </button>
@@ -1041,11 +1034,10 @@ function PlannerAndDrillsContent() {
                         key={days}
                         type="button"
                         onClick={() => setDurationDays(days)}
-                        className={`rounded-xl py-2 font-bold cursor-pointer transition-colors ${
-                          durationDays === days
-                            ? "bg-indigo-600 text-white"
-                            : "border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300"
-                        }`}
+                        className={`rounded-xl py-2 font-bold cursor-pointer transition-colors ${durationDays === days
+                          ? "bg-indigo-600 text-white"
+                          : "border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300"
+                          }`}
                       >
                         {days} Days
                       </button>
@@ -1084,17 +1076,15 @@ function PlannerAndDrillsContent() {
                                 : [...prev, n.id],
                             )
                           }
-                          className={`flex items-center justify-between gap-2 rounded-xl border px-2.5 py-2 text-left cursor-pointer ${
-                            picked
-                              ? "border-indigo-500 bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 font-bold"
-                              : "border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300"
-                          }`}
+                          className={`flex items-center justify-between gap-2 rounded-xl border px-2.5 py-2 text-left cursor-pointer ${picked
+                            ? "border-indigo-500 bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 font-bold"
+                            : "border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300"
+                            }`}
                         >
                           <span className="truncate">{n.title}</span>
                           <CheckCircle2
-                            className={`h-3.5 w-3.5 shrink-0 ${
-                              picked ? "text-indigo-600" : "text-slate-300"
-                            }`}
+                            className={`h-3.5 w-3.5 shrink-0 ${picked ? "text-indigo-600" : "text-slate-300"
+                              }`}
                           />
                         </button>
                       );
@@ -1112,11 +1102,10 @@ function PlannerAndDrillsContent() {
                       key={hrs}
                       type="button"
                       onClick={() => setStudyHoursRange(hrs)}
-                      className={`rounded-xl py-2 font-bold cursor-pointer ${
-                        studyHoursRange === hrs
-                          ? "bg-indigo-600 text-white"
-                          : "border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300"
-                      }`}
+                      className={`rounded-xl py-2 font-bold cursor-pointer ${studyHoursRange === hrs
+                        ? "bg-indigo-600 text-white"
+                        : "border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300"
+                        }`}
                     >
                       {hrs}h / day
                     </button>
@@ -1163,9 +1152,8 @@ function PlannerAndDrillsContent() {
                         {opt.label}
                       </span>
                       <span
-                        className={`h-5 w-9 rounded-full p-0.5 transition-colors flex items-center ${
-                          on ? "bg-indigo-600 justify-end" : "bg-slate-300 dark:bg-slate-700 justify-start"
-                        }`}
+                        className={`h-5 w-9 rounded-full p-0.5 transition-colors flex items-center ${on ? "bg-indigo-600 justify-end" : "bg-slate-300 dark:bg-slate-700 justify-start"
+                          }`}
                       >
                         <span className="h-4 w-4 rounded-full bg-white shadow-xs" />
                       </span>
@@ -1369,11 +1357,10 @@ function PlannerAndDrillsContent() {
                     ) : (
                       <div className="space-y-3">
                         <div
-                          className={`rounded-xl border p-3 text-xs ${
-                            drillPicked.correct
-                              ? "border-emerald-300 bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300"
-                              : "border-rose-300 bg-rose-50 dark:bg-rose-950/30 text-rose-700 dark:text-rose-300"
-                          }`}
+                          className={`rounded-xl border p-3 text-xs ${drillPicked.correct
+                            ? "border-emerald-300 bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300"
+                            : "border-rose-300 bg-rose-50 dark:bg-rose-950/30 text-rose-700 dark:text-rose-300"
+                            }`}
                         >
                           <p className="font-bold">
                             {drillPicked.correct
@@ -1431,15 +1418,14 @@ function PlannerAndDrillsContent() {
                             onClick={() =>
                               setDrillPicked({ correct: isCorrect, pickedOpt: idx })
                             }
-                            className={`flex w-full items-center gap-3 rounded-xl border px-4 py-3 text-left text-xs sm:text-sm font-medium transition-colors cursor-pointer ${
-                              drillPicked
-                                ? isCorrect
-                                  ? "border-emerald-500 bg-emerald-500/15 font-bold text-emerald-700 dark:text-emerald-300"
-                                  : isPicked
-                                    ? "border-rose-500 bg-rose-500/15 text-rose-700 dark:text-rose-300"
-                                    : "border-slate-200 dark:border-slate-800 opacity-60"
-                                : "border-slate-200 dark:border-slate-800 hover:border-indigo-500 hover:bg-indigo-50/50 dark:hover:bg-indigo-500/10"
-                            }`}
+                            className={`flex w-full items-center gap-3 rounded-xl border px-4 py-3 text-left text-xs sm:text-sm font-medium transition-colors cursor-pointer ${drillPicked
+                              ? isCorrect
+                                ? "border-emerald-500 bg-emerald-500/15 font-bold text-emerald-700 dark:text-emerald-300"
+                                : isPicked
+                                  ? "border-rose-500 bg-rose-500/15 text-rose-700 dark:text-rose-300"
+                                  : "border-slate-200 dark:border-slate-800 opacity-60"
+                              : "border-slate-200 dark:border-slate-800 hover:border-indigo-500 hover:bg-indigo-50/50 dark:hover:bg-indigo-500/10"
+                              }`}
                           >
                             <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-current/25 text-xs font-extrabold">
                               {String.fromCharCode(65 + idx)}
@@ -1459,11 +1445,10 @@ function PlannerAndDrillsContent() {
                       <div className="space-y-3">
                         <div className="rounded-xl bg-slate-50 dark:bg-slate-950 p-3.5 text-xs space-y-1">
                           <p
-                            className={`font-extrabold ${
-                              drillPicked.correct
-                                ? "text-emerald-600 dark:text-emerald-400"
-                                : "text-rose-600 dark:text-rose-400"
-                            }`}
+                            className={`font-extrabold ${drillPicked.correct
+                              ? "text-emerald-600 dark:text-emerald-400"
+                              : "text-rose-600 dark:text-rose-400"
+                              }`}
                           >
                             {drillPicked.correct
                               ? "Correct!"
@@ -1807,20 +1792,18 @@ function PlannerAndDrillsContent() {
                   },
                   {
                     label: "Drill questions answered",
-                    value: `${s?.drillAnswered ?? 0}${
-                      s?.drillAccuracy !== null && s?.drillAccuracy !== undefined
-                        ? ` · ${s.drillAccuracy}% correct`
-                        : ""
-                    }`,
+                    value: `${s?.drillAnswered ?? 0}${s?.drillAccuracy !== null && s?.drillAccuracy !== undefined
+                      ? ` · ${s.drillAccuracy}% correct`
+                      : ""
+                      }`,
                   },
                   { label: "Topics practised", value: String(s?.topicsPractised ?? 0) },
                   { label: "Topics improved", value: String(s?.topicsImproved ?? 0) },
                   { label: "Topics mastered (80%+)", value: String(s?.topicsMastered ?? 0) },
                   {
                     label: "Longest streak",
-                    value: `${s?.longestStreak ?? 0} day${
-                      Number(s?.longestStreak ?? 0) === 1 ? "" : "s"
-                    }`,
+                    value: `${s?.longestStreak ?? 0} day${Number(s?.longestStreak ?? 0) === 1 ? "" : "s"
+                      }`,
                   },
                 ].map((row) => (
                   <div

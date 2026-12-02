@@ -413,6 +413,10 @@ export const pastQuestionsApi = {
     webApiClient.post<{ success: boolean; paper: any }>("/pq-study/scan", body, {
       timeoutMs: 180_000,
     }),
+  getModelAnswer: (paperId: string, questionKey: string) =>
+    webApiClient.get<any>(
+      `/pq-study/${encodeURIComponent(paperId)}/answers/${encodeURIComponent(questionKey)}`,
+    ),
   generateModelAnswer: (paperId: string, questionKey: string) =>
     webApiClient.post<any>(
       `/pq-study/${encodeURIComponent(paperId)}/answers/${encodeURIComponent(questionKey)}`,
@@ -461,6 +465,7 @@ export const pastQuestionsApi = {
     questionText?: string;
     fileBase64?: string;
     fileName?: string;
+    isSharedPublicly?: boolean;
   }) => webApiClient.post<any>("/past-questions/departmental", payload),
   solveDepartmental: (pqId: string, forceRegenerate = false) =>
     webApiClient.post<any>(
