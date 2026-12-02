@@ -461,6 +461,51 @@ export function WebPortalShell({ children }: { children: React.ReactNode }) {
       void queryClient.invalidateQueries({ queryKey: ["web", "games", "access"], refetchType: "all" });
     });
 
+    socket.on("note:progress", (payload: any) => {
+      const targetId = payload?.noteId || payload?.id;
+      const nextStatus = String(payload?.status || "").toUpperCase();
+      if (targetId && user?.id) {
+        queryClient.setQueryData(["web", "notes", user.id], (prev: any) => {
+          if (!Array.isArray(prev)) return prev;
+          return prev.map((n: any) => {
+            if (n?.id !== targetId) return n;
+            return {
+              ...n,
+              status: payload.status ?? n.status,
+              processingStatus: payload.status ?? n.processingStatus,
+              processing_status: payload.status ?? n.processing_status,
+              processingStage: payload.stage ?? n.processingStage,
+              processingProgress: payload.progress ?? n.processingProgress,
+              processingError: payload.error ?? n.processingError,
+              processing: {
+                ...(n.processing || {}),
+                status: payload.status ?? n.processing?.status,
+                stage: payload.stage ?? n.processing?.stage,
+                progress: payload.progress ?? n.processing?.progress,
+                error: payload.error ?? n.processing?.error,
+                errorCode: payload.errorCode ?? n.processing?.errorCode,
+                pageCount: payload.pageCount ?? n.processing?.pageCount,
+                pagesProcessed: payload.pagesProcessed ?? n.processing?.pagesProcessed,
+                chunksTotal: payload.chunksTotal ?? n.processing?.chunksTotal,
+                chunksDone: payload.chunksDone ?? n.processing?.chunksDone,
+              },
+            };
+          });
+        });
+        if (nextStatus === "READY") {
+          void queryClient.invalidateQueries({ queryKey: ["web", "notes", user.id], refetchType: "all" });
+          toast.success(
+            payload?.title
+              ? `"${payload.title}" AI summary is ready!`
+              : "Your note AI summary is ready!",
+          );
+        } else if (nextStatus === "FAILED") {
+          void queryClient.invalidateQueries({ queryKey: ["web", "notes", user.id], refetchType: "all" });
+          if (payload?.error) toast.error(payload.error);
+        }
+      }
+    });
+
     socket.on("session:revoked", () => {
       logout();
       toast.error("Signed out because this account logged in on another device.");

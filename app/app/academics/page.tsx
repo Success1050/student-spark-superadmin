@@ -67,6 +67,81 @@ function isQuestionCorrect(q: any, answer?: string | null): boolean {
   );
 }
 
+function getNoteProcessing(n?: NoteRow | null) {
+  const proc = n?.processing || {};
+  const rawStatus = String(
+    proc.status ||
+      n?.processingStatus ||
+      n?.processing_status ||
+      n?.status ||
+      "READY",
+  ).toUpperCase();
+  const errorCode = String(
+    proc.errorCode || n?.processingErrorCode || "",
+  ).toUpperCase();
+  const isSubLocked =
+    rawStatus === "SUBSCRIPTION_REQUIRED" ||
+    (rawStatus === "FAILED" && errorCode === "SUBSCRIPTION_REQUIRED");
+  const isProcessing = rawStatus === "QUEUED" || rawStatus === "PROCESSING";
+  const isFailed = rawStatus === "FAILED" && !isSubLocked;
+  const isReady = rawStatus === "READY";
+  const progress = Math.max(
+    0,
+    Math.min(
+      100,
+      Number(proc.progress ?? n?.processingProgress ?? (isReady ? 100 : 0)),
+    ),
+  );
+  const stage = String(proc.stage || n?.processingStage || (isProcessing ? "queued" : "")).toLowerCase();
+  const error = String(proc.error || n?.processingError || n?.errorMessage || "");
+  const pageCount =
+    proc.pageCount ?? n?.pageCount ?? null;
+  const pagesProcessed = Number(proc.pagesProcessed ?? n?.pagesProcessed ?? 0);
+  const chunksTotal = Number(proc.chunksTotal ?? n?.chunksTotal ?? 0);
+  const chunksDone = Number(proc.chunksDone ?? n?.chunksDone ?? 0);
+  return {
+    status: rawStatus,
+    errorCode,
+    isProcessing,
+    isFailed,
+    isSubLocked,
+    isReady,
+    progress,
+    stage,
+    error,
+    pageCount,
+    pagesProcessed,
+    chunksTotal,
+    chunksDone,
+  };
+}
+
+function formatStageLabel(
+  proc: ReturnType<typeof getNoteProcessing>,
+): string {
+  if (proc.status === "QUEUED" || proc.stage === "queued") {
+    return "Queued for AI summarization...";
+  }
+  switch (proc.stage) {
+    case "uploading":
+      return "Uploading & preparing document...";
+    case "extracting":
+      return "Extracting text from document...";
+    case "ocr":
+      return proc.pageCount
+        ? `Reading pages with Vision OCR (${proc.pagesProcessed} / ${proc.pageCount})...`
+        : "Reading scanned pages with Vision OCR...";
+    case "summarizing":
+      return proc.chunksTotal > 0
+        ? `AI summarizing sections (${proc.chunksDone} / ${proc.chunksTotal})...`
+        : "AI summarizing your note...";
+    case "finalizing":
+      return "Finalizing summary & key topics...";
+    default:
+      return "AI is summarizing your note...";
+  }
+}
+
 export default function StudentAcademicsPage() {
   const queryClient = useQueryClient();
   const user = useWebAuthStore((s) => s.user);
@@ -128,8 +203,8 @@ export default function StudentAcademicsPage() {
     enabled: Boolean(userId),
     refetchInterval: (query) => {
       const list = (query.state.data as NoteRow[] | undefined) || [];
-      return list.some((n) => n.status === "QUEUED" || n.status === "PROCESSING")
-        ? 3000
+      return list.some((n) => getNoteProcessing(n).isProcessing)
+        ? 2500
         : false;
     },
   });
@@ -191,6 +266,7 @@ export default function StudentAcademicsPage() {
     () => notes.find((n) => n.id === activeNoteId) || notes[0] || null,
     [notes, activeNoteId],
   );
+  const activeNoteProc = useMemo(() => getNoteProcessing(activeNote), [activeNote]);
 
   const selectNote = (id: string) => {
     setActiveNoteId(id);
@@ -312,7 +388,7 @@ export default function StudentAcademicsPage() {
   } = useQuery({
     queryKey: ["web", "note-pack", activeNote?.id],
     queryFn: () => studentNotesApi.fetchStudyPack(activeNote!.id),
-    enabled: Boolean(activeNote?.id && activeNote?.status !== "FAILED"),
+    enabled: Boolean(activeNote?.id && activeNoteProc.isReady),
   });
 
   const { data: activeQuizDetail } = useQuery({
@@ -679,9 +755,7 @@ export default function StudentAcademicsPage() {
                 <div className="max-h-[460px] space-y-1.5 overflow-y-auto pr-1">
                   {filteredNotes.map((n) => {
                     const selected = activeNote?.id === n.id;
-                    const processing =
-                      n.status === "QUEUED" || n.status === "PROCESSING";
-                    const subLocked = n.status === "SUBSCRIPTION_REQUIRED";
+                    const proc = getNoteProcessing(n);
                     return (
                       <div
                         key={n.id}
@@ -707,29 +781,39 @@ export default function StudentAcademicsPage() {
                               </span>
                             )}
                           </div>
-                          <p className="mt-0.5 flex items-center gap-1.5 text-[11px] text-slate-500">
-                            {processing ? (
-                              <>
-                                <Loader2 className="h-3 w-3 animate-spin text-indigo-500" />
-                                AI Summarizing...
-                              </>
-                            ) : subLocked ? (
-                              <span className="inline-flex items-center gap-1 text-amber-600 dark:text-amber-400 font-semibold">
-                                <Lock className="h-3 w-3" />
-                                Plan Required
-                              </span>
-                            ) : n.status === "FAILED" ? (
-                              <span className="text-rose-500 font-semibold">Failed</span>
-                            ) : (
-                              <span className="text-emerald-600 dark:text-emerald-400 font-semibold">
-                                Ready
-                              </span>
+                          <div className="mt-0.5 space-y-1">
+                            <p className="flex items-center gap-1.5 text-[11px] text-slate-500">
+                              {proc.isProcessing ? (
+                                <span className="inline-flex items-center gap-1 font-semibold text-indigo-600 dark:text-indigo-400">
+                                  <Loader2 className="h-3 w-3 animate-spin" />
+                                  AI Summarizing · {proc.progress}%
+                                </span>
+                              ) : proc.isSubLocked ? (
+                                <span className="inline-flex items-center gap-1 text-amber-600 dark:text-amber-400 font-semibold">
+                                  <Lock className="h-3 w-3" />
+                                  Plan Required
+                                </span>
+                              ) : proc.isFailed ? (
+                                <span className="text-rose-500 font-semibold">Failed</span>
+                              ) : (
+                                <span className="text-emerald-600 dark:text-emerald-400 font-semibold">
+                                  Ready
+                                </span>
+                              )}
+                            </p>
+                            {proc.isProcessing && (
+                              <div className="h-1 w-full overflow-hidden rounded-full bg-indigo-100 dark:bg-indigo-950/60">
+                                <div
+                                  className="h-full rounded-full bg-indigo-600 transition-all duration-300"
+                                  style={{ width: `${Math.max(8, proc.progress)}%` }}
+                                />
+                              </div>
                             )}
-                          </p>
+                          </div>
                         </button>
 
                         <div className="flex items-center gap-1">
-                          {n.status === "FAILED" && (
+                          {proc.isFailed && (
                             <button
                               type="button"
                               onClick={async () => {
@@ -784,10 +868,33 @@ export default function StudentAcademicsPage() {
                     <h2 className="truncate text-lg font-extrabold text-slate-900 dark:text-white">
                       {activeNote.title}
                     </h2>
-                    <p className="text-[11px] text-slate-500">
-                      Status: {activeNote.status || "READY"}
-                      {activeNote.pageCount ? ` · ${activeNote.pageCount} pages` : ""}
-                    </p>
+                    <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px]">
+                      {activeNoteProc.isProcessing ? (
+                        <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-500/15 px-2.5 py-0.5 font-bold text-indigo-700 dark:text-indigo-300">
+                          <Loader2 className="h-3 w-3 animate-spin" />
+                          AI Summarizing · {activeNoteProc.progress}%
+                        </span>
+                      ) : activeNoteProc.isFailed ? (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-rose-500/15 px-2.5 py-0.5 font-bold text-rose-600 dark:text-rose-300">
+                          Summarization Failed
+                        </span>
+                      ) : activeNoteProc.isSubLocked ? (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2.5 py-0.5 font-bold text-amber-700 dark:text-amber-300">
+                          <Lock className="h-3 w-3" />
+                          Plan Required
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2.5 py-0.5 font-bold text-emerald-700 dark:text-emerald-300">
+                          <CheckCircle2 className="h-3 w-3" />
+                          Ready
+                        </span>
+                      )}
+                      {activeNoteProc.pageCount ? (
+                        <span className="text-slate-500">
+                          {activeNoteProc.pageCount} pages
+                        </span>
+                      ) : null}
+                    </div>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
                     {activeFileUrl && (
@@ -810,17 +917,20 @@ export default function StudentAcademicsPage() {
                     </button>
                     <button
                       type="button"
+                      disabled={!activeNoteProc.isReady}
+                      title={!activeNoteProc.isReady ? "Wait for AI summarization to finish first" : undefined}
                       onClick={() => void handleCreatePack(Boolean(pack))}
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 dark:border-indigo-500/30 bg-indigo-50 dark:bg-indigo-500/10 px-3 py-2 text-xs font-bold text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 cursor-pointer"
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 dark:border-indigo-500/30 bg-indigo-50 dark:bg-indigo-500/10 px-3 py-2 text-xs font-bold text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                     >
                       <Sparkles className="h-3.5 w-3.5" />
                       {pack ? "Regenerate Pack" : "Build Study Pack"}
                     </button>
                     <button
                       type="button"
-                      disabled={generatingQuiz}
+                      disabled={generatingQuiz || !activeNoteProc.isReady}
+                      title={!activeNoteProc.isReady ? "Wait for AI summarization to finish first" : undefined}
                       onClick={handleGenerateQuiz}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-3.5 py-2 text-xs font-bold text-white shadow-sm hover:from-indigo-500 hover:to-violet-500 disabled:opacity-60 cursor-pointer"
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-3.5 py-2 text-xs font-bold text-white shadow-sm hover:from-indigo-500 hover:to-violet-500 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                     >
                       <HelpCircle className="h-3.5 w-3.5" />
                       {generatingQuiz ? "Generating..." : "Create Quiz"}
@@ -831,7 +941,57 @@ export default function StudentAcademicsPage() {
                   </div>
                 </div>
 
-                {activeNote.status === "SUBSCRIPTION_REQUIRED" && (
+                {activeNoteProc.isProcessing && (
+                  <div className="rounded-2xl border border-indigo-200 dark:border-indigo-500/30 bg-indigo-50/70 dark:bg-indigo-950/30 p-4 space-y-2.5 text-xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 font-bold text-indigo-800 dark:text-indigo-200">
+                        <Loader2 className="h-4 w-4 animate-spin text-indigo-600 dark:text-indigo-400 shrink-0" />
+                        <span>{formatStageLabel(activeNoteProc)}</span>
+                      </div>
+                      <span className="font-mono font-extrabold text-indigo-600 dark:text-indigo-300">
+                        {activeNoteProc.progress}%
+                      </span>
+                    </div>
+                    <div className="h-2 w-full overflow-hidden rounded-full bg-indigo-100 dark:bg-indigo-950">
+                      <div
+                        className="h-full rounded-full bg-gradient-to-r from-indigo-600 to-violet-600 transition-all duration-300"
+                        style={{ width: `${Math.max(6, activeNoteProc.progress)}%` }}
+                      />
+                    </div>
+                    <p className="text-[11px] text-indigo-700/80 dark:text-indigo-300/80">
+                      Updating live automatically — your summary, key topics, Study Pack &amp; Quiz buttons will unlock as soon as this completes.
+                    </p>
+                  </div>
+                )}
+
+                {activeNoteProc.isFailed && (
+                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rose-200 dark:border-rose-500/30 bg-rose-50/70 dark:bg-rose-950/30 p-4 text-xs">
+                    <div className="space-y-0.5 text-rose-800 dark:text-rose-200">
+                      <p className="font-bold">AI Summarization Failed</p>
+                      <p className="text-[11px] opacity-90">
+                        {activeNoteProc.error || "Could not process this document right now. You can retry without re-uploading."}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        try {
+                          await studentNotesApi.retry(activeNote.id);
+                          toast.success("Retrying AI summarization...");
+                          void queryClient.invalidateQueries({ queryKey: ["web", "notes", userId] });
+                        } catch (err) {
+                          toast.error(extractWebApiError(err));
+                        }
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 px-3.5 py-2 font-bold text-white cursor-pointer"
+                    >
+                      <RefreshCw className="h-3.5 w-3.5" />
+                      Retry Summarization
+                    </button>
+                  </div>
+                )}
+
+                {activeNoteProc.isSubLocked && (
                   <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300 dark:border-amber-500/40 bg-amber-50 dark:bg-amber-500/10 p-4 text-xs">
                     <div className="flex items-center gap-2 text-amber-800 dark:text-amber-200">
                       <Lock className="h-4 w-4 shrink-0" />
@@ -938,7 +1098,19 @@ export default function StudentAcademicsPage() {
                       title={`Listen · ${activeNote.title}`}
                     />
 
-                    {packLoading ? (
+                    {activeNoteProc.isProcessing ? (
+                      <div className="py-10 text-center space-y-2 text-xs text-slate-500">
+                        <Loader2 className="mx-auto h-6 w-6 animate-spin text-indigo-500" />
+                        <p className="font-bold text-slate-700 dark:text-slate-200">
+                          {formatStageLabel(activeNoteProc)}
+                        </p>
+                        <p>Your AI summary will appear here automatically once complete.</p>
+                      </div>
+                    ) : activeNoteProc.isFailed ? (
+                      <div className="py-10 text-center text-xs text-rose-500 font-semibold">
+                        AI summarization failed. Use the Retry Summarization button above to try again.
+                      </div>
+                    ) : packLoading ? (
                       <p className="py-8 text-center text-xs text-slate-400">
                         Loading study pack...
                       </p>
@@ -948,9 +1120,7 @@ export default function StudentAcademicsPage() {
                       </div>
                     ) : (
                       <div className="py-10 text-center text-xs text-slate-500">
-                        {activeNote.status === "QUEUED" || activeNote.status === "PROCESSING"
-                          ? "AI is currently summarizing this note. Check back in a few seconds..."
-                          : "Click 'Build Study Pack' above to generate summaries."}
+                        Click &apos;Build Study Pack&apos; above to generate summaries.
                       </div>
                     )}
 
