@@ -923,7 +923,10 @@ export default function StudentAcademicsPage() {
                       className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 dark:border-indigo-500/30 bg-indigo-50 dark:bg-indigo-500/10 px-3 py-2 text-xs font-bold text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                     >
                       <Sparkles className="h-3.5 w-3.5" />
-                      {pack ? "Regenerate Pack" : "Build Study Pack"}
+                      <span>{pack ? "Regenerate Pack" : "Build Study Pack"}</span>
+                      {badgeTextFor("study_pack") && (
+                        <PremiumLimitBadge text={badgeTextFor("study_pack")!} />
+                      )}
                     </button>
                     <button
                       type="button"
@@ -935,9 +938,6 @@ export default function StudentAcademicsPage() {
                       <HelpCircle className="h-3.5 w-3.5" />
                       {generatingQuiz ? "Generating..." : "Create Quiz"}
                     </button>
-                    {badgeTextFor("study_pack") && (
-                      <PremiumLimitBadge text={badgeTextFor("study_pack")!} />
-                    )}
                   </div>
                 </div>
 

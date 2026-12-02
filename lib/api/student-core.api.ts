@@ -321,6 +321,8 @@ export const drillsApi = {
       { subjectKey, topic },
       { timeoutMs: 60_000 },
     ),
+  getSession: (sessionId: string) =>
+    webApiClient.get<any>(`/learning/drills/${encodeURIComponent(sessionId)}`),
   answer: (
     sessionId: string,
     body: { itemId: string; correct: boolean; quality?: number },

@@ -25,6 +25,31 @@ import { PortalPageHeader } from "@/components/ui/PortalPageHeader";
 import { KpiCard } from "@/components/ui/KpiCard";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 
+function formatShortDate(ymd?: string | null): string {
+  if (!ymd) return "";
+  const [y, m, d] = String(ymd).split("-").map(Number);
+  if (!y || !m || !d) return String(ymd);
+  return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "short",
+    timeZone: "UTC",
+  });
+}
+
+function formatWeekRange(start?: string | null, end?: string | null): string {
+  if (!start || !end) return "This Week";
+  return `${formatShortDate(start)} – ${formatShortDate(end)}`;
+}
+
+function formatMinutes(minutes: number): string {
+  const m = Math.max(0, Math.round(minutes || 0));
+  if (m === 0) return "0m";
+  if (m < 60) return `${m}m`;
+  const h = Math.floor(m / 60);
+  const r = m % 60;
+  return r > 0 ? `${h}h ${r}m` : `${h}h`;
+}
+
 export default function StudentWeeklyReportPage() {
   const queryClient = useQueryClient();
   const reportCardRef = useRef<HTMLDivElement>(null);
@@ -138,7 +163,11 @@ export default function StudentWeeklyReportPage() {
         </button>
         <div className="inline-flex items-center gap-1.5 font-extrabold text-slate-800 dark:text-white">
           <Calendar className="h-4 w-4 text-indigo-500" />
-          <span>{report?.weekLabel || report?.weekStart || "This Week"}</span>
+          <span>
+            {stats?.weekStart && stats?.weekEnd
+              ? `${formatWeekRange(stats.weekStart, stats.weekEnd)}${report?.isCurrentWeek ? " · so far" : ""}`
+              : report?.weekLabel || report?.weekStart || "This Week"}
+          </span>
         </div>
         <button
           type="button"
@@ -153,7 +182,7 @@ export default function StudentWeeklyReportPage() {
       <div ref={reportCardRef} className="space-y-4">
         <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
           <KpiCard title="Tasks Completed" value={tasksCompleted} icon={Target} accent="indigo" />
-          <KpiCard title="Study Minutes" value={`${studyMinutes}m`} icon={BarChart3} accent="cyan" />
+          <KpiCard title="Study Time" value={formatMinutes(studyMinutes)} icon={BarChart3} accent="cyan" />
           <KpiCard title="Drill Accuracy" value={`${drillAccuracy}%`} icon={Award} accent="emerald" />
           <KpiCard title="Longest Streak" value={`${longestStreak}d`} icon={Flame} accent="amber" />
         </div>
@@ -171,11 +200,47 @@ export default function StudentWeeklyReportPage() {
             <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
               <p className="text-slate-400 font-bold">Biggest Improvement</p>
               <p className="mt-1 text-sm font-extrabold text-amber-600 truncate">
-                {stats.biggestImprovement?.topic || stats.biggestImprovement || "Keep practicing!"}
+                {typeof stats.biggestImprovement === "object" && stats.biggestImprovement
+                  ? `${stats.biggestImprovement.topic} (${stats.biggestImprovement.from}% → ${stats.biggestImprovement.to}%)`
+                  : stats.biggestImprovement || "Keep practicing!"}
               </p>
             </div>
           </div>
         )}
+
+        <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800/80 bg-white dark:bg-slate-900 p-5 text-xs space-y-2">
+          <h2 className="text-sm font-extrabold text-slate-900 dark:text-white">Details</h2>
+          {[
+            {
+              label: "Study plan tasks done",
+              value: `${tasksCompleted} (${formatMinutes(Number(stats?.minutesBreakdown?.tasks ?? 0))})`,
+            },
+            {
+              label: "Quiz time",
+              value: formatMinutes(Number(stats?.minutesBreakdown?.quizzes ?? 0)),
+            },
+            {
+              label: "Drill questions answered",
+              value: `${stats?.drillAnswered ?? 0}${
+                stats?.drillAccuracy !== null && stats?.drillAccuracy !== undefined
+                  ? ` · ${stats.drillAccuracy}% correct`
+                  : ""
+              }`,
+            },
+            { label: "Topics practised", value: String(stats?.topicsPractised ?? 0) },
+            { label: "Topics improved", value: String(stats?.topicsImproved ?? 0) },
+            { label: "Topics mastered (80%+)", value: String(topicsMastered) },
+            { label: "Longest streak", value: `${longestStreak} day${longestStreak === 1 ? "" : "s"}` },
+          ].map((row) => (
+            <div
+              key={row.label}
+              className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800/80 py-1.5 last:border-b-0"
+            >
+              <span className="text-slate-500">{row.label}</span>
+              <span className="font-bold text-slate-900 dark:text-white">{row.value}</span>
+            </div>
+          ))}
+        </div>
       </div>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 text-xs">
@@ -232,26 +297,36 @@ export default function StudentWeeklyReportPage() {
           </div>
           <p className="text-slate-500">
             {report?.canEmailParent === false
-              ? "Guardian weekly email digest requires a Premium or Pro Scholar subscription."
-              : "Configure your guardian's email to receive your automated weekly study digest every Sunday."}
+              ? "A personal-plan perk: your parent or guardian gets this report every Monday. School plans don't include it."
+              : "Configure your guardian's email to receive your automated weekly study digest every Monday."}
           </p>
-          <input
-            type="email"
-            required
-            disabled={report?.canEmailParent === false}
-            value={parentEmail}
-            onChange={(e) => setParentEmail(e.target.value)}
-            placeholder="guardian@email.com"
-            className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 disabled:opacity-50"
-          />
-          <button
-            type="submit"
-            disabled={savingEmail || report?.canEmailParent === false}
-            onClick={() => void queryClient.invalidateQueries({ queryKey: ["web", "student", "weekly-report"] })}
-            className="w-full rounded-xl bg-indigo-600 py-2.5 font-bold text-white disabled:opacity-50 cursor-pointer"
-          >
-            {savingEmail ? "Saving..." : report?.parentEmail ? "Update Guardian Email" : "Enable Weekly Parent Digest"}
-          </button>
+          {report?.canEmailParent === false ? (
+            <Link
+              href="/app/profile?tab=PLANS"
+              className="inline-flex w-full items-center justify-center rounded-xl bg-indigo-600 py-2.5 font-bold text-white hover:bg-indigo-500"
+            >
+              See Personal Plans
+            </Link>
+          ) : (
+            <>
+              <input
+                type="email"
+                required
+                value={parentEmail}
+                onChange={(e) => setParentEmail(e.target.value)}
+                placeholder="guardian@email.com"
+                className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2"
+              />
+              <button
+                type="submit"
+                disabled={savingEmail}
+                onClick={() => void queryClient.invalidateQueries({ queryKey: ["web", "student", "weekly-report"] })}
+                className="w-full rounded-xl bg-indigo-600 py-2.5 font-bold text-white disabled:opacity-50 cursor-pointer"
+              >
+                {savingEmail ? "Saving..." : report?.parentEmail ? "Update Guardian Email" : "Enable Weekly Parent Digest"}
+              </button>
+            </>
+          )}
         </form>
       </div>
     </div>
