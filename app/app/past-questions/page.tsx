@@ -11,6 +11,7 @@ import {
   Download,
   ExternalLink,
   FileSearch,
+  Globe,
   Grid,
   Lightbulb,
   Plus,
@@ -30,6 +31,18 @@ import { PremiumLimitBadge } from "@/components/entitlements/EnforcementModals";
 import { ModalDialog } from "@/components/ui/ModalDialog";
 
 const MAX_SCAN_PAGES = 6;
+
+const FIND_EXAM_BODIES: { value: string; label: string }[] = [
+  { value: "WAEC", label: "WAEC" },
+  { value: "NECO", label: "NECO" },
+  { value: "JAMB", label: "JAMB (UTME)" },
+  { value: "NABTEB", label: "NABTEB" },
+  { value: "BECE", label: "BECE" },
+  { value: "POST_UTME", label: "Post-UTME" },
+  { value: "UNIVERSITY", label: "University" },
+];
+const FIND_PAPER_TYPES = ["Objective", "Theory"];
+const FIND_YEAR_RE = /^(19|20)\d{2}(\/(19|20)?\d{2})?$/;
 
 type ScanPageItem = {
   id: string;
@@ -135,6 +148,10 @@ export default function PastQuestionsPage() {
 
   const { badgeTextFor } = usePremiumStudyAccess();
   const [tab, setTab] = useState<"PAPERS" | "FREQUENCY" | "BANK">("PAPERS");
+  // If the user isn't at a tertiary institution, never leave them on the hidden bank tab.
+  useEffect(() => {
+    if (tab === "BANK" && !isTertiary) setTab("PAPERS");
+  }, [tab, isTertiary]);
 
   // My Papers & PQ Scanner state
   const [scanTitle, setScanTitle] = useState("");
@@ -144,6 +161,19 @@ export default function PastQuestionsPage() {
   const scanPagesRef = useRef<ScanPageItem[]>([]);
   scanPagesRef.current = scanPages;
   const [scanning, setScanning] = useState(false);
+  // Find a paper online
+  const [findOpen, setFindOpen] = useState(false);
+  const [findExamBody, setFindExamBody] = useState("WAEC");
+  const [findSubject, setFindSubject] = useState("");
+  const [findYear, setFindYear] = useState("");
+  const [findPaperType, setFindPaperType] = useState("");
+  const [findCourseOrSchool, setFindCourseOrSchool] = useState("");
+  const [findNotFound, setFindNotFound] = useState<string | null>(null);
+  const [finding, setFinding] = useState(false);
+  const findNeedsCourse = findExamBody === "UNIVERSITY" || findExamBody === "POST_UTME";
+  const findYearOk = FIND_YEAR_RE.test(findYear.trim());
+  const findExamLabel =
+    FIND_EXAM_BODIES.find((e) => e.value === findExamBody)?.label ?? findExamBody;
   const [activePaperId, setActivePaperId] = useState<string | null>(null);
   const [openAnswers, setOpenAnswers] = useState<Record<string, boolean>>({});
   const [loadingAnswerKey, setLoadingAnswerKey] = useState<string | null>(null);
@@ -247,7 +277,7 @@ export default function PastQuestionsPage() {
         courseCode: bankCourseFilter || undefined,
         academicYear: bankYearFilter || undefined,
       }),
-    enabled: tab === "BANK",
+    enabled: tab === "BANK" && isTertiary,
   });
 
   const handleAddScanFiles = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -308,6 +338,67 @@ export default function PastQuestionsPage() {
       toast.error(extractWebApiError(err));
     } finally {
       setScanning(false);
+    }
+  };
+
+  const handleFindPaper = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (finding) return;
+    if (findSubject.trim().length < 2) {
+      toast.error("Enter the subject (e.g. Biology).");
+      return;
+    }
+    if (!findYearOk) {
+      toast.error("Enter the year, e.g. 2019 or 2019/2020.");
+      return;
+    }
+    setFinding(true);
+    setFindNotFound(null);
+    try {
+      const res = await pastQuestionsApi.findPaperOnline({
+        examBody: findExamBody,
+        subject: findSubject.trim(),
+        year: findYear.trim(),
+        paperType: findPaperType || undefined,
+        courseOrSchool: findNeedsCourse ? findCourseOrSchool.trim() || undefined : undefined,
+      });
+      if (!res.found) {
+        setFindNotFound(
+          res.message || "We couldn't find that paper online. Nothing was charged.",
+        );
+        return;
+      }
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["web", "pq", "papers"] }),
+        queryClient.invalidateQueries({ queryKey: ["web", "pq", "frequency"] }),
+        queryClient.invalidateQueries({ queryKey: ["web", "learning", "access"] }),
+      ]);
+      if (res.paper?.id) {
+        queryClient.setQueryData(["web", "pq", "detail", res.paper.id], {
+          success: true,
+          paper: res.paper,
+        });
+        setActivePaperId(res.paper.id);
+      }
+      setFindOpen(false);
+      setFindSubject("");
+      setFindYear("");
+      setFindPaperType("");
+      setFindCourseOrSchool("");
+      if (res.partial) {
+        toast.warning(
+          `${res.message ? `${res.message} ` : ""}Only some of the questions were found online. The full paper is at the source links.`,
+          { duration: 8000 },
+        );
+      } else {
+        toast.success(res.message || "Paper found and added to My Papers!");
+      }
+    } catch (err) {
+      const code = (err as { code?: string } | null)?.code;
+      // The global 403 handler already opens the credits / upgrade prompt for this.
+      if (code !== "PREMIUM_STUDY_LIMIT") toast.error(extractWebApiError(err));
+    } finally {
+      setFinding(false);
     }
   };
 
@@ -469,7 +560,8 @@ export default function PastQuestionsPage() {
           {[
             { id: "PAPERS" as const, label: "My Papers" },
             { id: "FREQUENCY" as const, label: "Topic Frequency" },
-            { id: "BANK" as const, label: copy.bankTabLabel },
+            // Same as mobile: the 10-year departmental bank is for university / polytechnic students only.
+            ...(isTertiary ? [{ id: "BANK" as const, label: copy.bankTabLabel }] : []),
           ].map((t) => (
             <button
               key={t.id}
@@ -586,6 +678,34 @@ export default function PastQuestionsPage() {
               )}
             </form>
 
+            {/* Find a Paper Online Card */}
+            <div className="rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-xs space-y-3 text-xs">
+              <div className="flex items-center gap-2 text-sm font-bold">
+                <Globe className="h-4 w-4 text-indigo-500" />
+                Find a Paper Online
+              </div>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                No copy to hand? Pick the exam, subject and year and we&apos;ll search the web
+                for the real paper. If we can&apos;t find it, nothing is charged.
+              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFindNotFound(null);
+                    setFindOpen(true);
+                  }}
+                  className="flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-indigo-600 py-2.5 font-bold text-indigo-600 dark:text-indigo-300 hover:bg-indigo-50 dark:hover:bg-indigo-500/10 cursor-pointer"
+                >
+                  <Globe className="h-3.5 w-3.5" />
+                  Find a paper online
+                </button>
+                {badgeTextFor("pq_find") && (
+                  <PremiumLimitBadge text={badgeTextFor("pq_find")!} />
+                )}
+              </div>
+            </div>
+
             {/* Your Papers List */}
             <div className="rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-xs space-y-2">
               <p className="px-2 text-[11px] font-bold uppercase text-slate-400">
@@ -599,8 +719,8 @@ export default function PastQuestionsPage() {
                     No past questions yet
                   </p>
                   <p>
-                    Scan a past question paper above to practise question by question and see which
-                    topics come up most.
+                    Scan a past question paper or find one online above to practise question by
+                    question and see which topics come up most.
                   </p>
                 </div>
               ) : (
@@ -694,6 +814,30 @@ export default function PastQuestionsPage() {
                     </p>
                   )}
                 </div>
+
+                {Array.isArray(activePaper.sources) && activePaper.sources.length > 0 && (
+                  <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 p-4 text-xs space-y-2">
+                    <p className="text-sm font-bold text-slate-900 dark:text-white">Source</p>
+                    <p className="text-[11px] text-slate-500">
+                      Questions found online; check the source for the full paper.
+                    </p>
+                    <ul className="space-y-1.5">
+                      {activePaper.sources.map((src: { url: string; title?: string }, i: number) => (
+                        <li key={`${src.url}-${i}`}>
+                          <a
+                            href={src.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-start gap-1.5 font-bold text-indigo-600 dark:text-indigo-300 hover:underline break-all"
+                          >
+                            <ExternalLink className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                            {src.title || src.url}
+                          </a>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
 
                 {activePaper.questionsAvailable === false ||
                 (activePaper.questions || []).length === 0 ? (
@@ -1005,7 +1149,7 @@ export default function PastQuestionsPage() {
         </div>
       )}
 
-      {tab === "BANK" && (
+      {tab === "BANK" && isTertiary && (
         <div className="space-y-5">
           <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 text-xs space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -1130,9 +1274,25 @@ export default function PastQuestionsPage() {
           {bankLoading && !offlineOnly ? (
             <p className="py-10 text-center text-xs text-slate-400">{copy.bankLoadingText}</p>
           ) : bankItems.length === 0 ? (
-            <div className="rounded-3xl border border-dashed border-slate-300 dark:border-slate-700 p-10 text-center text-xs text-slate-500">
-              <CloudOff className="mx-auto h-8 w-8 text-slate-400 mb-2" />
-              {copy.bankEmptyText}
+            <div className="rounded-3xl border border-dashed border-slate-300 dark:border-slate-700 p-10 text-center text-xs text-slate-500 space-y-3">
+              <CloudOff className="mx-auto h-8 w-8 text-slate-400" />
+              <div className="space-y-1">
+                <p className="font-bold text-slate-700 dark:text-slate-200">{copy.bankEmptyText}</p>
+                {isIndependent && (
+                  <p className="max-w-md mx-auto text-[11px] text-slate-400">
+                    Past questions uploaded to the public exam bank appear here with AI step-by-step
+                    solutions and offline sync.
+                  </p>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => setUploadBankOpen(true)}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 font-bold text-white hover:bg-indigo-500 cursor-pointer"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Upload PQ
+              </button>
             </div>
           ) : (
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -1389,6 +1549,128 @@ export default function PastQuestionsPage() {
               {uploadingBank ? "Uploading..." : "Submit PQ"}
             </button>
           </div>
+        </form>
+      </ModalDialog>
+
+      {/* Find a Paper Online Modal */}
+      <ModalDialog
+        open={findOpen}
+        onClose={() => {
+          if (!finding) setFindOpen(false);
+        }}
+        title="Find a Paper Online"
+        subtitle="We search the web for the real paper. If we can't find it, nothing is charged."
+        maxWidthClass="max-w-md"
+      >
+        <form onSubmit={handleFindPaper} className="space-y-3 text-xs">
+          <div className="space-y-1.5">
+            <p className="font-bold text-slate-700 dark:text-slate-300">Exam</p>
+            <div className="flex flex-wrap gap-1.5">
+              {FIND_EXAM_BODIES.map((ex) => (
+                <button
+                  key={ex.value}
+                  type="button"
+                  disabled={finding}
+                  onClick={() => setFindExamBody(ex.value)}
+                  className={`rounded-full border px-3 py-1.5 font-bold cursor-pointer disabled:opacity-60 ${
+                    findExamBody === ex.value
+                      ? "border-indigo-600 bg-indigo-600 text-white"
+                      : "border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-indigo-300"
+                  }`}
+                >
+                  {ex.label}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="grid grid-cols-3 gap-2">
+            <input
+              required
+              value={findSubject}
+              onChange={(e) => setFindSubject(e.target.value)}
+              placeholder="Subject, e.g. Biology"
+              maxLength={80}
+              disabled={finding}
+              className="col-span-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2"
+            />
+            <input
+              required
+              value={findYear}
+              onChange={(e) => setFindYear(e.target.value)}
+              placeholder="Year, e.g. 2019"
+              inputMode="numeric"
+              maxLength={9}
+              disabled={finding}
+              className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2"
+            />
+          </div>
+          {findNeedsCourse && (
+            <input
+              value={findCourseOrSchool}
+              onChange={(e) => setFindCourseOrSchool(e.target.value)}
+              placeholder="Course / school (optional), e.g. UNILAG MTH101"
+              maxLength={120}
+              disabled={finding}
+              className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2"
+            />
+          )}
+          <div className="space-y-1.5">
+            <p className="font-bold text-slate-700 dark:text-slate-300">Paper type (optional)</p>
+            <div className="flex flex-wrap gap-1.5">
+              {FIND_PAPER_TYPES.map((t) => (
+                <button
+                  key={t}
+                  type="button"
+                  disabled={finding}
+                  onClick={() => setFindPaperType((cur) => (cur === t ? "" : t))}
+                  className={`rounded-full border px-3 py-1.5 font-bold cursor-pointer disabled:opacity-60 ${
+                    findPaperType === t
+                      ? "border-indigo-600 bg-indigo-600 text-white"
+                      : "border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-indigo-300"
+                  }`}
+                >
+                  {t}
+                </button>
+              ))}
+            </div>
+          </div>
+          {findYear.trim().length >= 4 && !findYearOk && (
+            <p className="text-[11px] text-rose-600">Enter the year like 2019 or 2019/2020.</p>
+          )}
+          {findNotFound && (
+            <div className="rounded-xl border border-amber-200 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-500/10 p-3 text-amber-800 dark:text-amber-200">
+              {findNotFound}
+            </div>
+          )}
+          <div className="flex flex-wrap items-center justify-end gap-2 pt-2">
+            {badgeTextFor("pq_find") && <PremiumLimitBadge text={badgeTextFor("pq_find")!} />}
+            <button
+              type="button"
+              disabled={finding}
+              onClick={() => setFindOpen(false)}
+              className="rounded-xl border border-slate-200 dark:border-slate-700 px-4 py-2 font-bold cursor-pointer disabled:opacity-50"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={finding || findSubject.trim().length < 2 || !findYearOk}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-5 py-2 font-bold text-white cursor-pointer disabled:opacity-50"
+            >
+              {finding ? (
+                <RefreshCw className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <FileSearch className="h-3.5 w-3.5" />
+              )}
+              {finding ? "Searching..." : "Search"}
+            </button>
+          </div>
+          {finding && (
+            <p className="text-center text-[11px] text-slate-400">
+              Searching the web for {findExamLabel} {findSubject.trim()} {findYear.trim()}... this
+              can take up to 30 seconds.
+            </p>
+          )}
         </form>
       </ModalDialog>
 

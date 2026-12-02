@@ -18,6 +18,7 @@ import {
   Download,
   ExternalLink,
   Flame,
+  Loader2,
   Mail,
   Moon,
   Pause,
@@ -126,6 +127,7 @@ function PlannerAndDrillsContent() {
   const user = useWebAuthStore((s) => s.user);
   const entitlements = useWebAuthStore((s) => s.entitlements);
   const userId = user?.id || "";
+  const isIndependent = !user?.schoolId;
   const isTertiary = Boolean(
     entitlements?.isTertiary ?? isTertiaryInstitution(user?.institutionType),
   );
@@ -166,6 +168,7 @@ function PlannerAndDrillsContent() {
   const [drillFillInput, setDrillFillInput] = useState("");
   const [submittingDrill, setSubmittingDrill] = useState(false);
   const [startingDrill, setStartingDrill] = useState(false);
+  const [startingDrillLabel, setStartingDrillLabel] = useState<string | null>(null);
   const [drillPicked, setDrillPicked] = useState<{
     correct: boolean;
     pickedOpt?: number;
@@ -186,8 +189,8 @@ function PlannerAndDrillsContent() {
     }
     const pTopic = searchParams.get("topic");
     const pSubject = searchParams.get("subject");
-    if (pTopic && pSubject) {
-      setFocusTopic({ subjectKey: pSubject, topic: pTopic });
+    if (pTopic) {
+      setFocusTopic({ subjectKey: pSubject || "GENERAL", topic: pTopic });
       if (!pTab) setTab("DRILLS");
     }
   }, [searchParams]);
@@ -227,19 +230,28 @@ function PlannerAndDrillsContent() {
     enabled: Boolean(userId),
   });
 
-  const { data: drillToday, refetch: refetchDrillToday } = useQuery({
+  const {
+    data: drillToday,
+    isLoading: loadingDrillToday,
+    refetch: refetchDrillToday,
+  } = useQuery({
     queryKey: ["web", "drills", "today"],
     queryFn: () => drillsApi.today(),
     enabled: Boolean(userId),
   });
 
-  const { data: progressData } = useQuery({
+  const { data: progressData, isLoading: loadingProgress } = useQuery({
     queryKey: ["web", "drills", "progress"],
     queryFn: () => drillsApi.progress(),
     enabled: Boolean(userId) && tab === "DRILLS",
   });
 
-  const { data: weeklyReport, refetch: refetchWeeklyReport } = useQuery({
+  const {
+    data: weeklyReport,
+    isLoading: loadingWeeklyReport,
+    isFetching: fetchingWeeklyReport,
+    refetch: refetchWeeklyReport,
+  } = useQuery({
     queryKey: ["web", "reports", "weekly", reportWeek],
     queryFn: () => drillsApi.weeklyReport(reportWeek),
     enabled: Boolean(userId) && tab === "REPORT",
@@ -417,6 +429,7 @@ function PlannerAndDrillsContent() {
       return;
     }
     setStartingDrill(true);
+    setStartingDrillLabel("Daily Spark Drill");
     try {
       const res = await drillsApi.startToday();
       if (!res.session) {
@@ -428,23 +441,27 @@ function PlannerAndDrillsContent() {
       toast.error(extractWebApiError(err));
     } finally {
       setStartingDrill(false);
+      setStartingDrillLabel(null);
     }
   };
 
   const handleStartFixDrill = async (subjectKey: string, topic: string) => {
     if (startingDrill) return;
     setStartingDrill(true);
+    setStartingDrillLabel(topic);
     try {
       const res = await drillsApi.startFix(subjectKey, topic);
       if (!res.session) {
         toast.info(res.message || "No fix drill items generated.");
         return;
       }
+      setFocusTopic(null);
       openDrillSession(res.session);
     } catch (err) {
       toast.error(extractWebApiError(err));
     } finally {
       setStartingDrill(false);
+      setStartingDrillLabel(null);
     }
   };
 
@@ -489,6 +506,8 @@ function PlannerAndDrillsContent() {
         setDrillSession(null);
         await refetchDrillToday();
         void queryClient.invalidateQueries({ queryKey: ["web", "drills", "progress"] });
+        void queryClient.invalidateQueries({ queryKey: ["web", "reports", "weekly"] });
+        void queryClient.invalidateQueries({ queryKey: ["web", "student", "weekly-report"] });
       } else {
         const nextIdx =
           typeof res.answered === "number"
@@ -1190,15 +1209,18 @@ function PlannerAndDrillsContent() {
               <div className="flex items-center gap-2">
                 <button
                   type="button"
+                  disabled={startingDrill}
                   onClick={() => void handleStartFixDrill(focusTopic.subjectKey, focusTopic.topic)}
-                  className="rounded-xl bg-indigo-600 px-4 py-2 font-bold text-white cursor-pointer"
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 font-bold text-white disabled:opacity-60 cursor-pointer"
                 >
-                  Practice This Topic
+                  {startingDrill && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                  {startingDrill ? "Preparing Drill..." : "Practice This Topic"}
                 </button>
                 <button
                   type="button"
+                  disabled={startingDrill}
                   onClick={() => setFocusTopic(null)}
-                  className="rounded-xl border border-slate-200 dark:border-slate-700 px-3 py-2 font-semibold cursor-pointer"
+                  className="rounded-xl border border-slate-200 dark:border-slate-700 px-3 py-2 font-semibold disabled:opacity-50 cursor-pointer"
                 >
                   Dismiss
                 </button>
@@ -1206,7 +1228,19 @@ function PlannerAndDrillsContent() {
             </div>
           )}
 
-          {drillSession && currentDrillItem ? (() => {
+          {startingDrill && !drillSession ? (
+            <div className="mx-auto max-w-xl rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-8 sm:p-10 shadow-md text-center space-y-3">
+              <Loader2 className="mx-auto h-8 w-8 animate-spin text-indigo-600" />
+              <h2 className="text-lg font-extrabold text-slate-900 dark:text-white">
+                {startingDrillLabel && startingDrillLabel !== "Daily Spark Drill"
+                  ? `Preparing "${startingDrillLabel}" drill...`
+                  : "Preparing your Spark Drill..."}
+              </h2>
+              <p className="text-xs text-slate-500 max-w-sm mx-auto">
+                Gathering and generating your 5 practice questions. This usually takes a few seconds.
+              </p>
+            </div>
+          ) : drillSession && currentDrillItem ? (() => {
             const totalItems = drillSession.items?.length || 1;
             const isLastQuestion = drillIdx + 1 >= totalItems;
             const qType = String(currentDrillItem.question?.type || "MCQ").toUpperCase();
@@ -1555,19 +1589,28 @@ function PlannerAndDrillsContent() {
                   </span>
                 </div>
                 <h2 className="text-2xl font-extrabold">
-                  {drillToday?.doneToday
-                    ? "Today's Drill Completed!"
-                    : drillToday?.session && !drillToday.session.completedAt && drillToday.session.answered > 0
-                      ? `${drillToday.session.answered} of ${drillToday.session.total || drillToday.session.items?.length || 5} Answered`
-                      : `${drillToday?.dueCount ?? 0} Questions Due for Review`}
+                  {loadingDrillToday && !drillToday
+                    ? "Checking today's drill..."
+                    : drillToday?.doneToday
+                      ? "Today's Drill Completed!"
+                      : drillToday?.session && !drillToday.session.completedAt && drillToday.session.answered > 0
+                        ? `${drillToday.session.answered} of ${drillToday.session.total || drillToday.session.items?.length || 5} Answered`
+                        : `${drillToday?.dueCount ?? 0} Questions Due for Review`}
                 </h2>
                 <p className="text-xs text-indigo-100">
-                  {drillToday?.doneToday
-                    ? "Great job keeping your streak alive. Drill weak topics on the right anytime."
-                    : "5 spaced-repetition questions tailored from your notes, quizzes & exam tracks."}
+                  {loadingDrillToday && !drillToday
+                    ? "Loading your due review deck and streak..."
+                    : drillToday?.doneToday
+                      ? "Great job keeping your streak alive. Drill weak topics on the right anytime."
+                      : "5 spaced-repetition questions tailored from your notes, quizzes & exam tracks."}
                 </p>
                 <div className="flex flex-wrap items-center gap-2">
-                  {drillToday?.session && !drillToday.session.completedAt && drillToday.session.answered > 0 ? (
+                  {loadingDrillToday && !drillToday ? (
+                    <span className="inline-flex items-center gap-2 rounded-xl bg-white/20 px-4 py-2.5 text-xs font-bold text-white">
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      Loading...
+                    </span>
+                  ) : drillToday?.session && !drillToday.session.completedAt && drillToday.session.answered > 0 ? (
                     <button
                       type="button"
                       onClick={() => openDrillSession(drillToday.session)}
@@ -1580,8 +1623,9 @@ function PlannerAndDrillsContent() {
                       type="button"
                       disabled={startingDrill}
                       onClick={() => void handleStartDailyDrill()}
-                      className="rounded-xl bg-white px-5 py-2.5 text-xs font-extrabold text-indigo-700 disabled:opacity-60 cursor-pointer"
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-white px-5 py-2.5 text-xs font-extrabold text-indigo-700 disabled:opacity-60 cursor-pointer"
                     >
+                      {startingDrill && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                       {startingDrill
                         ? "Preparing..."
                         : drillToday?.doneToday
@@ -1611,7 +1655,12 @@ function PlannerAndDrillsContent() {
                     <PremiumLimitBadge text={badgeTextFor("topic_fix")!} />
                   )}
                 </div>
-                {(progressData?.subjects || []).length === 0 ? (
+                {loadingProgress && !progressData ? (
+                  <div className="flex items-center justify-center gap-2 py-8 text-xs text-slate-400">
+                    <Loader2 className="h-4 w-4 animate-spin text-indigo-500" />
+                    <span>Loading your weak topics...</span>
+                  </div>
+                ) : (progressData?.subjects || []).length === 0 ? (
                   <p className="py-6 text-xs text-slate-500">
                     Complete practice quizzes or exam tracks to unlock weak-topic fix drills.
                   </p>
@@ -1649,6 +1698,16 @@ function PlannerAndDrillsContent() {
       )}
 
       {tab === "REPORT" && (() => {
+        if (loadingWeeklyReport && !weeklyReport) {
+          return (
+            <div className="rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-10 text-center text-xs text-slate-500 space-y-2">
+              <Loader2 className="mx-auto h-6 w-6 animate-spin text-indigo-500" />
+              <p className="font-bold text-slate-700 dark:text-slate-200">
+                Loading your weekly study report...
+              </p>
+            </div>
+          );
+        }
         const s = weeklyReport?.stats || weeklyReport || {};
         const weekRangeText =
           s?.weekStart && s?.weekEnd
@@ -1657,34 +1716,46 @@ function PlannerAndDrillsContent() {
         const weakestList: any[] = Array.isArray(s?.weakest) ? s.weakest : [];
         const bi = s?.biggestImprovement;
         return (
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-            <div className="lg:col-span-7 space-y-4">
-              <div className="flex items-center justify-between rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-2.5 text-xs">
-                <button
-                  type="button"
-                  disabled={!weeklyReport?.previousWeek}
-                  onClick={() => setReportWeek(weeklyReport?.previousWeek || null)}
-                  className="inline-flex items-center gap-1 font-bold text-indigo-600 disabled:opacity-40 cursor-pointer"
-                >
-                  <ArrowLeft className="h-3.5 w-3.5" />
-                  Previous Week
-                </button>
-                <span className="font-bold text-slate-600 dark:text-slate-300">
-                  {weekRangeText}
-                </span>
-                <button
-                  type="button"
-                  disabled={!weeklyReport?.nextWeek}
-                  onClick={() => setReportWeek(weeklyReport?.nextWeek || null)}
-                  className="inline-flex items-center gap-1 font-bold text-indigo-600 disabled:opacity-40 cursor-pointer"
-                >
-                  Next Week
-                  <ArrowRight className="h-3.5 w-3.5" />
-                </button>
-              </div>
+          <div className="space-y-4">
+            <div className="flex items-center justify-between rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-2.5 text-xs max-w-3xl">
+              <button
+                type="button"
+                disabled={!weeklyReport?.previousWeek || fetchingWeeklyReport}
+                onClick={() => setReportWeek(weeklyReport?.previousWeek || null)}
+                className="inline-flex items-center gap-1 font-bold text-indigo-600 disabled:opacity-40 cursor-pointer"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" />
+                Previous Week
+              </button>
+              <span className="inline-flex items-center gap-1.5 font-bold text-slate-600 dark:text-slate-300">
+                {fetchingWeeklyReport && (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin text-indigo-500" />
+                )}
+                {weekRangeText}
+              </span>
+              <button
+                type="button"
+                disabled={!weeklyReport?.nextWeek || fetchingWeeklyReport}
+                onClick={() => setReportWeek(weeklyReport?.nextWeek || null)}
+                className="inline-flex items-center gap-1 font-bold text-indigo-600 disabled:opacity-40 cursor-pointer"
+              >
+                Next Week
+                <ArrowRight className="h-3.5 w-3.5" />
+              </button>
+            </div>
 
-              <div
-                ref={reportCardRef}
+            {fetchingWeeklyReport ? (
+              <div className="rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-10 text-center text-xs text-slate-500 space-y-2">
+                <Loader2 className="mx-auto h-6 w-6 animate-spin text-indigo-500" />
+                <p className="font-bold text-slate-700 dark:text-slate-200">
+                  Loading weekly report...
+                </p>
+              </div>
+            ) : (
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+              <div className="lg:col-span-7 space-y-4">
+                <div
+                  ref={reportCardRef}
                 className="rounded-3xl bg-gradient-to-br from-[#1e1b4b] via-[#312e81] to-[#4f46e5] p-6 text-white shadow-xl space-y-5"
               >
                 <div className="flex items-center justify-between">
@@ -1879,8 +1950,9 @@ function PlannerAndDrillsContent() {
                 {weeklyReport?.canEmailParent === false ? (
                   <>
                     <p className="text-slate-500">
-                      A personal-plan perk: your parent or guardian gets this report every
-                      Monday. School plans don&apos;t include it.
+                      {isIndependent
+                        ? "A personal-plan perk: your parent or guardian gets this report every Monday."
+                        : "A personal-plan perk: your parent or guardian gets this report every Monday. School plans don't include it."}
                     </p>
                     <Link
                       href="/app/profile?tab=PLANS"
@@ -1954,6 +2026,8 @@ function PlannerAndDrillsContent() {
                 )}
               </div>
             </div>
+          </div>
+            )}
           </div>
         );
       })()}

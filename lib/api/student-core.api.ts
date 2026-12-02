@@ -413,6 +413,26 @@ export const pastQuestionsApi = {
     webApiClient.post<{ success: boolean; paper: any }>("/pq-study/scan", body, {
       timeoutMs: 180_000,
     }),
+  /** Live web search for a past paper (~10-30 s). A found paper is saved to "My Papers". */
+  findPaperOnline: (body: {
+    examBody: string;
+    subject: string;
+    year: string;
+    paperType?: string;
+    courseOrSchool?: string;
+  }) =>
+    webApiClient.post<
+      | {
+          success: true;
+          found: true;
+          fromCache: boolean;
+          partial?: boolean;
+          message?: string;
+          sources?: { url: string; title: string }[];
+          paper: { id: string; [key: string]: unknown };
+        }
+      | { success: false; found: false; message: string }
+    >("/pq-study/find", body, { timeoutMs: 90_000 }),
   getModelAnswer: (paperId: string, questionKey: string) =>
     webApiClient.get<any>(
       `/pq-study/${encodeURIComponent(paperId)}/answers/${encodeURIComponent(questionKey)}`,

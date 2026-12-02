@@ -13,6 +13,7 @@ import {
   ChevronRight,
   Download,
   Flame,
+  Loader2,
   Mail,
   Printer,
   Sparkles,
@@ -20,6 +21,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { drillsApi } from "@/lib/api/student-core.api";
+import { useWebAuthStore } from "@/store/web-auth.store";
 import { extractWebApiError } from "@/lib/api/web-client";
 import { PortalPageHeader } from "@/components/ui/PortalPageHeader";
 import { KpiCard } from "@/components/ui/KpiCard";
@@ -52,12 +54,14 @@ function formatMinutes(minutes: number): string {
 
 export default function StudentWeeklyReportPage() {
   const queryClient = useQueryClient();
+  const user = useWebAuthStore((s) => s.user);
+  const isIndependent = !user?.schoolId;
   const reportCardRef = useRef<HTMLDivElement>(null);
   const [selectedWeek, setSelectedWeek] = useState<string | null>(null);
   const [parentEmail, setParentEmail] = useState("");
   const [savingEmail, setSavingEmail] = useState(false);
 
-  const { data: report, isLoading, refetch } = useQuery({
+  const { data: report, isLoading, isFetching, refetch } = useQuery({
     queryKey: ["web", "student", "weekly-report", selectedWeek || "current"],
     queryFn: () => drillsApi.weeklyReport(selectedWeek),
   });
@@ -155,14 +159,18 @@ export default function StudentWeeklyReportPage() {
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-3 text-xs">
         <button
           type="button"
-          disabled={!report?.previousWeek || isLoading}
+          disabled={!report?.previousWeek || isFetching}
           onClick={() => report?.previousWeek && setSelectedWeek(report.previousWeek)}
           className="inline-flex items-center gap-1 rounded-xl border border-slate-200 dark:border-slate-700 px-3 py-1.5 font-bold disabled:opacity-40 cursor-pointer"
         >
           <ChevronLeft className="h-3.5 w-3.5" /> Previous Week
         </button>
         <div className="inline-flex items-center gap-1.5 font-extrabold text-slate-800 dark:text-white">
-          <Calendar className="h-4 w-4 text-indigo-500" />
+          {isFetching ? (
+            <Loader2 className="h-4 w-4 animate-spin text-indigo-500" />
+          ) : (
+            <Calendar className="h-4 w-4 text-indigo-500" />
+          )}
           <span>
             {stats?.weekStart && stats?.weekEnd
               ? `${formatWeekRange(stats.weekStart, stats.weekEnd)}${report?.isCurrentWeek ? " · so far" : ""}`
@@ -171,7 +179,7 @@ export default function StudentWeeklyReportPage() {
         </div>
         <button
           type="button"
-          disabled={!selectedWeek && !report?.nextWeek}
+          disabled={(!selectedWeek && !report?.nextWeek) || isFetching}
           onClick={() => setSelectedWeek(report?.nextWeek || null)}
           className="inline-flex items-center gap-1 rounded-xl border border-slate-200 dark:border-slate-700 px-3 py-1.5 font-bold disabled:opacity-40 cursor-pointer"
         >
@@ -179,6 +187,15 @@ export default function StudentWeeklyReportPage() {
         </button>
       </div>
 
+      {(isLoading && !report) || isFetching ? (
+        <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800/80 bg-white dark:bg-slate-900 p-10 text-center text-xs text-slate-500 space-y-2">
+          <Loader2 className="mx-auto h-6 w-6 animate-spin text-indigo-500" />
+          <p className="font-bold text-slate-700 dark:text-slate-200">
+            Loading your weekly study report...
+          </p>
+        </div>
+      ) : (
+      <>
       <div ref={reportCardRef} className="space-y-4">
         <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
           <KpiCard title="Tasks Completed" value={tasksCompleted} icon={Target} accent="indigo" />
@@ -297,7 +314,9 @@ export default function StudentWeeklyReportPage() {
           </div>
           <p className="text-slate-500">
             {report?.canEmailParent === false
-              ? "A personal-plan perk: your parent or guardian gets this report every Monday. School plans don't include it."
+              ? isIndependent
+                ? "A personal-plan perk: your parent or guardian gets this report every Monday."
+                : "A personal-plan perk: your parent or guardian gets this report every Monday. School plans don't include it."
               : "Configure your guardian's email to receive your automated weekly study digest every Monday."}
           </p>
           {report?.canEmailParent === false ? (
@@ -329,6 +348,8 @@ export default function StudentWeeklyReportPage() {
           )}
         </form>
       </div>
+      </>
+      )}
     </div>
   );
 }

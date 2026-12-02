@@ -16,6 +16,7 @@ import {
   Crown,
   Gift,
   HelpCircle,
+  Loader2,
   Lock,
   Moon,
   Send,
@@ -102,7 +103,7 @@ function StudentProfileContent() {
     setCroppedArea(areaPixels);
   }, []);
 
-  const { data: notifPrefs, refetch: refetchNotifPrefs } = useQuery({
+  const { data: notifPrefs, isLoading: loadingNotifPrefs, refetch: refetchNotifPrefs } = useQuery({
     queryKey: ["web", "notifications", "prefs"],
     queryFn: () => webApiClient.get<any>("/notifications/preferences"),
     enabled: tab === "SETTINGS",
@@ -114,25 +115,25 @@ function StudentProfileContent() {
   const [resolvedName, setResolvedName] = useState("");
   const [withdrawNaira, setWithdrawNaira] = useState("");
 
-  const { data: plans } = useQuery({
+  const { data: plans, isLoading: loadingPlans } = useQuery({
     queryKey: ["web", "plans"],
     queryFn: () => walletAndPlansApi.plans(),
     enabled: tab === "PLANS",
   });
 
-  const { data: coverage, refetch: refetchCoverage } = useQuery({
+  const { data: coverage, isLoading: loadingCoverage, refetch: refetchCoverage } = useQuery({
     queryKey: ["web", "coverage"],
     queryFn: () => walletAndPlansApi.coverage(),
     enabled: tab === "PLANS",
   });
 
-  const { data: wallet, refetch: refetchWallet } = useQuery({
+  const { data: wallet, isLoading: loadingWallet, refetch: refetchWallet } = useQuery({
     queryKey: ["web", "credits", "wallet"],
     queryFn: () => walletAndPlansApi.creditsWallet(),
     enabled: tab === "CREDITS",
   });
 
-  const { data: referral, refetch: refetchReferral } = useQuery({
+  const { data: referral, isLoading: loadingReferral, refetch: refetchReferral } = useQuery({
     queryKey: ["web", "referrals", "overview"],
     queryFn: () => walletAndPlansApi.referralOverview(),
     enabled: tab === "REFERRALS",
@@ -260,6 +261,15 @@ function StudentProfileContent() {
 
       {tab === "PLANS" && (
         <div className="space-y-5 text-xs">
+          {(loadingPlans && !plans) || (loadingCoverage && !coverage) ? (
+            <div className="rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-12 text-center text-xs text-slate-500 space-y-2.5">
+              <Loader2 className="mx-auto h-7 w-7 animate-spin text-indigo-500" />
+              <p className="font-bold text-slate-800 dark:text-slate-100">
+                Loading your plans and allowances...
+              </p>
+            </div>
+          ) : (
+          <>
           {/* Free Launch / Active Subscription Coverage Banner (1:1 with mobile Plans.tsx) */}
           {coverage && (
             <div
@@ -468,11 +478,22 @@ function StudentProfileContent() {
               );
             })}
           </div>
+          </>
+          )}
         </div>
       )}
 
       {tab === "CREDITS" && (
         <div className="space-y-5 text-xs">
+          {loadingWallet && !wallet ? (
+            <div className="rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-12 text-center text-xs text-slate-500 space-y-2.5">
+              <Loader2 className="mx-auto h-7 w-7 animate-spin text-amber-500" />
+              <p className="font-bold text-slate-800 dark:text-slate-100">
+                Loading your Spark Credits wallet...
+              </p>
+            </div>
+          ) : (
+          <>
           {wallet?.enabled === false && (
             <div className="rounded-2xl border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/30 p-4 font-bold text-amber-800 dark:text-amber-200">
               Spark Credits spending is currently paused by platform administration. Free Launch access applies.
@@ -604,10 +625,20 @@ function StudentProfileContent() {
               )}
             </div>
           </div>
+          </>
+          )}
         </div>
       )}
 
       {tab === "REFERRALS" && (
+        loadingReferral && !referral ? (
+          <div className="rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-12 text-center text-xs text-slate-500 space-y-2.5">
+            <Loader2 className="mx-auto h-7 w-7 animate-spin text-emerald-500" />
+            <p className="font-bold text-slate-800 dark:text-slate-100">
+              Loading referral overview...
+            </p>
+          </div>
+        ) : (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 text-xs">
           <div className="lg:col-span-6 rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-4">
             <div className="flex items-center justify-between gap-2">
@@ -735,6 +766,7 @@ function StudentProfileContent() {
             </button>
           </form>
         </div>
+        )
       )}
 
       {tab === "SETTINGS" && (

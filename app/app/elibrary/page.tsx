@@ -31,6 +31,7 @@ import { isTertiaryInstitution } from "@/lib/auth/role-routing";
 import { launchPaystackCheckout } from "@/lib/utils/paystack-web";
 import { StudyAudioPlayer } from "@/components/study/StudyAudioPlayer";
 import { SimpleMarkdown, stripMarkdown } from "@/components/study/SimpleMarkdown";
+import { ProtectedPdfViewer } from "@/components/elibrary/ProtectedPdfViewer";
 import { ModalDialog } from "@/components/ui/ModalDialog";
 
 export default function ELibraryPage() {
@@ -158,7 +159,8 @@ export default function ELibraryPage() {
   const [readerTheme, setReaderTheme] = useState<"light" | "sepia" | "dark">("light");
   const [fontSize, setFontSize] = useState(15);
   const [readerViewMode, setReaderViewMode] = useState<"AUTO" | "DOCUMENT" | "NOTES">("AUTO");
-  const [pdfBlobUrl, setPdfBlobUrl] = useState<string | null>(null);
+  const [pdfBytes, setPdfBytes] = useState<ArrayBuffer | null>(null);
+  const [pdfOfflineReady, setPdfOfflineReady] = useState(false);
   const [loadingPdfBlob, setLoadingPdfBlob] = useState(false);
   const [tutorQuestion, setTutorQuestion] = useState("");
   const [tutorDrawerOpen, setTutorDrawerOpen] = useState(false);
@@ -227,41 +229,54 @@ export default function ELibraryPage() {
 
   useEffect(() => {
     let cancelled = false;
-    let createdUrl: string | null = null;
 
     if (!readerDrm?.attachedFileUrl || !readerDrm?.bookId) {
-      setPdfBlobUrl(null);
+      setPdfBytes(null);
+      setPdfOfflineReady(false);
       setLoadingPdfBlob(false);
       return;
     }
 
-    setLoadingPdfBlob(true);
-    fetch(`${WEB_API_BASE_URL}/marketplace/items/${encodeURIComponent(readerDrm.bookId)}/reader-file`, {
-      headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined,
-    })
-      .then(async (res) => {
+    const loadPdf = async () => {
+      setLoadingPdfBlob(true);
+      const cached = await elibraryApi.getOfflinePdf(userId, readerDrm.bookId).catch(() => null);
+      if (cached && cached.byteLength > 0 && !cancelled) {
+        setPdfBytes(cached);
+        setPdfOfflineReady(true);
+        setLoadingPdfBlob(false);
+        return;
+      }
+
+      try {
+        const res = await fetch(
+          `${WEB_API_BASE_URL}/marketplace/items/${encodeURIComponent(readerDrm.bookId)}/reader-file`,
+          {
+            headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined,
+          },
+        );
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const buf = await res.arrayBuffer();
-        const blob = new Blob([buf], { type: "application/pdf" });
-        createdUrl = URL.createObjectURL(blob);
+        await elibraryApi.saveOfflinePdf(userId, readerDrm.bookId, buf.slice(0)).catch(() => undefined);
         if (!cancelled) {
-          setPdfBlobUrl(createdUrl);
+          setPdfBytes(buf);
+          setPdfOfflineReady(true);
         }
-      })
-      .catch(() => {
+      } catch {
         if (!cancelled) {
-          setPdfBlobUrl(null);
+          setPdfBytes(null);
+          setPdfOfflineReady(false);
         }
-      })
-      .finally(() => {
+      } finally {
         if (!cancelled) setLoadingPdfBlob(false);
-      });
+      }
+    };
+
+    void loadPdf();
 
     return () => {
       cancelled = true;
-      if (createdUrl) URL.revokeObjectURL(createdUrl);
     };
-  }, [readerDrm?.bookId, readerDrm?.attachedFileUrl, accessToken]);
+  }, [readerDrm?.bookId, readerDrm?.attachedFileUrl, accessToken, userId]);
 
   useEffect(() => {
     void elibraryApi.getOfflineBooks(userId).then(setOfflineBooks);
@@ -283,6 +298,8 @@ export default function ELibraryPage() {
       } catch (err) {
         drm = await elibraryApi.getOfflineDrm(userId, book.id);
         if (!drm) throw err;
+        // Older offline copies held generic template chapters (not the real book): drop them.
+        if (drm.chaptersStatus !== "READY" && (drm.chapters?.length || 0) > 1) drm = { ...drm, chapters: [] };
       }
       setReaderDrm(drm);
       setChapterIdx(0);
@@ -389,6 +406,20 @@ export default function ELibraryPage() {
         String(activeChapter.content).trim(),
       ),
   );
+  // Chapters are built from the book's own PDF; while that runs, re-check every 20s (PDF view works meanwhile).
+  useEffect(() => {
+    if (!readerDrm?.bookId || readerDrm.chaptersStatus !== "PROCESSING") return;
+    const t = setTimeout(async () => {
+      try {
+        const fresh = await elibraryApi.readerAccess(readerDrm.bookId, userId);
+        setReaderDrm((cur: any) => (cur?.bookId === fresh?.bookId ? fresh : cur));
+      } catch {
+        // keep showing the PDF
+      }
+    }, 20_000);
+    return () => clearTimeout(t);
+  }, [readerDrm, userId]);
+
   const showingDocumentView =
     hasAttachedFile &&
     (readerViewMode === "DOCUMENT" ||
@@ -789,35 +820,22 @@ export default function ELibraryPage() {
                 </button>
               </div>
 
+              {showingDocumentView && readerDrm.chaptersStatus === "PROCESSING" ? (
+                <p className="text-center text-xs opacity-70">
+                  Chapters are being prepared from this book. Read the PDF meanwhile; they&apos;ll appear shortly.
+                </p>
+              ) : null}
               {showingDocumentView ? (
-                <div className="space-y-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <span className="inline-flex items-center gap-1 font-bold text-indigo-600 dark:text-indigo-400">
-                      <Lock className="h-3.5 w-3.5" />
-                      Protected PDF Document
-                    </span>
-                    <a
-                      href={pdfBlobUrl || readerDrm.attachedFileUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-1 font-bold underline"
-                    >
-                      <Download className="h-3.5 w-3.5" />
-                      Open PDF Tab
-                    </a>
-                  </div>
-                  {loadingPdfBlob ? (
-                    <div className="flex h-[64vh] w-full items-center justify-center rounded-2xl border border-current/15 text-xs opacity-75">
-                      Loading PDF pages...
-                    </div>
-                  ) : (
-                    <iframe
-                      src={pdfBlobUrl || readerDrm.attachedFileUrl}
-                      className="h-[68vh] w-full rounded-2xl border border-slate-200 dark:border-slate-800 bg-white"
-                      title={readerDrm.title}
-                    />
-                  )}
-                </div>
+                <ProtectedPdfViewer
+                  pdfData={pdfBytes}
+                  loading={loadingPdfBlob}
+                  offlineCached={pdfOfflineReady}
+                  watermarkText={
+                    readerDrm.watermarkText || user?.email || "StudentSpark DRM Protected"
+                  }
+                  title={readerDrm.title}
+                  readerTheme={readerTheme}
+                />
               ) : readerDrm.chapters?.length > 0 ? (
                 <>
                   <div className="flex gap-2 overflow-x-auto pb-1">

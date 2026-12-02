@@ -1,4 +1,4 @@
-import { get, set } from "idb-keyval";
+import { del, get, set } from "idb-keyval";
 import { webApiClient } from "./web-client";
 
 /* -------------------------------------------------------------------------- */
@@ -214,6 +214,8 @@ export const tournamentsApi = {
 const OFFLINE_BOOKS_KEY = (uid?: string) => `studentspark_downloaded_ebooks_${uid || "default"}`;
 const OFFLINE_DRM_KEY = (uid: string | undefined, bookId: string) =>
   `studentspark_drm_content_${uid || "default"}_${bookId}`;
+const OFFLINE_PDF_KEY = (uid: string | undefined, bookId: string) =>
+  `studentspark_offline_pdf_${uid || "default"}_${bookId}`;
 
 export const elibraryApi = {
   list: (params?: { shelf?: string; search?: string }) => {
@@ -246,12 +248,24 @@ export const elibraryApi = {
       OFFLINE_BOOKS_KEY(userId),
       list.filter((b) => b.id !== bookId),
     );
-    await set(OFFLINE_DRM_KEY(userId, bookId), null);
+    await del(OFFLINE_DRM_KEY(userId, bookId));
+    await del(OFFLINE_PDF_KEY(userId, bookId));
   },
   getOfflineBooks: async (userId?: string) =>
     (await get<any[]>(OFFLINE_BOOKS_KEY(userId))) || [],
   getOfflineDrm: async (userId: string | undefined, bookId: string) =>
     (await get<any>(OFFLINE_DRM_KEY(userId, bookId))) || null,
+  saveOfflinePdf: async (
+    userId: string | undefined,
+    bookId: string,
+    bytes: ArrayBuffer,
+  ) => {
+    await set(OFFLINE_PDF_KEY(userId, bookId), bytes);
+  },
+  getOfflinePdf: async (
+    userId: string | undefined,
+    bookId: string,
+  ): Promise<ArrayBuffer | null> => (await get<ArrayBuffer>(OFFLINE_PDF_KEY(userId, bookId))) || null,
 };
 
 /* -------------------------------------------------------------------------- */
@@ -411,7 +425,8 @@ export type PremiumStudyFeature =
   | "study_pack"
   | "model_answer"
   | "pq_scan"
-  | "smart_reschedule";
+  | "smart_reschedule"
+  | "pq_find";
 
 export const learningApi = {
   access: () => webApiClient.get<any>("/learning/access"),
