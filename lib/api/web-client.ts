@@ -212,7 +212,9 @@ async function webRequest<T = unknown>(
         cleanEndpoint,
       );
 
-    if (response.status === 401 && accessToken && !isAuthRoute) {
+    // Only sign out if this request used the token we still hold (an older in-flight request
+    // must never wipe a fresh sign-in).
+    if (response.status === 401 && accessToken && !isAuthRoute && useWebAuthStore.getState().accessToken === accessToken) {
       handleExpiredSession(errorCode);
     }
 

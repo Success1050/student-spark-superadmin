@@ -687,6 +687,7 @@ export function GroupBattleArena({
             {myPlayerRow && (
               <p className="mt-1 text-sm text-indigo-100">
                 You placed #{myPlayerRow.rank} with {myPlayerRow.score} pts
+                {myPlayerRow.bestStreak >= 2 ? ` · 🔥 ${myPlayerRow.bestStreak} best streak` : ""}
                 {myPlayerRow.xpAwarded ? ` · +${myPlayerRow.xpAwarded} Spark XP` : ""}
               </p>
             )}
@@ -703,9 +704,17 @@ export function GroupBattleArena({
                     {idx === 0 ? "🥇" : idx === 1 ? "🥈" : idx === 2 ? "🥉" : `#${p.rank}`}
                   </span>
                   <UserAvatar avatarUrl={p.avatarUrl} name={p.name} size="xs" />
-                  <span>
-                    {p.name}
-                    {p.userId === user?.id ? " (You)" : ""}
+                  <span className="flex flex-col leading-tight">
+                    <span>
+                      {p.name}
+                      {p.userId === user?.id ? " (You)" : ""}
+                    </span>
+                    {(p.bestStreak >= 2 || typeof p.correctCount === "number") && (
+                      <span className="text-[10px] font-semibold opacity-80">
+                        {p.bestStreak >= 2 ? `🔥 ${p.bestStreak} best streak · ` : ""}
+                        {typeof p.correctCount === "number" ? `${p.correctCount} correct` : ""}
+                      </span>
+                    )}
                   </span>
                 </div>
                 <div className="text-right">
@@ -954,9 +963,20 @@ export function GroupBattleArena({
                     className="rounded-lg bg-white dark:bg-slate-900 px-2.5 py-1 text-[11px] font-bold"
                   >
                     #{r.rank} {r.name}: {r.score} {r.roundPoints > 0 ? `(+${r.roundPoints})` : ""}
+                    {r.streak >= 2 ? <span className="ml-1 text-orange-500">🔥{r.streak}</span> : null}
                   </span>
                 ))}
               </div>
+              {(() => {
+                const me = (roundResult.leaderboard || []).find((r: { userId: string }) => r.userId === user?.id);
+                if (!me) return null;
+                return (
+                  <p className="text-[11px] font-bold text-slate-600 dark:text-slate-300">
+                    You: rank #{me.rank} · {me.score} pts
+                    {me.streak >= 2 ? <span className="text-orange-500"> · 🔥 {me.streak} streak</span> : null}
+                  </p>
+                );
+              })()}
             </div>
           )}
 

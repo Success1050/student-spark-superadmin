@@ -506,7 +506,13 @@ export function WebPortalShell({ children }: { children: React.ReactNode }) {
       }
     });
 
+    const socketToken = accessToken;
     socket.on("session:revoked", () => {
+      // A connection still using an older sign-in must not log out the current one.
+      if (useWebAuthStore.getState().accessToken !== socketToken) {
+        socket.disconnect();
+        return;
+      }
       logout();
       toast.error("Signed out because this account logged in on another device.");
       router.replace("/auth/login");
