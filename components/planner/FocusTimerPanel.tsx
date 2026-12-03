@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { BellOff, Check, Flame, HelpCircle, Loader2, Pause, Pencil, Play, RotateCcw, Timer, Trophy, X } from "lucide-react";
 import { focusApi, type FocusCheck, type FocusCheckResult, type FocusFinishResult, type FocusStats } from "@/lib/api/focus.api";
 import { extractWebApiError } from "@/lib/api/web-client";
+import { confirmDialog } from "@/lib/utils/confirm";
 import { isHandledLimitError } from "@/lib/api/enforcement-events";
 import { usePremiumStudyAccess } from "@/hooks/useEntitlements";
 import { PremiumLimitBadge } from "@/components/entitlements/EnforcementModals";
@@ -303,19 +304,29 @@ export default function FocusTimerPanel({ initialSubject, studyTaskId, topic, in
     );
   };
 
-  const confirmFinish = () => {
+  const confirmFinish = async () => {
     if (!timer) return;
     if (focusedSec / plannedSec < 0.6) {
-      const ok = window.confirm(
-        `You've focused for ${fmtMin(focusedSec / 60)}. Those minutes still count, but the session won't count as completed (needs 60%). Finish now?`,
-      );
+      const ok = await confirmDialog({
+        title: "Finish Focus Session Early?",
+        message: `You've focused for ${fmtMin(focusedSec / 60)}. Those minutes still count, but the session won't count as completed (needs 60%). Finish now?`,
+        confirmLabel: "Finish Now",
+        variant: "warning",
+      });
       if (!ok) return;
     }
     void finish(timer);
   };
 
   const discard = async () => {
-    if (!timer || !window.confirm("Discard this session? It won't be counted.")) return;
+    if (!timer) return;
+    const confirmed = await confirmDialog({
+      title: "Discard Focus Session?",
+      message: "Discard this session? It won't be counted.",
+      confirmLabel: "Discard",
+      variant: "danger",
+    });
+    if (!confirmed) return;
     try {
       await cancelMut.mutateAsync(timer.sessionId);
     } catch {

@@ -26,6 +26,7 @@ import {
 } from "lucide-react";
 import { subscriptionsApi } from "@/lib/api/super-admin.api";
 import { extractApiError } from "@/lib/api/client";
+import { confirmDialog } from "@/lib/utils/confirm";
 import {
   useBillingEnforcement,
   useExpiringSubscriptions,
@@ -268,11 +269,16 @@ function SubscriptionsContent() {
         ? "Institution Subscriptions"
         : "Independent Learner Subscriptions";
 
-    const ok = window.confirm(
-      next
+    const ok = await confirmDialog({
+      title: next
+        ? `Enable Paid Enforcement for ${label}?`
+        : `Switch ${label} to Free Launch Mode?`,
+      message: next
         ? `Enable PAID BILLING ENFORCEMENT for ${label}?\n\nFeatures, daily quotas, and plan student/staff seat limits outside each user's or school's assigned tier will be enforced immediately.`
         : `Switch ${label} back to FREE LAUNCH MODE?\n\nAll features, study quotas, and seat creation caps will unlock for free immediately (suspended accounts remain blocked).`,
-    );
+      confirmLabel: next ? "Enable Enforcement" : "Switch to Free Launch",
+      variant: next ? "warning" : "primary",
+    });
     if (!ok) return;
 
     setBusy(true);
@@ -382,7 +388,13 @@ function SubscriptionsContent() {
   };
 
   const handleDeleteTier = async (t: SubscriptionTier) => {
-    if (!window.confirm(`Delete plan "${t.name}"?`)) return;
+    const confirmed = await confirmDialog({
+      title: "Delete Subscription Plan?",
+      message: `Delete plan "${t.name}"?`,
+      confirmLabel: "Delete Plan",
+      variant: "danger",
+    });
+    if (!confirmed) return;
     setBusy(true);
     try {
       const res = await subscriptionsApi.deleteTier(t.id);

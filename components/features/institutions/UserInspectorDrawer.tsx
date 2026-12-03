@@ -30,6 +30,7 @@ import {
   formatRelativeTime,
 } from "@/lib/utils/format";
 import { SlideOverDrawer } from "@/components/ui/SlideOverDrawer";
+import { promptDialog } from "@/lib/utils/confirm";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { DataTableSkeleton, ErrorState } from "@/components/ui/DataState";
 import { SchoolLogo, UserAvatar } from "@/components/ui/Avatars";
@@ -106,29 +107,40 @@ export function UserInspectorDrawer({
 
   const handleToggleSuspension = async () => {
     if (!userId || !user) return;
-    setMutating(true);
-    try {
-      if (isAccountSuspended) {
+    if (isAccountSuspended) {
+      setMutating(true);
+      try {
         const res = await institutionsApi.reactivateUser(
           userId,
           "Reactivated from SuperAdmin User Inspector",
         );
         toast.success(res.message || "User account reactivated.");
-      } else {
-        const reasonInput = window.prompt(
-          `Suspend "${user.fullName || user.email}"? Enter suspension reason shown on login/app:`,
-          "Suspended by StudentSpark Administration.",
-        );
-        if (reasonInput === null) {
-          setMutating(false);
-          return;
-        }
-        const res = await institutionsApi.suspendUser(
-          userId,
-          reasonInput.trim() || "Suspended by StudentSpark Administration.",
-        );
-        toast.success(res.message || "User account suspended and sessions revoked.");
+        invalidateUserQueries();
+      } catch (err) {
+        toast.error(extractApiError(err));
+      } finally {
+        setMutating(false);
       }
+      return;
+    }
+
+    const reasonInput = await promptDialog({
+      title: "Suspend User Account",
+      message: `Suspend "${user.fullName || user.email}"? Enter suspension reason shown on login/app:`,
+      defaultValue: "Suspended by StudentSpark Administration.",
+      placeholder: "Enter suspension reason...",
+      confirmLabel: "Suspend Account",
+      variant: "danger",
+    });
+    if (reasonInput === null) return;
+
+    setMutating(true);
+    try {
+      const res = await institutionsApi.suspendUser(
+        userId,
+        reasonInput.trim() || "Suspended by StudentSpark Administration.",
+      );
+      toast.success(res.message || "User account suspended and sessions revoked.");
       invalidateUserQueries();
     } catch (err) {
       toast.error(extractApiError(err));

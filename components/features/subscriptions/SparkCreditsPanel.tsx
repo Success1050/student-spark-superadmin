@@ -9,6 +9,7 @@ import { extractApiError } from "@/lib/api/client";
 import { useCreditSettings, useCreditSummary } from "@/hooks/useSuperAdminQueries";
 import type { CreditActionKey, CreditSettings } from "@/lib/types/super-admin";
 import { formatNaira } from "@/lib/utils/format";
+import { confirmDialog } from "@/lib/utils/confirm";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { DataTableSkeleton, ErrorState } from "@/components/ui/DataState";
 
@@ -141,14 +142,15 @@ function CreditSettingsEditor({ settings }: { settings: CreditSettings }) {
 
   const toggleEnabled = async () => {
     const next = !settings.enabled;
-    if (
-      !window.confirm(
-        next
-          ? "Turn Spark Credits ON? Users will be able to buy credit packs and spend them past daily limits."
-          : "Turn Spark Credits OFF? Users won't be able to buy or spend credits until you switch them back on.",
-      )
-    )
-      return;
+    const confirmed = await confirmDialog({
+      title: next ? "Turn Spark Credits ON?" : "Turn Spark Credits OFF?",
+      message: next
+        ? "Turn Spark Credits ON? Users will be able to buy credit packs and spend them past daily limits."
+        : "Turn Spark Credits OFF? Users won't be able to buy or spend credits until you switch them back on.",
+      confirmLabel: next ? "Turn ON" : "Turn OFF",
+      variant: next ? "primary" : "warning",
+    });
+    if (!confirmed) return;
     setToggling(true);
     try {
       await creditsApi.updateSettings({ enabled: next });

@@ -27,6 +27,7 @@ import {
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import type { CuratedOpportunityRow } from "@/lib/types/super-admin";
 import { formatDate, formatRelativeTime, decodeHtmlEntities } from "@/lib/utils/format";
+import { confirmDialog } from "@/lib/utils/confirm";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { ModalDialog } from "@/components/ui/ModalDialog";
 import {
@@ -212,7 +213,13 @@ function ResearchAndCommsContent() {
   };
 
   const handleDelete = async (id: string) => {
-    if (!window.confirm("Delete this item permanently?")) return;
+    const confirmed = await confirmDialog({
+      title: "Delete Item Permanently?",
+      message: "Delete this item permanently? This action cannot be undone.",
+      confirmLabel: "Delete",
+      variant: "danger",
+    });
+    if (!confirmed) return;
     try {
       await commsApi.deleteOpportunity(id);
       toast.success("Deleted.");

@@ -14,6 +14,7 @@ import {
   webLinks,
 } from "@/lib/api/study-hub.api";
 import { extractWebApiError } from "@/lib/api/web-client";
+import { confirmDialog } from "@/lib/utils/confirm";
 import { PortalPageHeader } from "@/components/ui/PortalPageHeader";
 import { KpiCard } from "@/components/ui/KpiCard";
 import { ModalDialog } from "@/components/ui/ModalDialog";
@@ -82,7 +83,14 @@ export default function SubjectsPage() {
 
   const removeSaved = async () => {
     if (!form?.id) return;
-    if (!window.confirm("Remove this saved subject? Your exam date and weekly goal will be removed. Practice history stays.")) return;
+    const confirmed = await confirmDialog({
+      title: "Remove Saved Subject?",
+      message:
+        "Remove this saved subject? Your exam date and weekly goal will be removed. Practice history stays.",
+      confirmLabel: "Remove",
+      variant: "danger",
+    });
+    if (!confirmed) return;
     setSaving(true);
     try {
       await studyHubApi.deleteSubject(form.id);

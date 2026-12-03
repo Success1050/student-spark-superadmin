@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { Check, Loader2, Send, UserMinus, Users, X } from "lucide-react";
 import { formatMinutes, PartnerUser, PartnerWeek, studyHubApi } from "@/lib/api/study-hub.api";
 import { extractWebApiError } from "@/lib/api/web-client";
+import { confirmDialog } from "@/lib/utils/confirm";
 import { PortalPageHeader } from "@/components/ui/PortalPageHeader";
 import { UserAvatar } from "@/components/ui/Avatars";
 import { EmptyState } from "@/components/ui/DataState";
@@ -40,7 +41,17 @@ export default function StudyPartnersPage() {
   };
 
   const act = async (id: string, fn: () => Promise<unknown>, success: string, confirmText?: string) => {
-    if (confirmText && !window.confirm(confirmText)) return;
+    if (
+      confirmText &&
+      !(await confirmDialog({
+        title: "Confirm Action",
+        message: confirmText,
+        confirmLabel: "Continue",
+        variant: "danger",
+      }))
+    ) {
+      return;
+    }
     setBusy(id);
     try {
       await fn();

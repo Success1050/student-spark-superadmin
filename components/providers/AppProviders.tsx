@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "sonner";
 import { GlobalLoader } from "@/components/ui/GlobalLoader";
+import { ConfirmDialogHost } from "@/components/ui/ConfirmDialogHost";
 import { PwaSupport } from "@/components/pwa/PwaSupport";
 import { useAuthStore } from "@/store/auth.store";
 import { useWebAuthStore } from "@/store/web-auth.store";
@@ -51,6 +52,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
         <PwaSupport />
       </Suspense>
       {children}
+      <ConfirmDialogHost />
       <Toaster
         position="top-right"
         richColors

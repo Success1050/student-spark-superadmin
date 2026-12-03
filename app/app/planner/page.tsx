@@ -38,6 +38,7 @@ import { useWebAuthStore } from "@/store/web-auth.store";
 import { drillsApi, plannerApi, studentNotesApi } from "@/lib/api/student-core.api";
 import { isTertiaryInstitution } from "@/lib/auth/role-routing";
 import { getTodayIsoDate } from "@/lib/utils/format";
+import { confirmDialog } from "@/lib/utils/confirm";
 import { extractWebApiError } from "@/lib/api/web-client";
 import { usePremiumStudyAccess } from "@/hooks/useEntitlements";
 import { PremiumLimitBadge } from "@/components/entitlements/EnforcementModals";
@@ -407,9 +408,13 @@ function PlannerAndDrillsContent() {
 
   const handleSmartRebuild = async () => {
     if (rebuilding) return;
-    const okToGo = window.confirm(
-      "Rebuild your plan around your weakest topics, due reviews and exam date?\n\nCompleted tasks stay; upcoming tasks are replaced.",
-    );
+    const okToGo = await confirmDialog({
+      title: "Rebuild Study Plan?",
+      message:
+        "Rebuild your plan around your weakest topics, due reviews and exam date?\n\nCompleted tasks stay; upcoming tasks are replaced.",
+      confirmLabel: "Rebuild Plan",
+      variant: "primary",
+    });
     if (!okToGo) return;
     setRebuilding(true);
     try {

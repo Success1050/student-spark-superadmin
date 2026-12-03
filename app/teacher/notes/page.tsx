@@ -28,6 +28,7 @@ import { useWebAuthStore } from "@/store/web-auth.store";
 import { isTertiaryInstitution } from "@/lib/auth/role-routing";
 import { teacherPortalApi } from "@/lib/api/teacher-portal.api";
 import { extractWebApiError } from "@/lib/api/web-client";
+import { promptDialog } from "@/lib/utils/confirm";
 import { PortalPageHeader } from "@/components/ui/PortalPageHeader";
 import { KpiCard } from "@/components/ui/KpiCard";
 import { ModalDialog } from "@/components/ui/ModalDialog";
@@ -1052,13 +1053,19 @@ export default function TeacherNotesAndSchemePage() {
                 <button
                   type="button"
                   disabled={savingScheme}
-                  onClick={() => {
+                  onClick={async () => {
                     const nextNum =
                       Math.max(
                         0,
                         ...(currentScheme.weeks || []).map((w: SchemeWeek) => Number(w.weekNumber) || 0),
                       ) + 1;
-                    const newTopic = window.prompt(`Enter topic for Week ${nextNum}:`);
+                    const newTopic = await promptDialog({
+                      title: `Add Week ${nextNum}`,
+                      message: `Enter the topic for Week ${nextNum}:`,
+                      placeholder: "e.g. Organic Chemistry Basics",
+                      confirmLabel: "Add Week",
+                      variant: "primary",
+                    });
                     if (!newTopic?.trim()) return;
                     const updated = {
                       ...currentScheme,

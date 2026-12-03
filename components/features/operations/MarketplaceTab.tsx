@@ -20,6 +20,7 @@ import { useMarketplaceAdminList } from "@/hooks/useSuperAdminQueries";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import type { InstitutionType, MarketplaceBookRow } from "@/lib/types/super-admin";
 import { formatNairaFromKobo } from "@/lib/utils/format";
+import { confirmDialog } from "@/lib/utils/confirm";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { UserAvatar } from "@/components/ui/Avatars";
 import { ModalDialog } from "@/components/ui/ModalDialog";
@@ -229,11 +230,13 @@ export function MarketplaceTab() {
   };
 
   const handleHardDelete = async (book: MarketplaceBookRow) => {
-    if (
-      !window.confirm(
-        `Permanently delete "${book.title}"? (Allowed only with 0 sales)`,
-      )
-    ) {
+    const confirmed = await confirmDialog({
+      title: "Permanently Delete Item?",
+      message: `Permanently delete "${book.title}"? (Allowed only with 0 sales)`,
+      confirmLabel: "Delete Permanently",
+      variant: "danger",
+    });
+    if (!confirmed) {
       return;
     }
     setBusy(true);
