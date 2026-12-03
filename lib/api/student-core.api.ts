@@ -413,7 +413,10 @@ export const pastQuestionsApi = {
     webApiClient.post<{ success: boolean; paper: any }>("/pq-study/scan", body, {
       timeoutMs: 180_000,
     }),
-  /** Live web search for a past paper (~10-30 s). A found paper is saved to "My Papers". */
+  /**
+   * Find a past paper online. Cached papers return instantly; otherwise the search is queued
+   * in the background and the user is notified (in-app + push) when it finishes.
+   */
   findPaperOnline: (body: {
     examBody: string;
     subject: string;
@@ -431,8 +434,16 @@ export const pastQuestionsApi = {
           sources?: { url: string; title: string }[];
           paper: { id: string; [key: string]: unknown };
         }
+      | {
+          /** Search queued server-side (~15-60 s); a placeholder paper (processing) is in "My Papers". */
+          success: true;
+          queued: true;
+          found: null;
+          paperId: string;
+          message: string;
+        }
       | { success: false; found: false; message: string }
-    >("/pq-study/find", body, { timeoutMs: 90_000 }),
+    >("/pq-study/find", body, { timeoutMs: 45_000 }),
   getModelAnswer: (paperId: string, questionKey: string) =>
     webApiClient.get<any>(
       `/pq-study/${encodeURIComponent(paperId)}/answers/${encodeURIComponent(questionKey)}`,

@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
+import { useSearchParams } from "next/navigation";
 import {
   BookOpen,
   Camera,
@@ -175,6 +176,15 @@ export default function PastQuestionsPage() {
   const findExamLabel =
     FIND_EXAM_BODIES.find((e) => e.value === findExamBody)?.label ?? findExamBody;
   const [activePaperId, setActivePaperId] = useState<string | null>(null);
+  // Deep link from a "paper ready" notification: ?pastQuestionId=<id>
+  const searchParams = useSearchParams();
+  const deepLinkPaperId = searchParams?.get("pastQuestionId") || null;
+  useEffect(() => {
+    if (deepLinkPaperId) {
+      setTab("PAPERS");
+      setActivePaperId(deepLinkPaperId);
+    }
+  }, [deepLinkPaperId]);
   const [openAnswers, setOpenAnswers] = useState<Record<string, boolean>>({});
   const [loadingAnswerKey, setLoadingAnswerKey] = useState<string | null>(null);
   const [modelAnswers, setModelAnswers] = useState<Record<string, any>>({});
@@ -239,8 +249,46 @@ export default function PastQuestionsPage() {
   const { data: papersRes, isLoading: papersLoading } = useQuery({
     queryKey: ["web", "pq", "papers"],
     queryFn: () => pastQuestionsApi.listPapers(),
-    enabled: tab === "PAPERS",
+    // Poll every 8 s while a background "Find a paper online" search is still running.
+    refetchInterval: (query) =>
+      (query.state.data?.papers || []).some((p: { processing?: boolean }) => p?.processing) ? 8_000 : false,
   });
+
+  // Tell the user when a background "Find a paper online" search finishes.
+  const processingRef = useRef<Map<string, string> | null>(null);
+  useEffect(() => {
+    if (!papersRes) return;
+    const list: Array<{ id?: string; title?: string; processing?: boolean }> = papersRes.papers || [];
+    const prev = processingRef.current;
+    const now = new Map<string, string>(
+      list.filter((p) => p?.processing).map((p) => [String(p.id), String(p.title || "")]),
+    );
+    if (prev) {
+      prev.forEach((_title, id) => {
+        if (now.has(id)) return;
+        const ready = list.find((p) => p?.id === id);
+        if (ready) {
+          void queryClient.invalidateQueries({ queryKey: ["web", "pq", "detail", id] });
+          void queryClient.invalidateQueries({ queryKey: ["web", "pq", "frequency"] });
+          toast.success("Your paper is ready", {
+            description: ready.title,
+            duration: 10_000,
+            action: {
+              label: "Open",
+              onClick: () => {
+                setTab("PAPERS");
+                setActivePaperId(id);
+              },
+            },
+          });
+        } else {
+          setActivePaperId((cur) => (cur === id ? null : cur));
+          toast.info("We couldn't find that paper (you weren't charged).", { duration: 8000 });
+        }
+      });
+    }
+    processingRef.current = now;
+  }, [papersRes, queryClient]);
 
   const { data: freqAllRes } = useQuery({
     queryKey: ["web", "pq", "frequency", ""],
@@ -362,6 +410,19 @@ export default function PastQuestionsPage() {
         paperType: findPaperType || undefined,
         courseOrSchool: findNeedsCourse ? findCourseOrSchool.trim() || undefined : undefined,
       });
+      if ("queued" in res && res.queued) {
+        setFindOpen(false);
+        setFindSubject("");
+        setFindYear("");
+        setFindPaperType("");
+        setFindCourseOrSchool("");
+        setTab("PAPERS");
+        toast.info(res.message || "Searching the web for this paper... we'll notify you when it's ready.", {
+          duration: 6000,
+        });
+        void queryClient.invalidateQueries({ queryKey: ["web", "pq", "papers"] });
+        return;
+      }
       if (!res.found) {
         setFindNotFound(
           res.message || "We couldn't find that paper online. Nothing was charged.",
@@ -725,7 +786,20 @@ export default function PastQuestionsPage() {
                 </div>
               ) : (
                 <div className="space-y-1.5 max-h-72 overflow-y-auto">
-                  {papers.map((p: any) => (
+                  {papers.map((p: any) =>
+                    p.processing ? (
+                      <div
+                        key={p.id}
+                        className="w-full rounded-xl border border-dashed border-slate-200 dark:border-slate-700 p-3 text-left text-xs space-y-1"
+                        aria-busy="true"
+                      >
+                        <p className="font-bold text-slate-900 dark:text-white">{p.title}</p>
+                        <p className="flex items-center gap-1.5 text-slate-500">
+                          <RefreshCw className="h-3 w-3 animate-spin text-indigo-500" />
+                          Searching the web... we&apos;ll notify you when it&apos;s ready.
+                        </p>
+                      </div>
+                    ) : (
                     <button
                       key={p.id}
                       type="button"
@@ -755,7 +829,8 @@ export default function PastQuestionsPage() {
                         </div>
                       )}
                     </button>
-                  ))}
+                    ),
+                  )}
                 </div>
               )}
             </div>
@@ -779,6 +854,12 @@ export default function PastQuestionsPage() {
             ) : !activePaper ? (
               <div className="flex min-h-[320px] flex-col items-center justify-center rounded-3xl border border-dashed border-slate-300 dark:border-slate-700 p-8 text-center text-xs text-slate-500">
                 Couldn&apos;t open this paper. Please select another paper or try again.
+              </div>
+            ) : activePaper.processing ? (
+              <div className="flex min-h-[320px] flex-col items-center justify-center gap-2 rounded-3xl border border-dashed border-slate-300 dark:border-slate-700 p-8 text-center text-xs text-slate-500">
+                <RefreshCw className="h-6 w-6 animate-spin text-indigo-500" />
+                <p className="text-sm font-bold text-slate-700 dark:text-slate-200">{activePaper.title}</p>
+                <p>{activePaper.hint || "Still searching the web for this paper..."}</p>
               </div>
             ) : (
               <div className="rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 sm:p-6 shadow-xs space-y-4">
@@ -1662,13 +1743,12 @@ export default function PastQuestionsPage() {
               ) : (
                 <FileSearch className="h-3.5 w-3.5" />
               )}
-              {finding ? "Searching..." : "Search"}
+              {finding ? "Starting..." : "Search"}
             </button>
           </div>
           {finding && (
             <p className="text-center text-[11px] text-slate-400">
-              Searching the web for {findExamLabel} {findSubject.trim()} {findYear.trim()}... this
-              can take up to 30 seconds.
+              Starting the search for {findExamLabel} {findSubject.trim()} {findYear.trim()}...
             </p>
           )}
         </form>

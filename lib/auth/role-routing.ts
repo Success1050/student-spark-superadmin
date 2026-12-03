@@ -175,6 +175,15 @@ export function mapNotificationDeepLink(
     return isTeacher ? "/teacher/attendance" : "/app/campus?tab=attendance";
   }
   if (lowerPath.includes("courserep")) return isTeacher ? "/teacher/course-rep" : "/app/campus?tab=course-rep";
+  if (lowerPath.includes("pqstudy")) {
+    // "Find a paper online" results (and other personal past-question links).
+    const base = isAdmin
+      ? "/school-admin/past-papers"
+      : isTeacher
+        ? "/teacher/past-papers"
+        : "/app/past-questions";
+    return `${base}${querySuffix}`;
+  }
   if (lowerPath.includes("departmentalpq")) return isTeacher ? "/teacher/departmental-pq" : "/app/past-questions";
   if (lowerPath.includes("sughub")) {
     return isAdmin ? "/school-admin/sug-hub" : isTeacher ? "/teacher/sug-hub" : "/app/campus?tab=sug";

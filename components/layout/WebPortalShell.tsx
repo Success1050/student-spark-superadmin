@@ -20,6 +20,7 @@ import {
   Compass,
   CreditCard,
   Crown,
+  FileSearch,
   FileSpreadsheet,
   Gamepad2,
   GraduationCap,
@@ -115,6 +116,7 @@ const TEACHER_NAV: PortalNavItem[] = [
   { section: "Classroom", href: "/teacher/roster", label: "Class Roster & Records", shortLabel: "Roster", icon: Users },
   { section: "Classroom", href: "/teacher/attendance", label: "Attendance & PINs", shortLabel: "Attendance", icon: KeyRound, instModuleKey: "ATTENDANCE" },
   { section: "Classroom", href: "/teacher/notes", label: "Notes & Royalties", shortLabel: "Notes", icon: BookOpen, instModuleKey: "CLASS_NOTES" },
+  { section: "Classroom", href: "/teacher/past-papers", label: "Past Paper Finder", shortLabel: "Past Papers", icon: FileSearch },
   { section: "Assessments", href: "/teacher/gradebook", label: "Subject Gradebook", shortLabel: "Grades", icon: FileSpreadsheet, instModuleKey: "AUTO_GRADING_REPORT_CARDS" },
   { section: "Assessments", href: "/teacher/cbt", label: "CBT Quiz Builder", shortLabel: "CBT", icon: GraduationCap, instModuleKey: "CBT_ASSESSMENTS" },
   { section: "Assessments", href: "/teacher/traits", label: "Behavioral Traits", shortLabel: "Traits", icon: UserCheck, instModuleKey: "PARENT_TERMINAL_REPORTS" },
@@ -144,6 +146,7 @@ const ADMIN_NAV: PortalNavItem[] = [
   { section: "Academics", href: "/school-admin/broadsheet", label: "Terminal Broadsheet", shortLabel: "Broadsheet", icon: FileSpreadsheet, instModuleKey: "AUTO_GRADING_REPORT_CARDS" },
   { section: "Academics", href: "/school-admin/grading-settings", label: "Grading & Traits Config", shortLabel: "Grading", icon: SlidersHorizontal, instModuleKey: "AUTO_GRADING_REPORT_CARDS" },
   { section: "Academics", href: "/school-admin/academic-calendar", label: "Academic Calendar", shortLabel: "Calendar", icon: CalendarDays },
+  { section: "Academics", href: "/school-admin/past-papers", label: "Past Paper Finder", shortLabel: "Past Papers", icon: FileSearch },
   { section: "Operations", href: "/school-admin/elibrary", label: "E-Library & Bookstore", shortLabel: "E-Library", icon: Layers, instModuleKey: "ELIBRARY_MARKETPLACE" },
   { section: "Operations", href: "/school-admin/arcade", label: "Games Arcade", shortLabel: "Arcade", icon: Gamepad2 },
   { section: "Operations", href: "/school-admin/live-rankings", label: "Live Rankings", shortLabel: "Rankings", icon: Trophy },
@@ -433,6 +436,14 @@ export function WebPortalShell({ children }: { children: React.ReactNode }) {
       void queryClient.invalidateQueries({ queryKey: ["web", "tournaments"] });
       void queryClient.invalidateQueries({ queryKey: ["web", "notifications"] });
       void queryClient.invalidateQueries({ queryKey: ["web", "school-admin"] });
+
+      // "Find a paper online" finished in the background: refresh past-question views.
+      const pqData = payload?.dataJson || payload?.data || {};
+      if (pqData?.type === "PQ_FIND") {
+        void queryClient.invalidateQueries({ queryKey: ["web", "pq", "papers"] });
+        void queryClient.invalidateQueries({ queryKey: ["web", "pq", "detail"] });
+        void queryClient.invalidateQueries({ queryKey: ["web", "pq", "frequency"] });
+      }
     });
 
     socket.on("notification:unread_count", (payload: any) => {
