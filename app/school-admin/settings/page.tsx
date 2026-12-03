@@ -25,11 +25,29 @@ export default function SchoolAdminSettingsPage() {
   const [adminPassword, setAdminPassword] = useState("");
   const [revealedSecret, setRevealedSecret] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [requireLoginCode, setRequireLoginCode] = useState(false);
+  const [savingLoginCode, setSavingLoginCode] = useState(false);
 
   useEffect(() => {
     if (!dash) return;
     setSchoolName(dash.schoolName || "");
+    setRequireLoginCode(Boolean(dash.requireLoginCode));
   }, [dash]);
+
+  /** Email code for students/teachers/parents on new devices (admins and bursars always). */
+  const toggleLoginCode = async (next: boolean) => {
+    setRequireLoginCode(next);
+    setSavingLoginCode(true);
+    try {
+      await schoolAdminPortalApi.updateSettings(schoolId, { requireLoginCode: next });
+      toast.success(next ? "Email codes on for new devices." : "Students and staff now sign in with ID and password.");
+    } catch (err) {
+      setRequireLoginCode(!next);
+      toast.error(extractWebApiError(err));
+    } finally {
+      setSavingLoginCode(false);
+    }
+  };
 
   return (
     <div className="space-y-6">
@@ -81,6 +99,26 @@ export default function SchoolAdminSettingsPage() {
           <button type="submit" disabled={saving} className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2.5 font-bold text-white cursor-pointer">
             <Save className="h-4 w-4" /> Save Changes
           </button>
+
+          <div className="mt-4 border-t border-slate-200 dark:border-slate-800 pt-4">
+            <h3 className="font-extrabold">Sign-in security</h3>
+            <label className="mt-2 flex items-start gap-3 cursor-pointer">
+              <input
+                type="checkbox"
+                className="mt-0.5 h-4 w-4 accent-indigo-600"
+                checked={requireLoginCode}
+                disabled={savingLoginCode}
+                onChange={(e) => void toggleLoginCode(e.target.checked)}
+              />
+              <span>
+                <span className="font-bold">Email code for students, teachers &amp; parents</span>
+                <span className="block text-slate-500 mt-0.5">
+                  Off: they sign in with their login ID and password. On: they also enter an email code the first
+                  time on a new device. Admins and bursars always confirm new devices with a code.
+                </span>
+              </span>
+            </label>
+          </div>
         </form>
 
         <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800/80 bg-white dark:bg-slate-900 p-5 space-y-4">

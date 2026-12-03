@@ -1,3 +1,4 @@
+import { getWebDeviceId } from "@/lib/auth/device-id";
 import { webApiClient, WEB_API_BASE_URL } from "./web-client";
 import type { WebAuthUser, WebEntitlementsSnapshot } from "@/store/web-auth.store";
 
@@ -17,17 +18,18 @@ export interface WebSessionResponse {
 
 export const webAuthApi = {
   login: (payload: { email: string; password: string }) =>
-    webApiClient.post<WebSessionResponse>("/auth/login", payload),
+    webApiClient.post<WebSessionResponse>("/auth/login", { ...payload, deviceId: getWebDeviceId() }),
 
   institutionLogin: (payload: {
     identifier: string;
     password: string;
     schoolCode?: string;
   }) =>
-    webApiClient.post<WebSessionResponse>("/auth/institution-login", payload),
+    webApiClient.post<WebSessionResponse>("/auth/institution-login", { ...payload, deviceId: getWebDeviceId() }),
 
+  // deviceId: remember this browser after a correct code.
   verifyLoginOtp: (payload: { tempTicket: string; code: string }) =>
-    webApiClient.post<WebSessionResponse>("/auth/verify-login-otp", payload),
+    webApiClient.post<WebSessionResponse>("/auth/verify-login-otp", { ...payload, deviceId: getWebDeviceId() }),
 
   resendLoginOtp: (tempTicket: string) =>
     webApiClient.post<{ tempTicket: string; message?: string }>(
