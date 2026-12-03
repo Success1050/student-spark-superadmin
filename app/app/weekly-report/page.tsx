@@ -233,8 +233,21 @@ export default function StudentWeeklyReportPage() {
               value: `${tasksCompleted} (${formatMinutes(Number(stats?.minutesBreakdown?.tasks ?? 0))})`,
             },
             {
+              // Note quizzes, exam-track practice and finished mock exams all count here.
+              label: "Quizzes & mock exams",
+              value: `${stats?.quizzesTaken ?? 0}${
+                stats?.quizAvg !== null && stats?.quizAvg !== undefined ? ` · ${stats.quizAvg}% average` : ""
+              }`,
+            },
+            {
               label: "Quiz time",
               value: formatMinutes(Number(stats?.minutesBreakdown?.quizzes ?? 0)),
+            },
+            {
+              label: "Focus timer",
+              value: `${formatMinutes(Number(stats?.minutesBreakdown?.focus ?? 0))}${
+                stats?.focusSessions ? ` · ${stats.focusSessions} session${stats.focusSessions === 1 ? "" : "s"}` : ""
+              }`,
             },
             {
               label: "Drill questions answered",

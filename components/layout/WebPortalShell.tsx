@@ -24,11 +24,13 @@ import {
   FileSpreadsheet,
   Gamepad2,
   GraduationCap,
+  Handshake,
   HelpCircle,
   Home,
   KeyRound,
   Landmark,
   Layers,
+  Library,
   Lock,
   LogOut,
   Megaphone,
@@ -65,6 +67,7 @@ import { EnforcementModals } from "@/components/entitlements/EnforcementModals";
 import { useCreditWallet, useModuleGate } from "@/hooks/useEntitlements";
 import { startGlobalNavigation } from "@/components/ui/GlobalLoader";
 import { walletAndPlansApi } from "@/lib/api/student-social-campus.api";
+import { useFocusModeStore } from "@/store/focus-mode.store";
 
 const CREDIT_ELIGIBLE_IND_KEYS = new Set([
   "AI_STUDY_TOOLS",
@@ -98,8 +101,10 @@ const STUDENT_NAV: PortalNavItem[] = [
   { section: "Study Core", href: "/app/academics", label: "Notes, Studio & Quizzes", shortLabel: "Academics", icon: BookOpen, instModuleKey: "CLASS_NOTES", indModuleKey: "AI_STUDY_TOOLS" },
   { section: "Study Core", href: "/app/exam-tracks", label: "Exam Tracks & Mocks", shortLabel: "Exams", icon: GraduationCap, indModuleKey: "STUDY_PLANNER" },
   { section: "Study Core", href: "/app/planner", label: "Planner & Drills", shortLabel: "Planner", icon: Calendar, instModuleKey: "AI_STUDY_TOOLS", indModuleKey: "STUDY_PLANNER" },
+  { section: "Study Core", href: "/app/subjects", label: "My Subjects", shortLabel: "Subjects", icon: Library },
   { section: "Study Core", href: "/app/past-questions", label: "Past Questions & AI", shortLabel: "PQs", icon: Compass, instModuleKey: "COURSE_REP_PORTAL", indModuleKey: "PQ_PREDICTOR" },
   { section: "Study Core", href: "/app/weekly-report", label: "Weekly Study Report", shortLabel: "Report", icon: BarChart3, indModuleKey: "STUDY_PLANNER" },
+  { section: "Social & Arena", href: "/app/study-partners", label: "Study Partners", shortLabel: "Partners", icon: Handshake },
   { section: "Social & Arena", href: "/app/arcade", label: "Games Arcade", shortLabel: "Arcade", icon: Gamepad2, instModuleKey: "GAMES_ARCADE", indModuleKey: "GAMES_ARCADE" },
   { section: "Social & Arena", href: "/app/tournaments", label: "School Olympiads", shortLabel: "Olympiad", icon: Trophy, instModuleKey: "INTER_SCHOOL_OLYMPIADS", indModuleKey: "INTER_SCHOOL_OLYMPIADS" },
   { section: "Social & Arena", href: "/app/communities", label: "Communities & DMs", shortLabel: "Chat", icon: Users, instModuleKey: "STUDY_COMMUNITIES", indModuleKey: "STUDY_COMMUNITIES" },
@@ -409,7 +414,8 @@ export function WebPortalShell({ children }: { children: React.ReactNode }) {
       setUnreadCount((c) => c + 1);
 
       const targetUrl = mapNotificationDeepLink(payload, user?.role);
-      toast(payload?.title || "New StudentSpark Notification", {
+      // Focus timer "Deep focus": keep the notification, skip the toast.
+      if (!useFocusModeStore.getState().deepFocus) toast(payload?.title || "New StudentSpark Notification", {
         description: payload?.body,
         duration: 6000,
         action: {

@@ -192,6 +192,32 @@ export default function ExamTracksPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [enrollOpen, selectedExam, catalogItem]);
 
+  // "Don't see your subject?" — the AI builds its syllabus once, then it can be picked like the others.
+  const [customSubject, setCustomSubject] = useState("");
+  const [addingCustom, setAddingCustom] = useState(false);
+  const handleAddCustomSubject = async () => {
+    const name = customSubject.trim();
+    if (name.length < 3) {
+      toast.error('Type the subject, e.g. "Further Mathematics".');
+      return;
+    }
+    setAddingCustom(true);
+    try {
+      const res = await examTracksApi.addCourse(name, selectedExam);
+      await queryClient.invalidateQueries({ queryKey: ["web", "exam-tracks", "catalog"] });
+      await queryClient.invalidateQueries({ queryKey: ["web", "exam-tracks", "mine"] });
+      const added = res?.subject || name;
+      setPickedSubjects((prev) => (prev.includes(added) ? prev : [...prev, added]));
+      setCustomSubject("");
+      toast.success(res?.generated ? `${added} added with its syllabus topics.` : `${added} added.`);
+    } catch (err) {
+      const code = (err as { code?: string })?.code;
+      if (code !== "PREMIUM_STUDY_LIMIT") toast.error(extractWebApiError(err));
+    } finally {
+      setAddingCustom(false);
+    }
+  };
+
   const handleToggleSubject = (subjectName: string) => {
     if (requiredSubjects.includes(subjectName)) {
       toast.info(`${subjectName} is compulsory for ${selectedExam.replace("_", " ")}.`);
@@ -1259,6 +1285,31 @@ export default function ExamTracksPage() {
                         );
                       })}
                     </div>
+                    <div className="flex gap-2 pt-1">
+                      <input
+                        value={customSubject}
+                        onChange={(e) => setCustomSubject(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            void handleAddCustomSubject();
+                          }
+                        }}
+                        placeholder="Don't see your subject? Type it, e.g. Further Mathematics"
+                        className="flex-1 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => void handleAddCustomSubject()}
+                        disabled={addingCustom}
+                        className="rounded-xl border border-indigo-300 dark:border-indigo-700 px-3 py-2 font-bold text-indigo-700 dark:text-indigo-300 disabled:opacity-60 cursor-pointer"
+                      >
+                        {addingCustom ? "Adding..." : "Add"}
+                      </button>
+                    </div>
+                    {addingCustom && (
+                      <p className="text-[11px] text-slate-500">Building the syllabus topics for this subject…</p>
+                    )}
                   </div>
                 )}
 

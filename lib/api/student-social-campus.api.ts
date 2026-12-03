@@ -426,7 +426,9 @@ export type PremiumStudyFeature =
   | "model_answer"
   | "pq_scan"
   | "smart_reschedule"
-  | "pq_find";
+  | "pq_find"
+  | "focus_check"
+  | "smart_plan";
 
 export const learningApi = {
   access: () => webApiClient.get<any>("/learning/access"),

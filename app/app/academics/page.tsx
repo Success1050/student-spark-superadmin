@@ -412,6 +412,8 @@ export default function StudentAcademicsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [quizPhase, secondsLeft]);
 
+  const [lastUploadedName, setLastUploadedName] = useState<string | null>(null);
+
   const handleUploadNote = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedFile || !userId) {
@@ -429,6 +431,7 @@ export default function StudentAcademicsPage() {
         onProgress: setUploadProgress,
       });
       toast.success("Note uploaded! AI is summarizing it in the background.");
+      setLastUploadedName(selectedFile.name);
       setSelectedFile(null);
       setUploadTitle("");
       if (fileInputRef.current) fileInputRef.current.value = "";
@@ -685,9 +688,52 @@ export default function StudentAcademicsPage() {
                 ref={fileInputRef}
                 type="file"
                 accept="application/pdf,image/*"
-                onChange={(e) => setSelectedFile(e.target.files?.[0] || null)}
-                className="block w-full text-xs text-slate-500 file:mr-3 file:rounded-lg file:border-0 file:bg-indigo-50 dark:file:bg-indigo-500/20 file:px-3 file:py-1.5 file:text-xs file:font-bold file:text-indigo-700 dark:file:text-indigo-300"
+                onChange={(e) => {
+                  setSelectedFile(e.target.files?.[0] || null);
+                  setLastUploadedName(null);
+                }}
+                className="hidden"
               />
+              {selectedFile ? (
+                // The chosen file, clearly visible (name, size, remove).
+                <div className="flex items-center gap-3 rounded-xl border-2 border-indigo-400/60 bg-indigo-50 dark:bg-indigo-500/10 px-3 py-2.5">
+                  <Upload className="h-5 w-5 shrink-0 text-indigo-600 dark:text-indigo-300" />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-bold text-slate-900 dark:text-white" title={selectedFile.name}>
+                      {selectedFile.name}
+                    </p>
+                    <p className="text-[11px] text-slate-600 dark:text-slate-300">
+                      {(selectedFile.size / (1024 * 1024)).toFixed(1)} MB · ready to upload
+                    </p>
+                  </div>
+                  {!uploading && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedFile(null);
+                        if (fileInputRef.current) fileInputRef.current.value = "";
+                      }}
+                      className="rounded-lg px-2 py-1 text-[11px] font-bold text-slate-600 hover:bg-white/60 dark:text-slate-300 dark:hover:bg-slate-800 cursor-pointer"
+                    >
+                      Remove
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="flex w-full items-center justify-center gap-2 rounded-xl border-2 border-dashed border-slate-300 dark:border-slate-700 px-3 py-4 text-xs font-bold text-slate-700 dark:text-slate-200 hover:border-indigo-400 hover:bg-indigo-50/50 dark:hover:bg-indigo-500/10 cursor-pointer"
+                >
+                  <Upload className="h-4 w-4 text-indigo-500" />
+                  Choose a PDF or photo
+                </button>
+              )}
+              {lastUploadedName && !selectedFile && !uploading && (
+                <p className="rounded-lg bg-emerald-50 dark:bg-emerald-500/10 px-3 py-2 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
+                  Uploaded “{lastUploadedName}”. The AI is summarizing it now; it appears in Your Notes below.
+                </p>
+              )}
               {uploading && (
                 <div className="space-y-1">
                   <div className="h-2 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">

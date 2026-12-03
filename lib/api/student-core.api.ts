@@ -248,10 +248,11 @@ export const examTracksApi = {
     targetScore?: number | null;
     targetInstitution?: string | null;
   }) => webApiClient.post<any>("/exam-tracks/enroll", body),
-  addCourse: (course: string) =>
+  /** University course, or (any other exam) a subject that isn't in the built-in list. */
+  addCourse: (course: string, examCode: ExamCode | string = "UNIVERSITY") =>
     webApiClient.post<any>(
       "/exam-tracks/courses",
-      { examCode: "UNIVERSITY", course },
+      { examCode, course },
       { timeoutMs: 60_000 },
     ),
   removeSubject: (examCode: ExamCode, subject: string) =>

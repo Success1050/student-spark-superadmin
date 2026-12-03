@@ -2,7 +2,7 @@
 
 import React, { Suspense, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toPng } from "html-to-image";
 import { toast } from "sonner";
@@ -21,13 +21,14 @@ import {
   Loader2,
   Mail,
   Moon,
-  Pause,
-  Play,
   Plus,
   RefreshCw,
-  RotateCcw,
   SlidersHorizontal,
   Sparkles,
+  TrendingUp,
+  Compass,
+  Library,
+  GitBranch,
   Timer,
   Trash2,
   XCircle,
@@ -40,8 +41,24 @@ import { getTodayIsoDate } from "@/lib/utils/format";
 import { extractWebApiError } from "@/lib/api/web-client";
 import { usePremiumStudyAccess } from "@/hooks/useEntitlements";
 import { PremiumLimitBadge } from "@/components/entitlements/EnforcementModals";
+import FocusTimerPanel from "@/components/planner/FocusTimerPanel";
+import {
+  adaptivePlanApi,
+  stepsOf,
+  webHrefForStep,
+  type SessionStep,
+  type StudyNowSuggestion,
+} from "@/lib/api/adaptive-plan.api";
 
-const COURSE_COLORS = ["#6366f1", "#10b981", "#f59e0b", "#ec4899", "#06b6d4", "#8b5cf6"];
+const STEP_NAME: Record<SessionStep["type"], string> = {
+  NOTE: "Note",
+  QUIZ: "Quiz",
+  DRILL: "Drill",
+  EXAM_TOPIC: "Lesson",
+  PAST_QUESTION: "Past Qs",
+  FOCUS: "Focus",
+};
+
 
 function courseLabelOf(c: any): string {
   return String(c?.course_code || c?.courseCode || c?.name || "").trim();
@@ -123,6 +140,7 @@ function taskActionInfo(task: any): {
 function PlannerAndDrillsContent() {
   const queryClient = useQueryClient();
   const searchParams = useSearchParams();
+  const router = useRouter();
   const { badgeTextFor } = usePremiumStudyAccess();
   const user = useWebAuthStore((s) => s.user);
   const entitlements = useWebAuthStore((s) => s.entitlements);
@@ -147,16 +165,19 @@ function PlannerAndDrillsContent() {
     avoidWeekends: false,
     includeBreaks: true,
   });
-  const [newCourse, setNewCourse] = useState("");
   const [generatingPlan, setGeneratingPlan] = useState(false);
   const [rescheduling, setRescheduling] = useState(false);
   const [expandedPlanId, setExpandedPlanId] = useState<string | null>(null);
   const [expandedDayKey, setExpandedDayKey] = useState<string | null>(null);
 
-  // Pomodoro Timer
-  const [pomoMinutes, setPomoMinutes] = useState(25);
-  const [pomoLeft, setPomoLeft] = useState(25 * 60);
-  const [pomoRunning, setPomoRunning] = useState(false);
+  // Smart plan: study-now, rebuild, catch-up
+  const [studyNowMinutes, setStudyNowMinutes] = useState<15 | 30 | 60 | null>(null);
+  const [studyNowPick, setStudyNowPick] = useState(0);
+  const [rebuilding, setRebuilding] = useState(false);
+  const [catchingUp, setCatchingUp] = useState(false);
+  const [focusHint, setFocusHint] = useState<string | null>(null);
+  const focusRef = useRef<HTMLDivElement | null>(null);
+  const [planSubjectsText, setPlanSubjectsText] = useState("");
 
   // Active Drill Session
   const [drillSession, setDrillSession] = useState<any>(null);
@@ -189,22 +210,15 @@ function PlannerAndDrillsContent() {
     }
     const pTopic = searchParams.get("topic");
     const pSubject = searchParams.get("subject");
-    if (pTopic) {
+    if (searchParams.get("focus") === "1") {
+      setFocusHint(pTopic || null);
+      setTimeout(() => focusRef.current?.scrollIntoView({ behavior: "smooth", block: "center" }), 300);
+    } else if (pTopic) {
       setFocusTopic({ subjectKey: pSubject || "GENERAL", topic: pTopic });
       if (!pTab) setTab("DRILLS");
     }
   }, [searchParams]);
 
-  useEffect(() => {
-    if (!pomoRunning) return;
-    if (pomoLeft <= 0) {
-      setPomoRunning(false);
-      toast.success("Focus block complete! Take a short break.");
-      return;
-    }
-    const id = setInterval(() => setPomoLeft((s) => Math.max(0, s - 1)), 1000);
-    return () => clearInterval(id);
-  }, [pomoRunning, pomoLeft]);
 
   const { data: adaptive, refetch: refetchAdaptive } = useQuery({
     queryKey: ["web", "planner", "adaptive"],
@@ -212,7 +226,19 @@ function PlannerAndDrillsContent() {
     enabled: Boolean(userId),
   });
 
-  const { data: courses = [], refetch: refetchCourses } = useQuery({
+  const {
+    data: studyNow,
+    isFetching: loadingStudyNow,
+    isError: studyNowError,
+    refetch: refetchStudyNow,
+  } = useQuery({
+    queryKey: ["web", "planner", "study-now", studyNowMinutes],
+    queryFn: () => adaptivePlanApi.studyNow(studyNowMinutes as 15 | 30 | 60),
+    enabled: Boolean(userId && studyNowMinutes),
+    staleTime: 60_000,
+  });
+
+  const { data: courses = [] } = useQuery({
     queryKey: ["web", "planner", "courses", userId],
     queryFn: () => plannerApi.getCourses(userId),
     enabled: Boolean(userId),
@@ -263,25 +289,6 @@ function PlannerAndDrillsContent() {
     }
   }, [weeklyReport?.parentEmail]);
 
-  const handleAddCourse = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const trimmed = newCourse.trim().toUpperCase();
-    if (!trimmed || !userId) return;
-    if (courses.some((c: any) => courseLabelOf(c).toUpperCase() === trimmed)) {
-      toast.info(`${trimmed} is already in your list.`);
-      return;
-    }
-    try {
-      const color = COURSE_COLORS[courses.length % COURSE_COLORS.length];
-      await plannerApi.addCourse(userId, trimmed, color);
-      setNewCourse("");
-      await refetchCourses();
-      toast.success(isTertiary ? "Course added!" : "Subject added!");
-    } catch (err) {
-      toast.error(extractWebApiError(err));
-    }
-  };
-
   const handleGeneratePlan = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!userId) return;
@@ -298,11 +305,15 @@ function PlannerAndDrillsContent() {
       toast.error("Exam date cannot be in the past.");
       return;
     }
-    if (selectedNoteIds.length === 0 && courses.length === 0) {
+    const typedSubjects = planSubjectsText
+      .split(",")
+      .map((x) => x.trim())
+      .filter(Boolean);
+    if (selectedNoteIds.length === 0 && typedSubjects.length === 0 && courses.length === 0) {
       toast.error(
         userNotes.length > 0
-          ? "Please select at least one note or add a subject to build your timetable from."
-          : `Please add at least one ${isTertiary ? "course" : "subject"} first.`,
+          ? "Please select at least one note or type a subject to build your timetable from."
+          : `Please type at least one ${isTertiary ? "course" : "subject"} to plan for.`,
       );
       return;
     }
@@ -313,8 +324,10 @@ function PlannerAndDrillsContent() {
       .map((n: any) => n.title);
     const subjectList =
       selectedNoteTitles.length > 0
-        ? selectedNoteTitles
-        : courses.map((c: any) => courseLabelOf(c)).filter(Boolean);
+        ? [...selectedNoteTitles, ...typedSubjects]
+        : typedSubjects.length > 0
+          ? typedSubjects
+          : courses.map((c: any) => courseLabelOf(c)).filter(Boolean);
 
     setGeneratingPlan(true);
     try {
@@ -333,6 +346,7 @@ function PlannerAndDrillsContent() {
       setPlanName("");
       setExamDate("");
       setSelectedNoteIds([]);
+      setPlanSubjectsText("");
       await Promise.all([refetchAdaptive(), refetchPlans()]);
     } catch (err) {
       toast.error(extractWebApiError(err));
@@ -383,6 +397,99 @@ function PlannerAndDrillsContent() {
       toast.error(extractWebApiError(err));
     } finally {
       setRescheduling(false);
+    }
+  };
+
+  const refreshAfterPlanChange = async () => {
+    void queryClient.invalidateQueries({ queryKey: ["web", "planner", "study-now"] });
+    await Promise.all([refetchAdaptive(), refetchPlans()]);
+  };
+
+  const handleSmartRebuild = async () => {
+    if (rebuilding) return;
+    const okToGo = window.confirm(
+      "Rebuild your plan around your weakest topics, due reviews and exam date?\n\nCompleted tasks stay; upcoming tasks are replaced.",
+    );
+    if (!okToGo) return;
+    setRebuilding(true);
+    try {
+      const res = await adaptivePlanApi.smartRebuild({});
+      const first = res.firstTasks?.[0];
+      toast.success(res.message, {
+        description: first ? `First up: ${first.title} — ${formatShortDate(first.day)} ${first.time}` : undefined,
+      });
+      await refreshAfterPlanChange();
+    } catch (err) {
+      toast.error(extractWebApiError(err));
+    } finally {
+      setRebuilding(false);
+    }
+  };
+
+  const handleCatchUp = async () => {
+    if (catchingUp) return;
+    setCatchingUp(true);
+    try {
+      const res = await adaptivePlanApi.catchUp();
+      const extra = [
+        res.merged.length ? `Merged: ${[...new Set(res.merged.map((m) => m.title))].slice(0, 3).join(", ")}` : "",
+        res.dropped.length ? `Dropped (low priority): ${res.dropped.slice(0, 3).map((d) => d.title).join(", ")}` : "",
+      ]
+        .filter(Boolean)
+        .join(" · ");
+      toast.success(res.message, { description: extra || undefined });
+      await refreshAfterPlanChange();
+    } catch (err) {
+      toast.error(extractWebApiError(err));
+    } finally {
+      setCatchingUp(false);
+    }
+  };
+
+  const startFocus = (topic?: string | null) => {
+    setFocusHint(topic || null);
+    setTab("PLANNER");
+    setTimeout(() => focusRef.current?.scrollIntoView({ behavior: "smooth", block: "center" }), 100);
+  };
+
+  /** Open one session step: drills / focus stay on this page, the rest navigate. */
+  const openStep = (step: SessionStep) => {
+    if (step.type === "FOCUS") {
+      startFocus(step.topic || step.subject);
+      return;
+    }
+    if (step.type === "DRILL") {
+      setTab("DRILLS");
+      if (step.mode !== "daily" && step.topic && step.subjectKey) {
+        setFocusTopic({ subjectKey: step.subjectKey, topic: step.topic });
+      } else {
+        void handleStartDailyDrill();
+      }
+      return;
+    }
+    const href = webHrefForStep(step);
+    if (href) router.push(href);
+  };
+
+  const startSuggestion = (sg: StudyNowSuggestion) => {
+    const first = sg.action.steps?.[0];
+    if (first) {
+      openStep(first);
+      return;
+    }
+    if (sg.action.type === "FOCUS") {
+      startFocus(sg.action.params?.topic || sg.action.params?.subject);
+    } else if (sg.action.type === "DRILL") {
+      openStep({
+        type: "DRILL",
+        mode: sg.action.params?.mode === "fix" ? "fix" : "daily",
+        topic: sg.action.params?.topic,
+        subjectKey: sg.action.params?.subjectKey,
+        label: sg.title,
+        minutes: sg.minutes,
+      });
+    } else {
+      router.push(sg.action.webHref || "/app/planner");
     }
   };
 
@@ -559,7 +666,7 @@ function PlannerAndDrillsContent() {
             Adaptive Planner, Focus Timer &amp; Drills
           </h1>
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            Stay on track with AI study timetables, Pomodoro sessions, daily drills &amp; weekly reports.
+            Stay on track with a smart plan that adapts, focus sessions, daily drills &amp; weekly reports.
           </p>
         </div>
 
@@ -587,6 +694,103 @@ function PlannerAndDrillsContent() {
       {tab === "PLANNER" && (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
           <div className="lg:col-span-7 space-y-5">
+            {/* What should I study now? */}
+            <div className="rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/90 p-5 shadow-xs space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="flex items-center gap-2 text-sm font-extrabold text-slate-900 dark:text-white">
+                  <Compass className="h-4 w-4 text-indigo-500" />
+                  What should I study now?
+                </p>
+                <div className="flex gap-1.5">
+                  {([15, 30, 60] as const).map((m) => (
+                    <button
+                      key={m}
+                      type="button"
+                      onClick={() => {
+                        setStudyNowPick(0);
+                        if (studyNowMinutes === m) void refetchStudyNow();
+                        setStudyNowMinutes(m);
+                      }}
+                      className={`rounded-xl px-3 py-1.5 text-xs font-bold cursor-pointer ${studyNowMinutes === m
+                        ? "bg-indigo-600 text-white"
+                        : "border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300"
+                        }`}
+                    >
+                      {m} min
+                    </button>
+                  ))}
+                </div>
+              </div>
+              {(() => {
+                if (!studyNowMinutes) {
+                  return (
+                    <p className="text-xs text-slate-500">
+                      Pick how much time you have and we&apos;ll choose the single best thing to do.
+                    </p>
+                  );
+                }
+                if (loadingStudyNow && !studyNow) {
+                  return (
+                    <p className="flex items-center gap-2 text-xs text-slate-500">
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" /> Finding the best next step...
+                    </p>
+                  );
+                }
+                const options: StudyNowSuggestion[] = studyNow
+                  ? [studyNow.suggestion, ...(studyNow.alternatives || [])].filter(Boolean)
+                  : [];
+                if (studyNowError || !options.length) {
+                  return (
+                    <button type="button" onClick={() => void refetchStudyNow()} className="text-xs text-slate-500 underline cursor-pointer">
+                      Couldn&apos;t load a suggestion. Try again.
+                    </button>
+                  );
+                }
+                const pickIdx = Math.min(studyNowPick, options.length - 1);
+                const current = options[pickIdx];
+                return (
+                  <div className="rounded-2xl border border-indigo-200 dark:border-indigo-500/30 bg-indigo-50/60 dark:bg-indigo-500/10 p-4 text-xs space-y-2">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm font-extrabold text-slate-900 dark:text-white">{current.title}</p>
+                        <p className="text-indigo-700 dark:text-indigo-300">{current.reason}</p>
+                        {current.action.steps && current.action.steps.length > 0 && (
+                          <p className="mt-0.5 text-[11px] text-slate-500">
+                            {current.action.steps.map((st) => st.label).join(" → ")}
+                          </p>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => startSuggestion(current)}
+                        className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-extrabold text-white hover:bg-indigo-500 cursor-pointer"
+                      >
+                        Start · {current.minutes} min
+                        <ArrowRight className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                    {options.length > 1 && (
+                      <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                        <span className="text-[10px] font-bold uppercase text-slate-400">Or instead:</span>
+                        {options.map((o, i) =>
+                          i === pickIdx ? null : (
+                            <button
+                              key={`${o.kind}-${i}`}
+                              type="button"
+                              onClick={() => setStudyNowPick(i)}
+                              className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1 text-[11px] font-semibold text-slate-700 dark:text-slate-200 hover:border-indigo-300 cursor-pointer"
+                            >
+                              {o.title} · {o.minutes}m
+                            </button>
+                          ),
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
+            </div>
+
             {/* Today's Adaptive Overview */}
             <div className="rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/90 p-5 shadow-xs space-y-4">
               {adaptive?.plan &&
@@ -638,7 +842,37 @@ function PlannerAndDrillsContent() {
                 </div>
               )}
 
-              {(adaptive?.missedCount ?? 0) > 0 && (
+              {adaptive?.catchUpSuggested && (
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rose-200 dark:border-rose-500/30 bg-rose-50/80 dark:bg-rose-500/10 p-3.5 text-xs">
+                  <div className="min-w-0 flex-1 space-y-0.5">
+                    <p className="flex items-center gap-1.5 font-extrabold text-rose-800 dark:text-rose-200">
+                      <TrendingUp className="h-4 w-4" />
+                      You&apos;re {adaptive.missedDays || 1} {(adaptive.missedDays || 1) === 1 ? "day" : "days"} behind
+                    </p>
+                    <p className="text-[11px] text-rose-700 dark:text-rose-300">
+                      Catch up fits all {adaptive.missedCount} missed {adaptive.missedCount === 1 ? "task" : "tasks"} into the days left
+                      {adaptive.plan?.daysToExam > 0 ? ` before your exam (${adaptive.plan.daysToExam} days)` : ""}: weak topics stay,
+                      duplicates merge, low-priority work is shortened.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      disabled={catchingUp}
+                      onClick={() => void handleCatchUp()}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-rose-500 disabled:opacity-60 cursor-pointer"
+                    >
+                      {catchingUp ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Zap className="h-3.5 w-3.5" />}
+                      {catchingUp ? "Catching up..." : "Catch up"}
+                    </button>
+                    {!adaptive.catchUpFree && badgeTextFor("smart_reschedule") && (
+                      <PremiumLimitBadge text={badgeTextFor("smart_reschedule")!} />
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {(adaptive?.missedCount ?? 0) > 0 && !adaptive?.catchUpSuggested && (
                 <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 dark:border-amber-500/30 bg-amber-50/80 dark:bg-amber-500/10 p-3.5 text-xs">
                   <div className="min-w-0 flex-1 space-y-0.5">
                     <p className="font-extrabold text-amber-800 dark:text-amber-200">
@@ -680,6 +914,7 @@ function PlannerAndDrillsContent() {
                 <div className="space-y-2.5">
                   {adaptive.todayTasks.map((task: any) => {
                     const action = taskActionInfo(task);
+                    const steps = stepsOf(task);
                     const movedDate = task.rescheduledFrom || task.movedFrom;
                     const meta = [
                       task.timeLabel,
@@ -691,8 +926,9 @@ function PlannerAndDrillsContent() {
                     return (
                       <div
                         key={task.id}
-                        className="flex items-center justify-between gap-3 rounded-2xl border border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 p-3.5 text-xs"
+                        className="rounded-2xl border border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 p-3.5 text-xs space-y-2"
                       >
+                      <div className="flex items-center justify-between gap-3">
                         <button
                           type="button"
                           onClick={() => void handleToggleAdaptiveTask(task)}
@@ -710,7 +946,7 @@ function PlannerAndDrillsContent() {
                                   : "text-slate-900 dark:text-white"
                                   }`}
                               >
-                                {task.topic || task.title}
+                                {task.linkMeta?.sessionTitle || task.topic || task.title}
                               </p>
                               {(task.rescheduled || movedDate) && (
                                 <span className="rounded-md bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-bold text-amber-600 dark:text-amber-300">
@@ -722,10 +958,15 @@ function PlannerAndDrillsContent() {
                               )}
                             </div>
                             {meta && <p className="text-slate-500">{meta}</p>}
+                            {task.linkMeta?.reason && (
+                              <p className={`text-[11px] font-semibold ${task.linkMeta?.weak ? "text-rose-600 dark:text-rose-400" : "text-slate-400"}`}>
+                                {task.linkMeta.reason}
+                              </p>
+                            )}
                           </div>
                         </button>
 
-                        {action.switchToDrills ? (
+                        {steps.length > 0 ? null : action.switchToDrills ? (
                           <button
                             type="button"
                             onClick={() => {
@@ -747,8 +988,42 @@ function PlannerAndDrillsContent() {
                           </Link>
                         )}
                       </div>
+                      {steps.length > 0 && !task.completed && (
+                        <div className="flex flex-wrap items-center gap-1.5 pl-8">
+                          {steps.map((st, i) => (
+                            <React.Fragment key={`${task.id}-${i}`}>
+                              {i > 0 && <ArrowRight className="h-3 w-3 text-slate-300" />}
+                              <button
+                                type="button"
+                                title={st.label}
+                                onClick={() => openStep(st)}
+                                className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 dark:border-indigo-500/30 bg-indigo-50/70 dark:bg-indigo-500/10 px-2 py-1 text-[11px] font-bold text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 cursor-pointer"
+                              >
+                                {st.type === "FOCUS" ? <Timer className="h-3 w-3" /> : st.type === "DRILL" ? <Zap className="h-3 w-3" /> : <BookOpen className="h-3 w-3" />}
+                                {STEP_NAME[st.type] || st.type} {st.minutes}m
+                              </button>
+                            </React.Fragment>
+                          ))}
+                        </div>
+                      )}
+                      </div>
                     );
                   })}
+                </div>
+              )}
+
+              {(adaptive?.plan || adaptive?.smartRebuildAvailable) && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={rebuilding}
+                    onClick={() => void handleSmartRebuild()}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-violet-600 px-4 py-2.5 text-xs font-extrabold text-white hover:bg-violet-500 disabled:opacity-60 cursor-pointer"
+                  >
+                    {rebuilding ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <GitBranch className="h-3.5 w-3.5" />}
+                    {rebuilding ? "Rebuilding..." : "Rebuild my plan around my weak topics"}
+                  </button>
+                  {badgeTextFor("smart_plan") && <PremiumLimitBadge text={badgeTextFor("smart_plan")!} />}
                 </div>
               )}
 
@@ -771,55 +1046,24 @@ function PlannerAndDrillsContent() {
               </Link>
             </div>
 
-            {/* Courses / Subjects Manager */}
-            <div className="rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/90 p-5 shadow-xs space-y-3">
-              <p className="text-xs font-bold uppercase tracking-wider text-slate-400">
-                {isTertiary ? "Your Courses" : "Your Subjects"}
-              </p>
-              <form onSubmit={handleAddCourse} className="flex gap-2">
-                <input
-                  value={newCourse}
-                  onChange={(e) => setNewCourse(e.target.value)}
-                  placeholder={isTertiary ? "e.g. MTH 101" : "e.g. BIOLOGY or MATHEMATICS"}
-                  className="flex-1 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-xs uppercase"
-                />
-                <button
-                  type="submit"
-                  className="inline-flex items-center gap-1 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-bold text-white cursor-pointer"
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                  Add
-                </button>
-              </form>
-              <div className="flex flex-wrap gap-2">
-                {courses.map((c: any) => {
-                  const label = courseLabelOf(c);
-                  return (
-                    <span
-                      key={c.id}
-                      className="inline-flex items-center gap-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-950/60 px-3 py-1.5 text-xs font-bold text-slate-800 dark:text-slate-100"
-                    >
-                      <span
-                        className="h-2.5 w-2.5 rounded-full shrink-0"
-                        style={{ backgroundColor: c.color || "#6366f1" }}
-                      />
-                      <span>{label || "Untitled"}</span>
-                      <button
-                        type="button"
-                        aria-label={`Remove ${label || "item"}`}
-                        onClick={async () => {
-                          await plannerApi.deleteCourse(userId, c.id);
-                          void refetchCourses();
-                        }}
-                        className="text-slate-400 hover:text-rose-500 cursor-pointer"
-                      >
-                        <Trash2 className="h-3 w-3" />
-                      </button>
-                    </span>
-                  );
-                })}
+            {/* Subjects hub */}
+            <Link
+              href="/app/subjects"
+              className="flex items-center justify-between gap-3 rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/90 p-5 shadow-xs text-xs hover:border-indigo-300 transition-colors"
+            >
+              <div className="flex items-center gap-3">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-indigo-50 dark:bg-indigo-500/15">
+                  <Library className="h-5 w-5 text-indigo-600 dark:text-indigo-300" />
+                </div>
+                <div>
+                  <p className="text-sm font-extrabold text-slate-900 dark:text-white">
+                    {isTertiary ? "My courses" : "My subjects"}
+                  </p>
+                  <p className="text-[11px] text-slate-500">Exam dates, weekly goals and readiness per subject</p>
+                </div>
               </div>
-            </div>
+              <ArrowRight className="h-4 w-4 text-slate-400 shrink-0" />
+            </Link>
 
             {/* Saved Study Plans & Multi-Day Timetables */}
             <div className="rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/90 p-5 shadow-xs space-y-3">
@@ -954,58 +1198,14 @@ function PlannerAndDrillsContent() {
           </div>
 
           <div className="lg:col-span-5 space-y-5">
-            {/* Pomodoro Focus Timer */}
-            <div className="rounded-3xl bg-gradient-to-br from-[#0e7490] via-[#0284c7] to-[#4f46e5] p-6 text-white shadow-lg space-y-4">
-              <div className="flex items-center justify-between">
-                <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-cyan-100">
-                  <Timer className="h-4 w-4" />
-                  Pomodoro Focus Timer
-                </span>
-                <div className="flex gap-1.5">
-                  {[15, 25, 50].map((m) => (
-                    <button
-                      key={m}
-                      type="button"
-                      onClick={() => {
-                        setPomoRunning(false);
-                        setPomoMinutes(m);
-                        setPomoLeft(m * 60);
-                      }}
-                      className={`rounded-lg px-2 py-1 text-[11px] font-bold cursor-pointer ${pomoMinutes === m ? "bg-white text-indigo-700" : "bg-white/15"
-                        }`}
-                    >
-                      {m}m
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <p className="text-center font-mono text-5xl font-extrabold tracking-tight py-2">
-                {String(Math.floor(pomoLeft / 60)).padStart(2, "0")}:
-                {String(pomoLeft % 60).padStart(2, "0")}
-              </p>
-
-              <div className="flex justify-center gap-3">
-                <button
-                  type="button"
-                  onClick={() => setPomoRunning((r) => !r)}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-white px-5 py-2.5 text-xs font-extrabold text-indigo-700 cursor-pointer"
-                >
-                  {pomoRunning ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
-                  {pomoRunning ? "Pause" : "Start Focus"}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setPomoRunning(false);
-                    setPomoLeft(pomoMinutes * 60);
-                  }}
-                  className="rounded-xl bg-white/15 p-2.5 hover:bg-white/25 cursor-pointer"
-                  aria-label="Reset timer"
-                >
-                  <RotateCcw className="h-4 w-4" />
-                </button>
-              </div>
+            {/* Focus timer */}
+            <div ref={focusRef} className="space-y-2 scroll-mt-24">
+              {focusHint && (
+                <p className="rounded-xl bg-indigo-50 dark:bg-indigo-500/10 px-3 py-2 text-[11px] font-semibold text-indigo-700 dark:text-indigo-300">
+                  Start a focus session for: {focusHint}
+                </p>
+              )}
+              <FocusTimerPanel />
             </div>
 
             {/* Generate AI Study Plan (matching all mobile customizations) */}
@@ -1063,6 +1263,26 @@ function PlannerAndDrillsContent() {
                     ))}
                   </div>
                 </div>
+              </div>
+
+              {/* Subjects to plan (typed) */}
+              <div>
+                <label className="mb-1 block font-semibold">
+                  {isTertiary ? "Courses" : "Subjects"} to plan{" "}
+                  <span className="font-normal text-slate-400">(comma separated, optional if you pick notes)</span>
+                </label>
+                <input
+                  value={planSubjectsText}
+                  onChange={(e) => setPlanSubjectsText(e.target.value)}
+                  placeholder={
+                    courses.length > 0
+                      ? courses.map((c: any) => courseLabelOf(c)).filter(Boolean).slice(0, 4).join(", ")
+                      : isTertiary
+                        ? "e.g. MTH 101, BIO 101"
+                        : "e.g. Biology, Mathematics"
+                  }
+                  className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2"
+                />
               </div>
 
               {/* Select Notes */}

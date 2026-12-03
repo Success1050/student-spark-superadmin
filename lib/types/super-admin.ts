@@ -177,7 +177,9 @@ export type PremiumStudyFeatureKey =
   | "model_answer"
   | "pq_scan"
   | "smart_reschedule"
-  | "pq_find";
+  | "pq_find"
+  | "focus_check"
+  | "smart_plan";
 
 /** Daily uses per tier. -1 = unlimited. */
 export interface PremiumStudyRule {

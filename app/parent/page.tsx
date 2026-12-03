@@ -14,6 +14,7 @@ import { UserAvatar } from "@/components/ui/Avatars";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { ModalDialog } from "@/components/ui/ModalDialog";
 import { EmptyState } from "@/components/ui/DataState";
+import { ParentStudyFocusPanel } from "@/components/study-hub/ParentStudyFocusPanel";
 
 export default function ParentOverviewPage() {
   const user = useWebAuthStore((s) => s.user);
@@ -126,6 +127,8 @@ export default function ParentOverviewPage() {
           })}
         </div>
       )}
+
+      {childrenList.length > 0 && <ParentStudyFocusPanel />}
 
       <ModalDialog open={linkOpen} onClose={() => setLinkOpen(false)} title="Link a Child / Ward">
         <form onSubmit={handleLinkChild} className="space-y-3 text-xs">
