@@ -1,8 +1,36 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Pause, Play, Square, Volume2 } from "lucide-react";
-import { stripMarkdown } from "./SimpleMarkdown";
+import { speechSentences } from "@/lib/speech-text";
+
+const noopSubscribe = () => () => {};
+
+/** Higher score = clearer voice. Natural/neural voices (Edge, Chrome "Google") first. */
+function voiceScore(v: SpeechSynthesisVoice): number {
+  const lang = (v.lang || "").toLowerCase().replace("_", "-");
+  if (!lang.startsWith("en")) return -1;
+  const name = v.name.toLowerCase();
+  let score = 0;
+  if (/natural|neural|online/.test(name)) score += 5;
+  if (name.startsWith("google")) score += 3;
+  if (/samantha|daniel|karen|serena|ava|allison|aria|jenny|guy|sonia|libby/.test(name)) score += 2;
+  if (lang.startsWith("en-us")) score += 2;
+  else if (lang.startsWith("en-gb")) score += 1.5;
+  else if (lang.startsWith("en-ng")) score += 1;
+  if (/compact|eloquence|novelty|whisper|zarvox|bells|bubbles|jester|organ|trinoids|cellos|albert|bad news|fred/.test(name)) score -= 6;
+  return score;
+}
+
+function pickVoice(): SpeechSynthesisVoice | null {
+  const voices = window.speechSynthesis.getVoices();
+  return (
+    voices
+      .map((v) => ({ v, s: voiceScore(v) }))
+      .filter((x) => x.s >= 0)
+      .sort((a, b) => b.s - a.s)[0]?.v || null
+  );
+}
 
 export function StudyAudioPlayer({
   text,
@@ -13,59 +41,120 @@ export function StudyAudioPlayer({
   title?: string;
   readerTheme?: "light" | "sepia" | "dark";
 }) {
-  const [supported, setSupported] = useState(false);
+  const supported = useSyncExternalStore(
+    noopSubscribe,
+    () => "speechSynthesis" in window,
+    () => false,
+  );
   const [speaking, setSpeaking] = useState(false);
   const [paused, setPaused] = useState(false);
-  const [rate, setRate] = useState(1);
+  // Slightly slower than normal by default: clearer for studying.
+  const [rate, setRate] = useState(0.9);
+  const [index, setIndex] = useState(0);
+  const sentences = useMemo(() => speechSentences(text), [text]);
+  const total = sentences.length;
+
+  // New text: reset the player (done during render, per React's "adjust state on prop change").
+  const [prevText, setPrevText] = useState(text);
+  if (prevText !== text) {
+    setPrevText(text);
+    setIndex(0);
+    setSpeaking(false);
+    setPaused(false);
+  }
+
+  const sentencesRef = useRef<string[]>(sentences);
+  const indexRef = useRef(0);
+  const rateRef = useRef(0.9);
+  const voiceRef = useRef<SpeechSynthesisVoice | null>(null);
+  // Each utterance gets a token; events from a cancelled utterance are ignored.
+  const tokenRef = useRef(0);
+  // Keep the live utterance referenced: Chrome drops events of garbage-collected utterances.
   const utteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
 
   useEffect(() => {
-    setSupported(
-      typeof window !== "undefined" && "speechSynthesis" in window,
-    );
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+    const tokens = tokenRef;
+    const loadVoice = () => {
+      voiceRef.current = pickVoice();
+    };
+    loadVoice();
+    window.speechSynthesis.addEventListener?.("voiceschanged", loadVoice);
     return () => {
-      if (typeof window !== "undefined" && "speechSynthesis" in window) {
-        window.speechSynthesis.cancel();
-      }
+      window.speechSynthesis.removeEventListener?.("voiceschanged", loadVoice);
+      tokens.current++;
+      window.speechSynthesis.cancel();
     };
   }, []);
 
+  // New text: stop and start over.
+  useEffect(() => {
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+    tokenRef.current++;
+    window.speechSynthesis.cancel();
+    sentencesRef.current = sentences;
+    indexRef.current = 0;
+  }, [sentences]);
+
   if (!supported || !text.trim()) return null;
 
+  // Speak one sentence, then the next when it ends (clear pauses; avoids Chrome cutting long text).
+  const speakFrom = (i: number) => {
+    const list = sentencesRef.current;
+    if (i >= list.length) {
+      indexRef.current = 0;
+      setIndex(0);
+      setSpeaking(false);
+      setPaused(false);
+      return;
+    }
+    indexRef.current = i;
+    setIndex(i);
+    const token = ++tokenRef.current;
+    const utt = new SpeechSynthesisUtterance(list[i]);
+    if (!voiceRef.current) voiceRef.current = pickVoice();
+    if (voiceRef.current) {
+      utt.voice = voiceRef.current;
+      utt.lang = voiceRef.current.lang;
+    } else {
+      utt.lang = "en-US";
+    }
+    utt.rate = rateRef.current;
+    utt.pitch = 1;
+    utt.onend = () => {
+      if (token === tokenRef.current) speakFrom(i + 1);
+    };
+    utt.onerror = (e) => {
+      if (token !== tokenRef.current) return;
+      if (e.error === "interrupted" || e.error === "canceled") return;
+      // Skip a sentence the engine can't say rather than stopping everything.
+      speakFrom(i + 1);
+    };
+    utteranceRef.current = utt;
+    window.speechSynthesis.speak(utt);
+  };
+
   const stopSpeech = () => {
+    tokenRef.current++;
     window.speechSynthesis.cancel();
+    indexRef.current = 0;
+    setIndex(0);
     setSpeaking(false);
     setPaused(false);
   };
 
   const togglePlay = () => {
     if (speaking && !paused) {
-      window.speechSynthesis.pause();
+      // Pause = stop after remembering the sentence (browser pause() is unreliable, esp. on Android Chrome).
+      tokenRef.current++;
+      window.speechSynthesis.cancel();
       setPaused(true);
       return;
     }
-    if (speaking && paused) {
-      window.speechSynthesis.resume();
-      setPaused(false);
-      return;
-    }
-
     window.speechSynthesis.cancel();
-    const clean = stripMarkdown(text).replace(/\s+/g, " ").trim().slice(0, 12_000);
-    const utt = new SpeechSynthesisUtterance(clean);
-    utt.rate = rate;
-    utt.onend = () => {
-      setSpeaking(false);
-      setPaused(false);
-    };
-    utt.onerror = () => {
-      setSpeaking(false);
-      setPaused(false);
-    };
-    utteranceRef.current = utt;
     setSpeaking(true);
     setPaused(false);
-    window.speechSynthesis.speak(utt);
+    speakFrom(paused ? indexRef.current : 0);
   };
 
   const containerCls =
@@ -109,6 +198,11 @@ export function StudyAudioPlayer({
         <span className={`truncate font-semibold ${titleCls}`}>
           {title}
         </span>
+        {speaking && total > 1 && (
+          <span className="shrink-0 text-[10px] font-semibold opacity-70">
+            {index + 1}/{total}
+          </span>
+        )}
       </div>
 
       <div className="flex items-center gap-2">
@@ -116,12 +210,19 @@ export function StudyAudioPlayer({
           value={rate}
           onChange={(e) => {
             const next = Number(e.target.value);
+            rateRef.current = next;
             setRate(next);
-            if (speaking) stopSpeech();
+            // Restart the current sentence at the new speed.
+            if (speaking && !paused) {
+              tokenRef.current++;
+              window.speechSynthesis.cancel();
+              speakFrom(indexRef.current);
+            }
           }}
           className={`rounded-lg border px-2 py-1 text-[11px] font-bold ${selectCls}`}
           aria-label="Playback speed"
         >
+          <option value={0.75}>0.75x</option>
           <option value={0.9}>0.9x</option>
           <option value={1}>1.0x</option>
           <option value={1.25}>1.25x</option>
