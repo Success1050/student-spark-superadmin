@@ -72,11 +72,12 @@ function ELibraryContent() {
   const [upDesc, setUpDesc] = useState("");
   const [upAuthor, setUpAuthor] = useState("");
   const [upCourse, setUpCourse] = useState("");
-  const [upInstType, setUpInstType] = useState<"UNIVERSITY" | "POLYTECHNIC" | "SECONDARY">(
+  const [upInstType, setUpInstType] = useState<"UNIVERSITY" | "POLYTECHNIC" | "SECONDARY" | "ALL">(
     () => {
       const t = String(user?.institutionType || "").toUpperCase();
       if (t === "POLYTECHNIC") return "POLYTECHNIC";
       if (t === "UNIVERSITY") return "UNIVERSITY";
+      if (!user?.schoolId) return "ALL";
       return isTertiary ? "UNIVERSITY" : "SECONDARY";
     },
   );
@@ -84,8 +85,10 @@ function ELibraryContent() {
     "COURSE_OR_CLASS" | "DEPARTMENT_OR_FACULTY" | "SCHOOL_WIDE" | "PUBLIC_MARKETPLACE"
   >("COURSE_OR_CLASS");
   const [upMaterialType, setUpMaterialType] = useState<
-    "LECTURE_HANDOUT" | "BOOK" | "PRACTICAL_MANUAL"
+    "LECTURE_HANDOUT" | "BOOK" | "PRACTICAL_MANUAL" | "OTHER"
   >("LECTURE_HANDOUT");
+  // "Other": the publisher's own type, e.g. Novel, Story book, Literature.
+  const [upOtherType, setUpOtherType] = useState("");
   const [upIsFree, setUpIsFree] = useState(true);
   const [upPriceNaira, setUpPriceNaira] = useState("500");
   const [upPageCount, setUpPageCount] = useState("32");
@@ -126,15 +129,26 @@ function ELibraryContent() {
         ? adminHierarchy?.allSubjects || []
         : [];
 
+  // Institution default: set once each time the dialog opens, so the user's own choice sticks.
+  const instDefaultedRef = useRef(false);
+  useEffect(() => {
+    if (!uploadModalOpen) {
+      instDefaultedRef.current = false;
+      return;
+    }
+    if (instDefaultedRef.current) return;
+    instDefaultedRef.current = true;
+    const t = String(user?.institutionType || "").toUpperCase();
+    if (t === "POLYTECHNIC") setUpInstType("POLYTECHNIC");
+    else if (t === "UNIVERSITY") setUpInstType("UNIVERSITY");
+    else if (user?.schoolId && !isTertiary) setUpInstType("SECONDARY");
+  }, [uploadModalOpen, user?.institutionType, user?.schoolId, isTertiary]);
+
   useEffect(() => {
     if (uploadModalOpen) {
       if (!upAuthor && user?.fullName) {
         setUpAuthor(user.fullName);
       }
-      const t = String(user?.institutionType || "").toUpperCase();
-      if (t === "POLYTECHNIC") setUpInstType("POLYTECHNIC");
-      else if (t === "UNIVERSITY") setUpInstType("UNIVERSITY");
-      else if (!isTertiary) setUpInstType("SECONDARY");
 
       if (isIndependent && upVisibilityScope !== "PUBLIC_MARKETPLACE") {
         setUpVisibilityScope("PUBLIC_MARKETPLACE");
@@ -148,7 +162,6 @@ function ELibraryContent() {
   }, [
     uploadModalOpen,
     user?.fullName,
-    user?.institutionType,
     isIndependent,
     isTertiary,
     upAuthor,
@@ -418,11 +431,13 @@ function ELibraryContent() {
     return raw.filter((book: any) => {
       if (instFilter !== "ALL") {
         const bInst = String(book.institutionType || "").toUpperCase();
-        if (bInst && bInst !== instFilter) return false;
+        if (bInst && bInst !== "ALL" && bInst !== instFilter) return false;
       }
       if (matFilter !== "ALL") {
         const bMat = String(book.materialType || book.format || "").toUpperCase();
-        if (!bMat.includes(matFilter)) return false;
+        if (matFilter === "OTHERS") {
+          if (["BOOK", "LECTURE_HANDOUT", "PRACTICAL_MANUAL"].includes(bMat) || bMat.includes("PAST")) return false;
+        } else if (!bMat.includes(matFilter)) return false;
       }
       if (freeOnly && !book.isFree) return false;
       return true;
@@ -564,6 +579,7 @@ function ELibraryContent() {
               { id: "LECTURE_HANDOUT", label: "Handouts" },
               { id: "PRACTICAL_MANUAL", label: "Practicals" },
               { id: "PAST", label: "Past Questions" },
+              { id: "OTHERS", label: "Novels & Others" },
             ].map((mt) => (
               <button
                 key={mt.id}
@@ -1151,7 +1167,7 @@ function ELibraryContent() {
                   courseCode: upCourse.trim().toUpperCase() || "GENERAL",
                   institutionType: upInstType,
                   visibilityScope: upVisibilityScope,
-                  materialType: upMaterialType,
+                  materialType: upMaterialType === "OTHER" ? upOtherType.trim() || "OTHER" : upMaterialType,
                   isFree: upIsFree,
                   priceKobo,
                   pageCount: parseInt(upPageCount, 10) || 24,
@@ -1264,11 +1280,12 @@ function ELibraryContent() {
                   <label className="font-bold text-slate-700 dark:text-slate-200">
                     Target Institution Type
                   </label>
-                  <div className="grid grid-cols-3 gap-2">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                     {[
                       { label: "University", val: "UNIVERSITY" as const },
                       { label: "Polytechnic", val: "POLYTECHNIC" as const },
                       { label: "Secondary", val: "SECONDARY" as const },
+                      { label: "All levels", val: "ALL" as const },
                     ].map((opt) => (
                       <button
                         key={opt.val}
@@ -1487,19 +1504,21 @@ function ELibraryContent() {
                 <label className="font-bold text-slate-700 dark:text-slate-200">
                   Material Type
                 </label>
-                <div className="grid grid-cols-3 gap-2">
-                  {(isTertiary
-                    ? [
-                        { label: "Handout", val: "LECTURE_HANDOUT" as const },
-                        { label: "Textbook", val: "BOOK" as const },
-                        { label: "Lab Manual", val: "PRACTICAL_MANUAL" as const },
-                      ]
-                    : [
-                        { label: "Class Note", val: "LECTURE_HANDOUT" as const },
-                        { label: "Textbook", val: "BOOK" as const },
-                        { label: "Study Guide", val: "PRACTICAL_MANUAL" as const },
-                      ]
-                  ).map((opt) => (
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  {[
+                    ...(isTertiary
+                      ? [
+                          { label: "Handout", val: "LECTURE_HANDOUT" as const },
+                          { label: "Textbook", val: "BOOK" as const },
+                          { label: "Lab Manual", val: "PRACTICAL_MANUAL" as const },
+                        ]
+                      : [
+                          { label: "Class Note", val: "LECTURE_HANDOUT" as const },
+                          { label: "Textbook", val: "BOOK" as const },
+                          { label: "Study Guide", val: "PRACTICAL_MANUAL" as const },
+                        ]),
+                    { label: "Other", val: "OTHER" as const },
+                  ].map((opt) => (
                     <button
                       key={opt.val}
                       type="button"
@@ -1514,6 +1533,14 @@ function ELibraryContent() {
                     </button>
                   ))}
                 </div>
+                {upMaterialType === "OTHER" && (
+                  <input
+                    value={upOtherType}
+                    onChange={(e) => setUpOtherType(e.target.value.slice(0, 40))}
+                    placeholder="What is it? e.g. Novel, Story book, Literature, Poetry"
+                    className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2"
+                  />
+                )}
               </div>
 
               {/* Attach Handout / Document File */}

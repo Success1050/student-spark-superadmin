@@ -352,7 +352,11 @@ export function EnforcementModals() {
         open={!showSuspended && activeEvent?.kind === "CREDIT_PROMPT"}
         onClose={() => setActiveEvent(null)}
         title={activeEvent?.title || "Daily Limit Reached"}
-        subtitle="Use Spark Credits or upgrade to continue studying without limits"
+        subtitle={
+          activeEvent?.kind === "CREDIT_PROMPT" && activeEvent.canBuyCredits === false
+            ? "This feature comes with a plan. Upgrade to unlock it."
+            : "Use Spark Credits or upgrade to continue studying without limits"
+        }
         maxWidthClass="max-w-md"
       >
         {activeEvent?.kind === "CREDIT_PROMPT" && (
