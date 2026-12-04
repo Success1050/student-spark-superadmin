@@ -495,6 +495,33 @@ export const creditsApi = {
   },
 };
 
+export type GateModeSA = "open" | "plan" | "credits" | "plan_or_credits";
+export interface GateRuleSA {
+  mode: GateModeSA;
+  minPlan: "premium" | "pro";
+  freeDaily: number;
+  creditCost: number;
+  schoolPlanCounts: boolean;
+}
+export type FeatureGateConfigSA = Record<string, Record<"independent" | "institution", GateRuleSA>>;
+export interface FeatureGatesResponse {
+  config: FeatureGateConfigSA;
+  defaults: FeatureGateConfigSA;
+  features: { key: string; label: string }[];
+}
+
+/** Feature access rules: publishing shelves, opportunity apply, partner invites. */
+export const featureGatesAdminApi = {
+  get: async () => {
+    const { data } = await apiClient.get<FeatureGatesResponse>("/super-admin/credits/gates");
+    return data;
+  },
+  save: async (config: FeatureGateConfigSA) => {
+    const { data } = await apiClient.put<FeatureGatesResponse>("/super-admin/credits/gates", { config });
+    return data;
+  },
+};
+
 export const premiumStudyApi = {
   getRules: async () => {
     const { data } = await apiClient.get<PremiumStudyRulesResponse>(

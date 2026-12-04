@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -142,8 +143,9 @@ function formatStageLabel(
   }
 }
 
-export default function StudentAcademicsPage() {
+function StudentAcademicsContent() {
   const queryClient = useQueryClient();
+  const searchParams = useSearchParams();
   const user = useWebAuthStore((s) => s.user);
   const userId = user?.id || "";
 
@@ -514,6 +516,23 @@ export default function StudentAcademicsPage() {
     setAnswers({});
     setSecondsLeft(null);
   };
+
+  // Notification links: /app/academics?noteId=… or ?quizId=… open that note / quiz directly.
+  const linkNoteId = searchParams.get("noteId");
+  const linkQuizId = searchParams.get("quizId");
+  const linkedRef = useRef("");
+  useEffect(() => {
+    const sig = `${linkNoteId || ""}:${linkQuizId || ""}`;
+    if (sig === ":" || linkedRef.current === sig || !userId) return;
+    linkedRef.current = sig;
+    if (linkQuizId) {
+      openQuizRunner(linkQuizId);
+    } else if (linkNoteId) {
+      setMainTab("NOTES");
+      selectNote(linkNoteId);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [linkNoteId, linkQuizId, userId]);
 
   const handleStartQuiz = async (timed: boolean) => {
     if (!activeQuizId) return;
@@ -1717,5 +1736,15 @@ export default function StudentAcademicsPage() {
         </div>
       )}
     </div>
+  );
+}
+
+export default function StudentAcademicsPage() {
+  return (
+    <Suspense
+      fallback={<div className="flex min-h-[300px] items-center justify-center text-xs text-slate-500">Loading your notes...</div>}
+    >
+      <StudentAcademicsContent />
+    </Suspense>
   );
 }

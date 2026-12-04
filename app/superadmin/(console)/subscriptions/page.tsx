@@ -13,6 +13,7 @@ import {
   Edit3,
   Gift,
   GraduationCap,
+  KeyRound,
   History,
   Layers,
   Plus,
@@ -53,6 +54,7 @@ import { IndependentPlanModal } from "@/components/features/subscriptions/Indepe
 import { SubscriptionGuideCard } from "@/components/features/subscriptions/SubscriptionGuideCard";
 import { SparkCreditsPanel } from "@/components/features/subscriptions/SparkCreditsPanel";
 import { PremiumStudyPanel } from "@/components/features/subscriptions/PremiumStudyPanel";
+import { FeatureAccessPanel } from "@/components/features/subscriptions/FeatureAccessPanel";
 import {
   RenewSchoolModal,
   type RenewableSchool,
@@ -65,7 +67,7 @@ import {
 
 type SubTab = "PLANS" | "ASSIGN" | "OVERRIDES" | "RENEWALS";
 type IndTab = "IND_PLANS" | "IND_ASSIGN" | "IND_OVERRIDES";
-type Audience = "INSTITUTIONS" | "INDEPENDENT" | "CREDITS" | "PREMIUM_STUDY";
+type Audience = "INSTITUTIONS" | "INDEPENDENT" | "CREDITS" | "PREMIUM_STUDY" | "ACCESS_RULES";
 
 function SubscriptionsContent() {
   const searchParams = useSearchParams();
@@ -76,7 +78,8 @@ function SubscriptionsContent() {
   const initialAudience: Audience =
     audienceParam === "INDEPENDENT" ||
     audienceParam === "CREDITS" ||
-    audienceParam === "PREMIUM_STUDY"
+    audienceParam === "PREMIUM_STUDY" ||
+    audienceParam === "ACCESS_RULES"
       ? audienceParam
       : "INSTITUTIONS";
   const [audience, setAudience] = useState<Audience>(initialAudience);
@@ -96,7 +99,8 @@ function SubscriptionsContent() {
       aud === "INDEPENDENT" ||
       aud === "INSTITUTIONS" ||
       aud === "CREDITS" ||
-      aud === "PREMIUM_STUDY"
+      aud === "PREMIUM_STUDY" ||
+      aud === "ACCESS_RULES"
     ) {
       setAudience(aud);
     }
@@ -812,8 +816,23 @@ function SubscriptionsContent() {
             <GraduationCap className="h-4 w-4" />
             Premium Study
           </button>
+          <button
+            type="button"
+            onClick={() => setAudience("ACCESS_RULES")}
+            className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 font-bold transition-colors cursor-pointer ${
+              audience === "ACCESS_RULES"
+                ? "bg-indigo-600 text-white shadow-xs"
+                : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
+            }`}
+          >
+            <KeyRound className="h-4 w-4" />
+            Access Rules
+          </button>
         </div>
       </div>
+
+      {/* Feature access rules: publishing, opportunity apply, partner invites (plan / credits) */}
+      {audience === "ACCESS_RULES" && <FeatureAccessPanel />}
 
       {/* AUDIENCE 3: SPARK CREDITS */}
       {audience === "CREDITS" && <SparkCreditsPanel />}

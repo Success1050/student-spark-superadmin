@@ -405,13 +405,22 @@ export function WebPortalShell({ children }: { children: React.ReactNode }) {
       transports: ["websocket", "polling"],
     });
 
-    socket.on("notification:new", (payload: any) => {
+    socket.on("notification:new", (raw: any) => {
+      // The server sends { notification, unreadCount }; older builds sent the notification itself.
+      const payload: any = raw?.notification && typeof raw.notification === "object" ? raw.notification : raw;
       if (payload?.id) {
         if (seenNotifIdsRef.current.has(payload.id)) return;
         seenNotifIdsRef.current.add(payload.id);
       }
       setRecentNotifications((prev) => [payload, ...prev].slice(0, 20));
-      setUnreadCount((c) => c + 1);
+      if (typeof raw?.unreadCount === "number") setUnreadCount(raw.unreadCount);
+      else setUnreadCount((c) => c + 1);
+
+      // Live screens: refresh what this notification is about (e.g. partner accepted your invite).
+      const link = String(payload?.deepLink || payload?.route || "").toLowerCase();
+      if (link.includes("study-partners")) {
+        void queryClient.invalidateQueries({ queryKey: ["web", "study-hub", "partners"] });
+      }
 
       const targetUrl = mapNotificationDeepLink(payload, user?.role);
       // Focus timer "Deep focus": keep the notification, skip the toast.

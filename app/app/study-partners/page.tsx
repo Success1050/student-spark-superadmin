@@ -10,13 +10,24 @@ import { confirmDialog } from "@/lib/utils/confirm";
 import { PortalPageHeader } from "@/components/ui/PortalPageHeader";
 import { UserAvatar } from "@/components/ui/Avatars";
 import { EmptyState } from "@/components/ui/DataState";
+import { featureGatesApi, gateHint } from "@/lib/api/feature-gates.api";
 
 export default function StudyPartnersPage() {
   const qc = useQueryClient();
   const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ["web", "study-hub", "partners"],
     queryFn: () => studyHubApi.partners(),
+    // While an invite is waiting, check now and then so "Waiting for them" turns into the partner card
+    // even if the live notification is missed.
+    refetchInterval: (q) => ((q.state.data?.outgoing?.length || 0) > 0 ? 20_000 : false),
+    refetchOnWindowFocus: true,
   });
+  const { data: gates } = useQuery({
+    queryKey: ["web", "gates", "partner_invite"],
+    queryFn: () => featureGatesApi.status(["partner_invite"]),
+    staleTime: 30_000,
+  });
+  const inviteHint = gateHint(gates?.partner_invite, "invite");
   const [identifier, setIdentifier] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
 
@@ -33,6 +44,7 @@ export default function StudyPartnersPage() {
       toast.success(res.message || "Invite sent.");
       setIdentifier("");
       refresh();
+      void qc.invalidateQueries({ queryKey: ["web", "gates", "partner_invite"] });
     } catch (err) {
       toast.error(extractWebApiError(err));
     } finally {
@@ -91,7 +103,11 @@ export default function StudyPartnersPage() {
             {busy === "invite" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />} Send invite
           </button>
         </div>
-        {full ? <p className="text-slate-500">You have the maximum of {data?.maxPartners} partners.</p> : null}
+        {full ? (
+          <p className="text-slate-500">You have the maximum of {data?.maxPartners} partners.</p>
+        ) : inviteHint ? (
+          <p className="text-slate-500">{inviteHint}</p>
+        ) : null}
       </form>
 
       {isLoading && !data ? (
@@ -152,8 +168,8 @@ export default function StudyPartnersPage() {
                       void act(
                         p.partnerId,
                         () => studyHubApi.remove(p.partnerId),
-                        "Partner removed.",
-                        `Remove ${p.user.name}? You will both stop seeing each other's weekly totals.`,
+                        "Partnership ended.",
+                        `End your partnership with ${p.user.name}? You will both stop seeing each other's weekly totals. You can invite them again later.`,
                       )
                     }
                   />
@@ -222,8 +238,15 @@ function ComparisonCard({
             </span>
           </div>
         </div>
-        <button type="button" disabled={busy} onClick={onRemove} aria-label={`Remove ${partner.name}`} className="rounded-lg p-1.5 text-slate-400 hover:text-rose-600 cursor-pointer">
-          <UserMinus className="h-4 w-4" />
+        <button
+          type="button"
+          disabled={busy}
+          onClick={onRemove}
+          aria-label={`End partnership with ${partner.name}`}
+          title="End partnership"
+          className="inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 px-2 py-1 text-[11px] font-bold text-slate-500 hover:border-rose-300 hover:text-rose-600 cursor-pointer"
+        >
+          <UserMinus className="h-3.5 w-3.5" /> End
         </button>
       </div>
       {rows.map((r) => {

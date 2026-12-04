@@ -445,6 +445,12 @@ export const gameHintsApi = {
 export const opportunitiesApi = {
   getDetail: (id: string) =>
     webApiClient.get<any>(`/portals/feed/${encodeURIComponent(id)}`),
+  /** Gated Apply / Email: free applies per day, then credits or a plan (super admin rule). Throws 403 when blocked. */
+  apply: (id: string) =>
+    webApiClient.post<{ applyUrl?: string | null; via?: string; freeLeft?: number; freeDaily?: number; creditsSpent?: number }>(
+      `/portals/feed/${encodeURIComponent(id)}/apply`,
+      {},
+    ),
   trackApplyClick: (id: string) =>
     webApiClient.post<any>(`/portals/feed/${encodeURIComponent(id)}/click`, {}).catch(() => null),
 };

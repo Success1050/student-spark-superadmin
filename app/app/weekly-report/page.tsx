@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { Suspense, useEffect, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toPng } from "html-to-image";
@@ -52,12 +53,13 @@ function formatMinutes(minutes: number): string {
   return r > 0 ? `${h}h ${r}m` : `${h}h`;
 }
 
-export default function StudentWeeklyReportPage() {
+function StudentWeeklyReportContent() {
+  const searchParams = useSearchParams();
   const queryClient = useQueryClient();
   const user = useWebAuthStore((s) => s.user);
   const isIndependent = !user?.schoolId;
   const reportCardRef = useRef<HTMLDivElement>(null);
-  const [selectedWeek, setSelectedWeek] = useState<string | null>(null);
+  const [selectedWeek, setSelectedWeek] = useState<string | null>(() => searchParams.get("week"));
   const [parentEmail, setParentEmail] = useState("");
   const [savingEmail, setSavingEmail] = useState(false);
 
@@ -364,5 +366,15 @@ export default function StudentWeeklyReportPage() {
       </>
       )}
     </div>
+  );
+}
+
+export default function StudentWeeklyReportPage() {
+  return (
+    <Suspense
+      fallback={<div className="flex min-h-[300px] items-center justify-center text-xs text-slate-500">Loading your weekly report...</div>}
+    >
+      <StudentWeeklyReportContent />
+    </Suspense>
   );
 }

@@ -1,6 +1,9 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { featureGatesApi, gateHint, type GatedFeature } from "@/lib/api/feature-gates.api";
+import { isHandledLimitError } from "@/lib/api/enforcement-events";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
@@ -34,7 +37,8 @@ import { SimpleMarkdown, stripMarkdown } from "@/components/study/SimpleMarkdown
 import { ProtectedPdfViewer } from "@/components/elibrary/ProtectedPdfViewer";
 import { ModalDialog } from "@/components/ui/ModalDialog";
 
-export default function ELibraryPage() {
+function ELibraryContent() {
+  const searchParams = useSearchParams();
   const queryClient = useQueryClient();
   const user = useWebAuthStore((s) => s.user);
   const entitlements = useWebAuthStore((s) => s.entitlements);
@@ -309,6 +313,32 @@ export default function ELibraryPage() {
       toast.error(extractWebApiError(err));
     }
   };
+
+  // What the chosen shelf needs (super admin rule: plan / credits / free).
+  const { data: publishGates } = useQuery({
+    queryKey: ["web", "gates", "publish"],
+    queryFn: () => featureGatesApi.status(["publish_public", "publish_campus", "publish_class"]),
+    enabled: uploadModalOpen,
+    staleTime: 30_000,
+  });
+  const publishFeature: GatedFeature =
+    upVisibilityScope === "PUBLIC_MARKETPLACE"
+      ? "publish_public"
+      : upVisibilityScope === "COURSE_OR_CLASS"
+        ? "publish_class"
+        : "publish_campus";
+  const publishHint = gateHint(publishGates?.[publishFeature], "upload");
+
+  // Notification links: /app/elibrary?bookId=… opens that book.
+  const linkBookId = searchParams.get("bookId");
+  const linkedBookRef = useRef("");
+  useEffect(() => {
+    if (!linkBookId || !userId || linkedBookRef.current === linkBookId) return;
+    linkedBookRef.current = linkBookId;
+    const known = (items as any[]).find((b) => b?.id === linkBookId);
+    void openBookReader(known || { id: linkBookId });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [linkBookId, userId]);
 
   const handleAskReaderTutor = async (questionOverride?: string) => {
     const q = (questionOverride ?? tutorQuestion).trim();
@@ -1153,8 +1183,10 @@ export default function ELibraryPage() {
                 setSearch("");
                 setShelf(targetTab);
                 await queryClient.invalidateQueries({ queryKey: ["web", "elibrary"] });
+                void queryClient.invalidateQueries({ queryKey: ["web", "gates", "publish"] });
               } catch (err) {
-                toast.error(extractWebApiError(err));
+                // Plan / credits prompts are shown by the enforcement modal.
+                if (!isHandledLimitError(err)) toast.error(extractWebApiError(err));
               } finally {
                 setUploadingBook(false);
               }
@@ -1328,6 +1360,9 @@ export default function ELibraryPage() {
                     );
                   })}
                 </div>
+                {publishHint ? (
+                  <p className="mt-1.5 text-[11px] font-semibold text-amber-600 dark:text-amber-400">{publishHint}</p>
+                ) : null}
 
                 {upVisibilityScope === "COURSE_OR_CLASS" &&
                   isEducatorOrAdmin &&
@@ -1579,5 +1614,15 @@ export default function ELibraryPage() {
         </div>
       )}
     </div>
+  );
+}
+
+export default function ELibraryPage() {
+  return (
+    <Suspense
+      fallback={<div className="flex min-h-[300px] items-center justify-center text-xs text-slate-500">Loading the e-library...</div>}
+    >
+      <ELibraryContent />
+    </Suspense>
   );
 }

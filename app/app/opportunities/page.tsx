@@ -2,7 +2,7 @@
 
 import React, { Suspense, useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
   Briefcase,
@@ -26,6 +26,9 @@ import {
 import { webApiClient } from "@/lib/api/web-client";
 import { useWebAuthStore } from "@/store/web-auth.store";
 import { opportunitiesApi } from "@/lib/api/student-social-campus.api";
+import { featureGatesApi, gateHint } from "@/lib/api/feature-gates.api";
+import { extractWebApiError } from "@/lib/api/web-client";
+import { isHandledLimitError } from "@/lib/api/enforcement-events";
 import { ModalDialog } from "@/components/ui/ModalDialog";
 import { SchoolLogo } from "@/components/ui/Avatars";
 
@@ -116,6 +119,12 @@ type ResolvedApplyTarget =
 
 function resolveApplyTarget(item: any): ResolvedApplyTarget {
   if (!item) return { kind: "none" };
+  // Locked by the access rule: the server sends only the kind; the link comes back from Apply.
+  if (item.applyLocked) {
+    if (item.applyKind === "email") return { kind: "email", email: "", href: "" };
+    if (item.applyKind === "url") return { kind: "url", href: "" };
+    return { kind: "none" };
+  }
   const raw = decodeHtmlEntities(item.applyUrl || "").trim();
   const title = decodeHtmlEntities(item.title || "").trim();
   const emailRegex = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i;
@@ -373,6 +382,13 @@ function OpportunitiesContent() {
   const user = useWebAuthStore((s) => s.user);
   const isIndependent = !user?.schoolId && String(user?.role || "").toUpperCase() === "STUDENT";
   const router = useRouter();
+  const queryClient = useQueryClient();
+  const { data: applyGates } = useQuery({
+    queryKey: ["web", "gates", "opportunity_apply"],
+    queryFn: () => featureGatesApi.status(["opportunity_apply"]),
+    staleTime: 30_000,
+  });
+  const applyHint = gateHint(applyGates?.opportunity_apply, "apply");
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const paramId = searchParams.get("id") || searchParams.get("opportunityId");
@@ -498,15 +514,43 @@ function OpportunitiesContent() {
     }
   };
 
-  const handleOpenLink = (item: any) => {
-    const target = resolveApplyTarget(item);
-    if (target.kind === "none") {
+  /**
+   * Apply / Email counts against the super admin's rule (e.g. 3 free a day, then 1 credit or a plan).
+   * An opportunity you've already opened stays free. Returns false when blocked (the upgrade /
+   * credits prompt is shown automatically).
+   */
+  /** Returns the opportunity with its real apply link, or null when blocked / failed. */
+  const unlockApply = async (item: any): Promise<any | null> => {
+    if (!item?.id) return item;
+    try {
+      const res = await opportunitiesApi.apply(item.id);
+      if (res?.creditsSpent) toast.success(`${res.creditsSpent} Spark Credit${res.creditsSpent === 1 ? "" : "s"} used.`);
+      void queryClient.invalidateQueries({ queryKey: ["web", "gates", "opportunity_apply"] });
+      if (item.applyLocked) void queryClient.invalidateQueries({ queryKey: ["web", "opportunities"] });
+      return { ...item, applyLocked: false, applyUrl: res?.applyUrl || item.applyUrl || "" };
+    } catch (err) {
+      if (!isHandledLimitError(err)) toast.error(extractWebApiError(err));
+      return null;
+    }
+  };
+
+  const handleOpenLink = async (item: any) => {
+    const pre = resolveApplyTarget(item);
+    if (pre.kind === "none") {
       openDetailModal(item);
       toast.info("See the How to Apply instructions inside the details.");
       return;
     }
 
-    if (item?.id) void opportunitiesApi.trackApplyClick(item.id);
+    // Open the tab now (browsers block pop-ups opened after a wait), then point it at the link once allowed.
+    const tab = pre.kind === "url" ? window.open("", "_blank") : null;
+    const unlockedItem = await unlockApply(item);
+    const target = unlockedItem ? resolveApplyTarget(unlockedItem) : ({ kind: "none" } as const);
+    if (!unlockedItem || target.kind === "none") {
+      tab?.close();
+      if (unlockedItem) toast.info("See the How to Apply instructions inside the details.");
+      return;
+    }
 
     if (target.kind === "email") {
       void navigator.clipboard?.writeText(target.email).catch(() => undefined);
@@ -515,11 +559,19 @@ function OpportunitiesContent() {
       return;
     }
 
-    window.open(target.href, "_blank", "noopener,noreferrer");
+    if (tab) {
+      tab.opener = null;
+      tab.location.href = target.href;
+    } else {
+      window.open(target.href, "_blank", "noopener,noreferrer");
+    }
   };
 
-  const handleCopyTarget = (item: any) => {
-    const target = resolveApplyTarget(item);
+  const handleCopyTarget = async (item: any) => {
+    if (resolveApplyTarget(item).kind === "none") return void toast.info("No link or email to copy.");
+    const unlockedItem = await unlockApply(item);
+    if (!unlockedItem) return;
+    const target = resolveApplyTarget(unlockedItem);
     if (target.kind === "email") {
       void navigator.clipboard.writeText(target.email);
       toast.success(`Email copied: ${target.email}`);
@@ -649,6 +701,9 @@ function OpportunitiesContent() {
               ),
             )}
           </div>
+          {applyHint ? (
+            <p className="text-[11px] font-semibold text-slate-500">Apply &amp; Email: {applyHint}</p>
+          ) : null}
 
           {oppLoading ? (
             <p className="py-12 text-center text-xs text-slate-400">Loading opportunities...</p>
@@ -1008,7 +1063,7 @@ function OpportunitiesContent() {
                     {detailApplyTarget.kind === "email" ? (
                       <>
                         <Mail className="h-3.5 w-3.5" />
-                        Email Application ({detailApplyTarget.email})
+                        {detailApplyTarget.email ? `Email Application (${detailApplyTarget.email})` : "Email Application"}
                       </>
                     ) : (
                       <>
@@ -1031,7 +1086,7 @@ function OpportunitiesContent() {
                 type="button"
                 onClick={() => {
                   const shareUrl =
-                    detailApplyTarget.kind === "url"
+                    detailApplyTarget.kind === "url" && detailApplyTarget.href
                       ? detailApplyTarget.href
                       : window.location.href;
                   if (navigator.share) {

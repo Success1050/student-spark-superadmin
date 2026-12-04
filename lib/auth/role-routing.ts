@@ -155,6 +155,40 @@ export function mapNotificationDeepLink(
   const querySuffix = queryIndex >= 0 ? rawLink.slice(queryIndex) : "";
   const lowerPath = (queryIndex >= 0 ? rawLink.slice(0, queryIndex) : rawLink).toLowerCase();
 
+  const params = new URLSearchParams(querySuffix.replace(/^\?/, ""));
+  const qp = (key: string) => params.get(key) || "";
+  const withQuery = (base: string, query: Record<string, string>) => {
+    const qs = new URLSearchParams(Object.entries(query).filter(([, v]) => v)).toString();
+    return qs ? `${base}?${qs}` : base;
+  };
+  const isStudent = !isAdmin && !isTeacher && upperRole !== "PARENT" && upperRole !== "SCHOOL_FINANCE";
+  const libraryBase = isTeacher ? "/teacher/elibrary" : isAdmin ? "/school-admin/elibrary" : "/app/elibrary";
+  const notesBase = isTeacher ? "/teacher/notes" : "/app/academics";
+
+  // Exact mobile screens → web pages (keeps the item id so the right note / quiz / book opens).
+  const path = lowerPath.replace(/^\/?\(main\)\//, "/").replace(/\/+$/, "");
+  if (path === "/home" || path === "" || path === "/") return getRoleHomeRoute(role);
+  if (path.includes("study-partners")) return "/app/study-partners";
+  if (path.includes("quizdetails")) return withQuery(notesBase, { quizId: qp("quizId") || qp("id") });
+  if (path.includes("notesdetails")) return withQuery(notesBase, { noteId: qp("id") || qp("noteId") });
+  if (path.includes("ebookreader")) return withQuery(libraryBase, { bookId: qp("bookId") || qp("id") });
+  if (path.includes("weekly-report")) return withQuery("/app/weekly-report", { week: qp("week") });
+  if (path === "/drill" || path.includes("tracker")) return "/app/planner?tab=DRILLS";
+  if (path.includes("exam-tracks")) return "/app/exam-tracks";
+  if (path.includes("subject-detail") || path === "/subjects") return "/app/subjects";
+  if (path.includes("study-hub") || path.includes("focus")) return "/app/planner";
+  if (path === "/plans" || path.includes("credits")) return `/app/profile?tab=${path.includes("credits") ? "CREDITS" : "PLANS"}`;
+  if (path.includes("games/battle") || path.includes("battle")) {
+    return withQuery(isStudent ? "/app/arcade" : isAdmin ? "/school-admin/arcade" : "/app/arcade", {
+      tab: "BATTLE",
+      pin: qp("pin"),
+    });
+  }
+  if (path.includes("schoolsdirectory")) return "/schools";
+  if (path.includes("adminportaltab")) return "/school-admin";
+  if (path.includes("schooladmin/settings")) return "/school-admin/settings";
+  if (path.includes("parentcirculars")) return withQuery("/school-admin/parent-circulars", { tab: qp("tab") });
+
   if (lowerPath.includes("communities")) {
     return `${commBase}${querySuffix}`;
   }
