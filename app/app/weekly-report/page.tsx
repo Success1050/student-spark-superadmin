@@ -59,7 +59,14 @@ function StudentWeeklyReportContent() {
   const user = useWebAuthStore((s) => s.user);
   const isIndependent = !user?.schoolId;
   const reportCardRef = useRef<HTMLDivElement>(null);
-  const [selectedWeek, setSelectedWeek] = useState<string | null>(() => searchParams.get("week"));
+  const linkWeek = searchParams.get("week");
+  const [selectedWeek, setSelectedWeek] = useState<string | null>(linkWeek);
+  // Kept-alive page (cacheComponents): follow a new ?week= link instead of only the first one.
+  const [seenLinkWeek, setSeenLinkWeek] = useState(linkWeek);
+  if (linkWeek !== seenLinkWeek) {
+    setSeenLinkWeek(linkWeek);
+    if (linkWeek) setSelectedWeek(linkWeek);
+  }
   const [parentEmail, setParentEmail] = useState("");
   const [savingEmail, setSavingEmail] = useState(false);
 

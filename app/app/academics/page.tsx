@@ -531,6 +531,10 @@ function StudentAcademicsContent() {
       setMainTab("NOTES");
       selectNote(linkNoteId);
     }
+    // Kept-alive page (cacheComponents): forget the link when hidden so the same link works again.
+    return () => {
+      linkedRef.current = "";
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [linkNoteId, linkQuizId, userId]);
 

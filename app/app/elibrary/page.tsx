@@ -350,6 +350,10 @@ function ELibraryContent() {
     linkedBookRef.current = linkBookId;
     const known = (items as any[]).find((b) => b?.id === linkBookId);
     void openBookReader(known || { id: linkBookId });
+    // Kept-alive page (cacheComponents): forget the link when hidden so the same link works again.
+    return () => {
+      linkedBookRef.current = "";
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [linkBookId, userId]);
 

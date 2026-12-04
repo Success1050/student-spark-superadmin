@@ -152,7 +152,6 @@ function PlannerAndDrillsContent() {
   );
 
   const [tab, setTab] = useState<"PLANNER" | "DRILLS" | "REPORT">("PLANNER");
-  const hydratedRef = useRef(false);
   const [focusTopic, setFocusTopic] = useState<{ subjectKey: string; topic: string } | null>(null);
 
   // New Study Plan form (matching mobile customization options + validation)
@@ -202,9 +201,10 @@ function PlannerAndDrillsContent() {
   const [parentEmail, setParentEmail] = useState("");
   const [savingEmail, setSavingEmail] = useState(false);
 
+  // Pages stay alive between visits (cacheComponents): this re-runs each time the page is shown
+  // again or the link changes, so every "Fix it" / deep link is applied, not only the first one.
   useEffect(() => {
-    if (hydratedRef.current) return;
-    hydratedRef.current = true;
+    if (!searchParams.toString()) return;
     const pTab = String(searchParams.get("tab") || "").toUpperCase();
     if (pTab === "DRILLS" || pTab === "REPORT" || pTab === "PLANNER") {
       setTab(pTab as "PLANNER" | "DRILLS" | "REPORT");
@@ -1422,14 +1422,25 @@ function PlannerAndDrillsContent() {
       {tab === "DRILLS" && (
         <div className="space-y-5">
           {focusTopic && !drillSession && (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-indigo-200 dark:border-indigo-500/30 bg-indigo-50/70 dark:bg-indigo-500/10 p-4 text-xs">
-              <div>
-                <p className="font-bold text-indigo-800 dark:text-indigo-200">
-                  Focused Fix Drill Ready
+            <div
+              ref={(el) => el?.scrollIntoView({ behavior: "smooth", block: "center" })}
+              className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 border-indigo-300 dark:border-indigo-500/40 bg-indigo-50/70 dark:bg-indigo-500/10 p-4 text-xs"
+            >
+              <div className="min-w-0">
+                <p className="text-[10px] font-extrabold uppercase tracking-wide text-indigo-500">
+                  Fix-it drill · {prettySubject(focusTopic.subjectKey)}
                 </p>
-                <p className="text-indigo-600 dark:text-indigo-300">
-                  {focusTopic.subjectKey} · {focusTopic.topic}
+                <p className="mt-0.5 text-sm font-extrabold text-indigo-900 dark:text-indigo-100">
+                  {focusTopic.topic}
                 </p>
+                <p className="mt-0.5 text-indigo-600 dark:text-indigo-300">
+                  A short drill on just this weak topic to raise your readiness.
+                </p>
+                {badgeTextFor("topic_fix") && (
+                  <div className="mt-1.5">
+                    <PremiumLimitBadge text={badgeTextFor("topic_fix")!} />
+                  </div>
+                )}
               </div>
               <div className="flex items-center gap-2">
                 <button
@@ -2258,6 +2269,15 @@ function PlannerAndDrillsContent() {
       })()}
     </div>
   );
+}
+
+/** "ELECTRICAL_ENGINEERING" -> "Electrical Engineering" (subject keys come straight from links). */
+function prettySubject(key: string) {
+  if (!key || key.toUpperCase() === "GENERAL") return "General";
+  return key
+    .replace(/[_-]+/g, " ")
+    .toLowerCase()
+    .replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
 export default function StudentPlannerAndDrillsPage() {
