@@ -599,7 +599,10 @@ function OpportunitiesContent() {
       const email = rawTarget.replace(/^mailto:/i, "").split("?")[0];
       void navigator.clipboard?.writeText(email).catch(() => undefined);
       toast.success(`Opening email app for ${email} (copied!)`);
-      window.location.href = `${rawTarget}?subject=${encodeURIComponent(`Application: ${v.title}`)}`;
+      // Keep a subject the link already has; otherwise add one.
+      window.location.href = /[?&]subject=/i.test(rawTarget)
+        ? rawTarget
+        : `${rawTarget}${rawTarget.includes("?") ? "&" : "?"}subject=${encodeURIComponent(`Application: ${v.title}`)}`;
       return;
     }
     if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawTarget)) {

@@ -239,11 +239,38 @@ function PlannerAndDrillsContent() {
     staleTime: 60_000,
   });
 
-  const { data: courses = [] } = useQuery({
+  const { data: courses = [], refetch: refetchCourses } = useQuery({
     queryKey: ["web", "planner", "courses", userId],
     queryFn: () => plannerApi.getCourses(userId),
     enabled: Boolean(userId),
   });
+  // "My Courses" (same as the app): used when a plan is generated without notes or typed subjects.
+  const [newCourse, setNewCourse] = useState("");
+  const [savingCourse, setSavingCourse] = useState(false);
+  const COURSE_COLORS = ["#6366f1", "#10b981", "#ec4899", "#06b6d4", "#f59e0b", "#8b5cf6"];
+  const handleAddCourse = async () => {
+    const code = newCourse.trim();
+    if (!code || !userId || savingCourse) return;
+    setSavingCourse(true);
+    try {
+      await plannerApi.addCourse(userId, code, COURSE_COLORS[courses.length % COURSE_COLORS.length]);
+      setNewCourse("");
+      await refetchCourses();
+    } catch (err) {
+      toast.error(extractWebApiError(err));
+    } finally {
+      setSavingCourse(false);
+    }
+  };
+  const handleDeleteCourse = async (courseId: string) => {
+    if (!userId) return;
+    try {
+      await plannerApi.deleteCourse(userId, courseId);
+      await refetchCourses();
+    } catch (err) {
+      toast.error(extractWebApiError(err));
+    }
+  };
 
   const { data: userNotes = [] } = useQuery({
     queryKey: ["web", "notes", userId],
@@ -1069,6 +1096,54 @@ function PlannerAndDrillsContent() {
               </div>
               <ArrowRight className="h-4 w-4 text-slate-400 shrink-0" />
             </Link>
+
+            {/* My Courses (same as the app) */}
+            <div className="rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/90 p-5 shadow-xs space-y-3 text-xs">
+              <div>
+                <p className="text-sm font-extrabold text-slate-900 dark:text-white">My Courses</p>
+                <p className="text-[11px] text-slate-500">Used when you generate a plan without picking notes or typing subjects.</p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {courses.length === 0 && <p className="text-slate-400">No courses yet.</p>}
+                {courses.map((c: any) => (
+                  <span
+                    key={c.id}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 px-2.5 py-1.5 font-bold"
+                  >
+                    <span className="h-2 w-2 rounded-full" style={{ backgroundColor: c.color || "#6366f1" }} />
+                    {courseLabelOf(c)}
+                    <button
+                      type="button"
+                      onClick={() => void handleDeleteCourse(c.id)}
+                      aria-label={`Remove ${courseLabelOf(c)}`}
+                      className="text-slate-400 hover:text-rose-500 cursor-pointer"
+                    >
+                      <Trash2 className="h-3 w-3" />
+                    </button>
+                  </span>
+                ))}
+              </div>
+              <div className="flex gap-2">
+                <input
+                  value={newCourse}
+                  onChange={(e) => setNewCourse(e.target.value.slice(0, 40))}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") void handleAddCourse();
+                  }}
+                  placeholder={isTertiary ? "e.g. MTH 101" : "e.g. Biology"}
+                  className="flex-1 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2"
+                />
+                <button
+                  type="button"
+                  onClick={() => void handleAddCourse()}
+                  disabled={!newCourse.trim() || savingCourse}
+                  className="inline-flex items-center gap-1 rounded-xl bg-indigo-600 px-3 py-2 font-bold text-white disabled:opacity-50 cursor-pointer"
+                >
+                  {savingCourse ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plus className="h-3.5 w-3.5" />}
+                  Add Course
+                </button>
+              </div>
+            </div>
 
             {/* Saved Study Plans & Multi-Day Timetables */}
             <div className="rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/90 p-5 shadow-xs space-y-3">

@@ -102,7 +102,7 @@ const STUDENT_NAV: PortalNavItem[] = [
   { section: "Study Core", href: "/app/exam-tracks", label: "Exam Tracks & Mocks", shortLabel: "Exams", icon: GraduationCap, indModuleKey: "STUDY_PLANNER" },
   { section: "Study Core", href: "/app/planner", label: "Planner & Drills", shortLabel: "Planner", icon: Calendar, instModuleKey: "AI_STUDY_TOOLS", indModuleKey: "STUDY_PLANNER" },
   { section: "Study Core", href: "/app/subjects", label: "My Subjects", shortLabel: "Subjects", icon: Library },
-  { section: "Study Core", href: "/app/past-questions", label: "Past Questions & AI", shortLabel: "PQs", icon: Compass, instModuleKey: "COURSE_REP_PORTAL", indModuleKey: "PQ_PREDICTOR" },
+  { section: "Study Core", href: "/app/past-questions", label: "Past Questions & AI", shortLabel: "PQs", icon: Compass, indModuleKey: "PQ_PREDICTOR" },
   { section: "Study Core", href: "/app/weekly-report", label: "Weekly Study Report", shortLabel: "Report", icon: BarChart3, indModuleKey: "STUDY_PLANNER" },
   { section: "Social & Arena", href: "/app/study-partners", label: "Study Partners", shortLabel: "Partners", icon: Handshake },
   { section: "Social & Arena", href: "/app/arcade", label: "Games Arcade", shortLabel: "Arcade", icon: Gamepad2, instModuleKey: "GAMES_ARCADE", indModuleKey: "GAMES_ARCADE" },

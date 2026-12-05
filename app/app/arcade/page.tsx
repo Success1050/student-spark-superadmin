@@ -953,7 +953,7 @@ function GamesArcadeContent() {
                     });
                   }
                 };
-                const useHint = async () => {
+                const requestHint = async () => {
                   if (freeHintsLeft > 0) {
                     setFreeHintsLeft((h) => h - 1);
                   } else {
@@ -1044,7 +1044,7 @@ function GamesArcadeContent() {
                       </button>
                       <button
                         type="button"
-                        onClick={() => void useHint()}
+                        onClick={() => void requestHint()}
                         className="inline-flex items-center gap-1.5 rounded-xl border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/30 px-4 py-2.5 text-xs font-bold text-amber-800 dark:text-amber-200 cursor-pointer"
                       >
                         <Lightbulb className="h-3.5 w-3.5" />

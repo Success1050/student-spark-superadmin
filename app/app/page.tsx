@@ -63,7 +63,7 @@ export default function StudentPortalHomePage() {
       href: "/app/ai-tutor",
       instKey: "AI_STUDY_TOOLS",
       indKey: "AI_STUDY_TOOLS",
-      title: "Personal AI Study Tutor",
+      title: "Personal AI Tutor",
       desc: "5 study modes (Simple, Deep Dive, Quiz Me, Exam Tips) with note context & TTS",
       icon: Sparkles,
       color: "bg-indigo-500/15 text-indigo-600 dark:text-indigo-300",
@@ -74,7 +74,7 @@ export default function StudentPortalHomePage() {
       href: "/app/academics",
       instKey: "CLASS_NOTES",
       indKey: "AI_STUDY_TOOLS",
-      title: "AI Study Studio & Quizzes",
+      title: "Notes, Studio & Quizzes",
       desc: "Upload PDFs/slides, generate summaries, flashcards, TTS audio & Ask Note AI",
       icon: BookOpen,
       color: "bg-violet-500/15 text-violet-600 dark:text-violet-300",
@@ -84,7 +84,7 @@ export default function StudentPortalHomePage() {
       id: "exam-tracks",
       href: "/app/exam-tracks",
       indKey: "STUDY_PLANNER",
-      title: "Exam Tracks & Mock CBT",
+      title: "Exam Tracks & Mocks",
       desc: isTertiary
         ? "JAMB, WAEC, NECO, Post-UTME & University syllabus drills & timed mocks"
         : "JAMB, WAEC, NECO & Post-UTME syllabus drills & timed mocks",
@@ -97,7 +97,7 @@ export default function StudentPortalHomePage() {
       href: "/app/planner",
       instKey: "AI_STUDY_TOOLS",
       indKey: "STUDY_PLANNER",
-      title: "Adaptive Planner & Drills",
+      title: "Planner & Drills",
       desc: "Exam-date timetable, Pomodoro timer, daily drills & weekly report PNG",
       icon: Calendar,
       color: "bg-cyan-500/15 text-cyan-600 dark:text-cyan-300",
@@ -106,13 +106,8 @@ export default function StudentPortalHomePage() {
     {
       id: "past-questions",
       href: "/app/past-questions",
-      instKey: "COURSE_REP_PORTAL",
       indKey: "PQ_PREDICTOR",
-      title: !isInstitutional
-        ? "PQ Predictor & Exam Bank"
-        : isTertiary
-          ? "PQ Predictor & 10-Yr Bank"
-          : "PQ Predictor & School Bank",
+      title: "Past Questions & AI",
       desc: !isInstitutional
         ? "Scan past papers, topic frequency & solve national exam past questions with AI"
         : isTertiary
@@ -127,7 +122,7 @@ export default function StudentPortalHomePage() {
       href: "/app/arcade",
       instKey: "GAMES_ARCADE",
       indKey: "GAMES_ARCADE",
-      title: "Educative Games Arcade",
+      title: "Games Arcade",
       desc: "Speed Math, Memory Match, Scramble, Order It, 1v1 & Group Battles",
       icon: Gamepad2,
       color: "bg-pink-500/15 text-pink-600 dark:text-pink-300",
@@ -138,7 +133,7 @@ export default function StudentPortalHomePage() {
       href: "/app/communities",
       instKey: "STUDY_COMMUNITIES",
       indKey: "STUDY_COMMUNITIES",
-      title: "Study Communities",
+      title: "Communities & DMs",
       desc: !isInstitutional
         ? "Public study hubs, peer DMs, voice notes & shared study packs"
         : isTertiary
@@ -153,7 +148,7 @@ export default function StudentPortalHomePage() {
       href: "/app/tournaments",
       instKey: "INTER_SCHOOL_OLYMPIADS",
       indKey: "INTER_SCHOOL_OLYMPIADS",
-      title: !isInstitutional ? "National Open Olympiads" : "Inter-School Olympiads",
+      title: !isInstitutional ? "National Olympiads" : "School Olympiads",
       desc: !isInstitutional
         ? "Compete in live open tournaments & earn Scholar Ladder XP"
         : "Compete in live school tournaments & earn Scholar Ladder XP",
@@ -186,7 +181,7 @@ export default function StudentPortalHomePage() {
     {
       id: "schools",
       href: "/schools",
-      title: "Schools & Admissions Directory",
+      title: "Schools Directory",
       desc: "Explore partner institutions, review curricula & submit online admission applications",
       icon: Building2,
       color: "bg-indigo-500/15 text-indigo-600 dark:text-indigo-300",
@@ -237,7 +232,15 @@ export default function StudentPortalHomePage() {
   const readinessSubjects: any[] = Array.isArray(readiness?.subjects)
     ? readiness.subjects
     : [];
-  const weakestSubject = readinessSubjects[0]?.weakest?.[0];
+  // Lowest-scoring weak topic across every subject (same as the app), with its subject.
+  const weakestSubject = readinessSubjects
+    .flatMap((s: any) =>
+      (Array.isArray(s?.weakest) ? s.weakest : []).map((w: any) => ({
+        ...w,
+        subjectKey: w?.subjectKey || s?.subjectKey || s?.key || "",
+      })),
+    )
+    .sort((a: any, b: any) => (a?.score ?? 0) - (b?.score ?? 0))[0];
 
   return (
     <div className="space-y-6">
@@ -369,7 +372,7 @@ export default function StudentPortalHomePage() {
                 Weakest spot: <strong>{weakestSubject.topic}</strong> ({Math.round(weakestSubject.score ?? 0)}%)
               </span>
               <Link
-                href={`/app/planner?tab=DRILLS&topic=${encodeURIComponent(weakestSubject.topic || "")}`}
+                href={`/app/planner?tab=DRILLS&topic=${encodeURIComponent(weakestSubject.topic || "")}${weakestSubject.subjectKey ? `&subject=${encodeURIComponent(weakestSubject.subjectKey)}` : ""}`}
                 className="rounded-lg bg-amber-600 px-3 py-1 font-bold text-white"
               >
                 Fix it →

@@ -130,7 +130,7 @@ export function usePremiumStudyAccess(enabled = true) {
       if (data.creditsEnabled && feat.creditCost > 0) {
         return `✨ ${feat.creditCost} credit${feat.creditCost === 1 ? "" : "s"}`;
       }
-      return "Limit reached";
+      return "Personal plan";
     },
     [data, featuresMap],
   );
