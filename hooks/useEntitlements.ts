@@ -37,17 +37,44 @@ export function useModuleGate() {
     (moduleKey?: string | null): boolean => {
       if (!moduleKey) return false;
       if (!entitlements) return false;
+      // Server-resolved for school users: school plan OR (personal features) their own plan.
+      const coverage = isInstitutional ? entitlements.moduleCoverage?.[moduleKey] : undefined;
+      if (coverage) return coverage === "none";
       if (!billingEnforced || launchFreeMode) return false;
       if (lockedSet.has(moduleKey)) return true;
       if (enabledSet.size > 0) return !enabledSet.has(moduleKey);
       return false;
     },
-    [entitlements, billingEnforced, launchFreeMode, lockedSet, enabledSet],
+    [entitlements, isInstitutional, billingEnforced, launchFreeMode, lockedSet, enabledSet],
+  );
+
+  /** School user + a feature their own plan can unlock (shown as "Pro", not "Locked"). */
+  const isPersonalFeature = useCallback(
+    (moduleKey?: string | null): boolean =>
+      Boolean(isInstitutional && moduleKey && entitlements?.personalFeatures?.includes(moduleKey)),
+    [isInstitutional, entitlements?.personalFeatures],
   );
 
   const guardModule = useCallback(
     (moduleKey?: string | null, label?: string): boolean => {
       if (!moduleKey || !isModuleLocked(moduleKey)) return true;
+      if (isPersonalFeature(moduleKey)) {
+        const personalOnly = entitlements?.personalCoverage?.[moduleKey] === "personal_only";
+        const name = label || "This feature";
+        emitEnforcementEvent({
+          kind: "MODULE_LOCKED",
+          code: "MODULE_LOCKED",
+          moduleKey,
+          requiredModules: [moduleKey],
+          isPlanExpired: false,
+          isIndependent: true,
+          tierName: entitlements?.tierName ?? null,
+          message: personalOnly
+            ? `${name} comes with a personal plan. Upgrade your own plan to unlock it.`
+            : `${name} isn't in your school's plan (${entitlements?.tierName ?? "current plan"}). Unlock it with your own plan, or ask your school to add it.`,
+        });
+        return false;
+      }
       emitEnforcementEvent({
         kind: "MODULE_LOCKED",
         code: "MODULE_LOCKED",
@@ -62,7 +89,7 @@ export function useModuleGate() {
       });
       return false;
     },
-    [isModuleLocked, entitlements?.isPlanExpired, entitlements?.tierName, isInstitutional],
+    [isModuleLocked, isPersonalFeature, entitlements?.isPlanExpired, entitlements?.tierName, entitlements?.personalCoverage, isInstitutional],
   );
 
   return {
@@ -71,6 +98,7 @@ export function useModuleGate() {
     billingEnforced,
     launchFreeMode,
     isModuleLocked,
+    isPersonalFeature,
     guardModule,
   };
 }

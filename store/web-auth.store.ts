@@ -107,6 +107,11 @@ export interface WebEntitlementsSnapshot {
   suspensionReason?: string | null;
   plan?: string;
   sparkCredits?: number;
+  /** School users: who unlocks each module (school plan, their own plan, or nobody). */
+  moduleCoverage?: Record<string, "school" | "personal" | "none">;
+  /** Features a school user's own plan can unlock (chats, e-library, games, AI tools, olympiads). */
+  personalFeatures?: string[];
+  personalCoverage?: Record<string, "school_or_personal" | "personal_only">;
 }
 
 export function normalizeEntitlementsSnapshot(raw: any): WebEntitlementsSnapshot | null {
@@ -123,6 +128,11 @@ export function normalizeEntitlementsSnapshot(raw: any): WebEntitlementsSnapshot
     raw.suspensionReason ??
     schoolSnap?.suspensionReason ??
     null;
+
+  // School users: the server adds who unlocks each module (school plan or their own plan).
+  const coverageSnap = schoolSnap as
+    | (SchoolEntitlementDetail & Pick<WebEntitlementsSnapshot, "moduleCoverage" | "personalFeatures" | "personalCoverage">)
+    | null;
 
   return {
     ...raw,
@@ -163,6 +173,9 @@ export function normalizeEntitlementsSnapshot(raw: any): WebEntitlementsSnapshot
       : Array.isArray(activeSnap?.lockedModules)
         ? activeSnap!.lockedModules
         : [],
+    moduleCoverage: raw.moduleCoverage ?? (isInst ? coverageSnap?.moduleCoverage : undefined),
+    personalFeatures: raw.personalFeatures ?? (isInst ? coverageSnap?.personalFeatures : undefined),
+    personalCoverage: raw.personalCoverage ?? (isInst ? coverageSnap?.personalCoverage : undefined),
   };
 }
 

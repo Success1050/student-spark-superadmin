@@ -344,7 +344,7 @@ export function WebPortalShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const { accessToken, user, entitlements, darkMode, toggleDarkMode, logout } =
     useWebAuthStore();
-  const { isInstitutional, isModuleLocked, guardModule, launchFreeMode } = useModuleGate();
+  const { isInstitutional, isModuleLocked, isPersonalFeature, guardModule, launchFreeMode } = useModuleGate();
   const { wallet } = useCreditWallet(
     Boolean(accessToken && user && String(user.role || "").toUpperCase() === "STUDENT"),
   );
@@ -655,7 +655,7 @@ export function WebPortalShell({ children }: { children: React.ReactNode }) {
                 const gateKey = isInstitutional ? item.instModuleKey : item.indModuleKey;
                 const locked = isModuleLocked(gateKey);
                 const isCreditEligible = Boolean(
-                  !isInstitutional && gateKey && CREDIT_ELIGIBLE_IND_KEYS.has(gateKey),
+                  (!isInstitutional || isPersonalFeature(gateKey)) && gateKey && CREDIT_ELIGIBLE_IND_KEYS.has(gateKey),
                 );
                 return (
                   <Link
@@ -691,7 +691,7 @@ export function WebPortalShell({ children }: { children: React.ReactNode }) {
                       ) : (
                         <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-slate-200/80 dark:bg-slate-800 px-1.5 py-0.5 text-[9px] font-bold text-slate-600 dark:text-slate-300">
                           <Lock className="h-2.5 w-2.5" />
-                          {isInstitutional ? "Locked" : "Pro"}
+                          {isInstitutional && !isPersonalFeature(gateKey) ? "Locked" : "Pro"}
                         </span>
                       )
                     )}
@@ -905,7 +905,9 @@ export function WebPortalShell({ children }: { children: React.ReactNode }) {
             const activeRouteLocked = isModuleLocked(activeGateKey);
             if (!activeNavItem || !activeRouteLocked) return null;
             const isCreditEligible = Boolean(
-              !isInstitutional && activeGateKey && CREDIT_ELIGIBLE_IND_KEYS.has(activeGateKey),
+              (!isInstitutional || isPersonalFeature(activeGateKey)) &&
+                activeGateKey &&
+                CREDIT_ELIGIBLE_IND_KEYS.has(activeGateKey),
             );
             const balance = wallet?.balance ?? 0;
             const autoUseOff = Boolean(wallet && !wallet.autoUse && balance > 0);
@@ -963,7 +965,7 @@ export function WebPortalShell({ children }: { children: React.ReactNode }) {
                     <strong>{activeNavItem.label}</strong> is in view-only preview on your current plan — actions require upgrading or renewing.
                   </span>
                 </div>
-                {isInstitutional ? (
+                {isInstitutional && !isPersonalFeature(activeGateKey) ? (
                   <button
                     type="button"
                     onClick={() => guardModule(activeGateKey, activeNavItem.label)}

@@ -70,7 +70,11 @@ export function dispatchHttp403Enforcement(
       moduleKey: reqMods[0],
       requiredModules: reqMods,
       isPlanExpired: Boolean(payload?.isPlanExpired ?? errObj?.isPlanExpired),
-      isIndependent: Boolean(payload?.isIndependent ?? errObj?.isIndependent),
+      // Personal features a school user can unlock with their own plan get the "upgrade plan" sheet.
+      isIndependent: Boolean(
+        (payload?.isIndependent ?? errObj?.isIndependent) ||
+          (payload?.canSubscribePersonally ?? errObj?.canSubscribePersonally),
+      ),
       tierName: payload?.tierName ?? errObj?.tierName ?? payload?.planName ?? null,
       creditCost:
         Number(payload?.creditCost ?? errObj?.creditCost ?? 0) || undefined,

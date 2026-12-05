@@ -55,6 +55,7 @@ import { SubscriptionGuideCard } from "@/components/features/subscriptions/Subsc
 import { SparkCreditsPanel } from "@/components/features/subscriptions/SparkCreditsPanel";
 import { PremiumStudyPanel } from "@/components/features/subscriptions/PremiumStudyPanel";
 import { FeatureAccessPanel } from "@/components/features/subscriptions/FeatureAccessPanel";
+import { PersonalCoveragePanel } from "@/components/features/subscriptions/PersonalCoveragePanel";
 import {
   RenewSchoolModal,
   type RenewableSchool,
@@ -832,7 +833,12 @@ function SubscriptionsContent() {
       </div>
 
       {/* Feature access rules: publishing, opportunity apply, partner invites (plan / credits) */}
-      {audience === "ACCESS_RULES" && <FeatureAccessPanel />}
+      {audience === "ACCESS_RULES" && (
+        <div className="space-y-6">
+          <PersonalCoveragePanel />
+          <FeatureAccessPanel />
+        </div>
+      )}
 
       {/* AUDIENCE 3: SPARK CREDITS */}
       {audience === "CREDITS" && <SparkCreditsPanel />}

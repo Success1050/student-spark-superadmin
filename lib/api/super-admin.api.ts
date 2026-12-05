@@ -522,6 +522,25 @@ export const featureGatesAdminApi = {
   },
 };
 
+export type PersonalCoverageModeSA = "school_or_personal" | "personal_only";
+export interface PersonalCoverageResponse {
+  config: Record<string, PersonalCoverageModeSA>;
+  defaults: Record<string, PersonalCoverageModeSA>;
+  features: { key: string; label: string }[];
+}
+
+/** Who unlocks student features (chats, e-library, games, AI tools, olympiads) for school users. */
+export const personalCoverageAdminApi = {
+  get: async () => {
+    const { data } = await apiClient.get<PersonalCoverageResponse>("/super-admin/credits/coverage");
+    return data;
+  },
+  save: async (config: Record<string, PersonalCoverageModeSA>) => {
+    const { data } = await apiClient.put<PersonalCoverageResponse>("/super-admin/credits/coverage", { config });
+    return data;
+  },
+};
+
 export const premiumStudyApi = {
   getRules: async () => {
     const { data } = await apiClient.get<PremiumStudyRulesResponse>(
