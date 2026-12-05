@@ -16,6 +16,17 @@ export interface WebSessionResponse {
   };
 }
 
+export interface ForgotPasswordResponse {
+  success?: boolean;
+  ticket?: string;
+  maskedEmail?: string | null;
+  resendInSeconds?: number;
+  needsSchoolAdmin?: boolean;
+  needsSupport?: boolean;
+  schoolName?: string | null;
+  message?: string;
+}
+
 export const webAuthApi = {
   login: (payload: { email: string; password: string }) =>
     webApiClient.post<WebSessionResponse>("/auth/login", { ...payload, deviceId: getWebDeviceId() }),
@@ -51,8 +62,17 @@ export const webAuthApi = {
       { newPassword },
     ),
 
-  forgotPassword: (email: string) =>
-    webApiClient.post<{ message?: string }>("/auth/forgot-password", { email }),
+  /** Step 1 of forgot password: emails a 6-digit code (or says the school admin must reset it). */
+  forgotPassword: (identifier: string) =>
+    webApiClient.post<ForgotPasswordResponse>("/auth/forgot-password", { identifier }),
+
+  /** Step 2: sets the new password and signs the account out everywhere. */
+  resetPassword: (payload: { ticket: string; code: string; newPassword: string }) =>
+    webApiClient.post<{ success?: boolean; message?: string }>("/auth/reset-password", payload),
+
+  /** Anonymises the signed-in account. `confirm` must be "DELETE". */
+  deleteAccount: (payload: { password?: string; confirm: string }) =>
+    webApiClient.delete<{ success?: boolean; message?: string }>("/auth/delete-account", payload),
 
   lookupSchoolByCode: (code: string) =>
     webApiClient.get<{

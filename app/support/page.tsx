@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { ArrowLeft, HelpCircle, Mail, ShieldCheck } from "lucide-react";
+import { ArrowLeft, HelpCircle, ShieldCheck } from "lucide-react";
+import { PublicSupportContact } from "@/components/support/PublicSupportContact";
 
 export default function SupportPage() {
   const faqs = [
@@ -53,11 +54,9 @@ export default function SupportPage() {
             ))}
           </div>
 
+          <PublicSupportContact />
+
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 dark:border-slate-800 pt-4 text-xs">
-            <span className="inline-flex items-center gap-1.5 text-slate-500">
-              <Mail className="h-4 w-4 text-indigo-500" />
-              support@studentspark.ng
-            </span>
             <span className="inline-flex items-center gap-1.5 text-slate-500">
               <ShieldCheck className="h-4 w-4 text-emerald-500" />
               <Link href="/privacy" className="hover:underline">Privacy</Link> ·{" "}

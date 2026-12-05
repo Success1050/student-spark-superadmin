@@ -11,6 +11,7 @@ import {
   Globe2,
   Landmark,
   Layers,
+  LifeBuoy,
   Loader2,
   LogOut,
   Menu,
@@ -92,6 +93,12 @@ const NAV_ITEMS = [
     label: "Comms & AI Research",
     shortLabel: "AI & Comms",
     icon: Globe2,
+  },
+  {
+    href: "/superadmin/support",
+    label: "Support Tickets",
+    shortLabel: "Support",
+    icon: LifeBuoy,
   },
   {
     href: "/superadmin/settings",

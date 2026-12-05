@@ -31,6 +31,7 @@ import {
   Landmark,
   Layers,
   Library,
+  LifeBuoy,
   Lock,
   LogOut,
   Megaphone,
@@ -50,6 +51,7 @@ import {
   X,
 } from "lucide-react";
 import { useWebAuthStore } from "@/store/web-auth.store";
+import { DeleteAccountDialog } from "@/components/account/DeleteAccountDialog";
 import {
   logoutWebSession,
   subscribeCreditSync,
@@ -68,6 +70,7 @@ import { useCreditWallet, useModuleGate } from "@/hooks/useEntitlements";
 import { startGlobalNavigation } from "@/components/ui/GlobalLoader";
 import { walletAndPlansApi } from "@/lib/api/student-social-campus.api";
 import { useFocusModeStore } from "@/store/focus-mode.store";
+import { NO_ADMIN_ACCESS_MESSAGE, useAdminAccess } from "@/lib/auth/admin-access";
 
 const CREDIT_ELIGIBLE_IND_KEYS = new Set([
   "AI_STUDY_TOOLS",
@@ -114,6 +117,7 @@ const STUDENT_NAV: PortalNavItem[] = [
   { section: "Campus & Account", href: "/schools", label: "Schools Directory", shortLabel: "Schools", icon: Building2 },
   { section: "Campus & Account", href: "/app/referrals", label: "Wallet & Credits", shortLabel: "Wallet", icon: Wallet },
   { section: "Campus & Account", href: "/app/profile", label: "Profile & Plans", shortLabel: "Account", icon: CreditCard },
+  { section: "Campus & Account", href: "/app/support", label: "Help & Support", shortLabel: "Help", icon: LifeBuoy },
 ];
 
 const TEACHER_NAV: PortalNavItem[] = [
@@ -134,6 +138,7 @@ const TEACHER_NAV: PortalNavItem[] = [
   { section: "Institution", href: "/teacher/live-rankings", label: "Live Rankings", shortLabel: "Rankings", icon: Trophy },
   { section: "Institution", href: "/teacher/academic-calendar", label: "Academic Calendar", shortLabel: "Calendar", icon: CalendarDays },
   { section: "Institution", href: "/schools", label: "Schools Directory", shortLabel: "Schools", icon: Building2 },
+  { section: "Institution", href: "/teacher/support", label: "Help & Support", shortLabel: "Help", icon: LifeBuoy },
   { section: "Tertiary Hub", href: "/teacher/course-rep", label: "Course Rep & Venue Hub", shortLabel: "Course Rep", icon: Megaphone, instModuleKey: "COURSE_REP_PORTAL" },
   { section: "Tertiary Hub", href: "/teacher/departmental-pq", label: "Departmental PQs", shortLabel: "Dept PQs", icon: Compass, instModuleKey: "COURSE_REP_PORTAL" },
   { section: "Tertiary Hub", href: "/teacher/sug-hub", label: "SUG Hub & Elections", shortLabel: "SUG Hub", icon: Shield, instModuleKey: "SUG_GOVERNANCE" },
@@ -166,6 +171,9 @@ const ADMIN_NAV: PortalNavItem[] = [
   { section: "Operations", href: "/school-admin/sug-hub", label: "SUG Roles & Elections", shortLabel: "SUG Hub", icon: Shield, instModuleKey: "SUG_GOVERNANCE" },
   { section: "Operations", href: "/school-admin/sug-continuity", label: "SUG & Continuity", shortLabel: "Continuity", icon: Shield, instModuleKey: "SUG_GOVERNANCE" },
   { section: "Operations", href: "/school-admin/settings", label: "School Settings & Secret", shortLabel: "Settings", icon: Settings },
+  { section: "Operations", href: "/school-admin/admins", label: "Admins & Access", shortLabel: "Admins", icon: KeyRound },
+  { section: "Help", href: "/school-admin/support-tickets", label: "Support Tickets", shortLabel: "Tickets", icon: LifeBuoy },
+  { section: "Help", href: "/school-admin/help", label: "Contact StudentSpark", shortLabel: "Help", icon: HelpCircle },
 ];
 
 const FINANCE_NAV: PortalNavItem[] = [
@@ -176,6 +184,7 @@ const FINANCE_NAV: PortalNavItem[] = [
   { section: "Setup & Verify", href: "/school-finance/accounts", label: "Bank Accounts & QR Verify", shortLabel: "Accounts", icon: QrCode, instModuleKey: "FEE_COLLECTION" },
   { section: "Advisories & Feed", href: "/school-finance/broadcasts", label: "HQ Broadcasts", shortLabel: "Broadcasts", icon: Megaphone },
   { section: "Advisories & Feed", href: "/school-finance/opportunities", label: "Opportunities & Events", shortLabel: "Opportunities", icon: Compass },
+  { section: "Advisories & Feed", href: "/school-finance/support", label: "Help & Support", shortLabel: "Help", icon: LifeBuoy },
 ];
 
 const PARENT_NAV: PortalNavItem[] = [
@@ -183,6 +192,7 @@ const PARENT_NAV: PortalNavItem[] = [
   { section: "Family Hub", href: "/parent/circulars", label: "Circulars & Admissions", shortLabel: "Notices", icon: Bell },
   { section: "Family Hub", href: "/parent/opportunities", label: "Scholarships & News", shortLabel: "Opps", icon: Award },
   { section: "Family Hub", href: "/schools", label: "Schools Directory", shortLabel: "Schools", icon: Building2 },
+  { section: "Family Hub", href: "/parent/support", label: "Help & Support", shortLabel: "Help", icon: LifeBuoy },
 ];
 
 function getNavForRole(
@@ -350,6 +360,7 @@ export function WebPortalShell({ children }: { children: React.ReactNode }) {
   );
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [deleteAccountOpen, setDeleteAccountOpen] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
   const [notifOpen, setNotifOpen] = useState(false);
   const seenNotifIdsRef = useRef<Set<string>>(new Set());
@@ -375,7 +386,21 @@ export function WebPortalShell({ children }: { children: React.ReactNode }) {
       : entitlements?.schoolType || null);
   const isTertiary = isTertiaryInstitution(resolvedInstitutionType);
   const isIndependent = !user?.schoolId;
-  const navItems = getNavForRole(user?.role, resolvedInstitutionType, isIndependent);
+  const adminAccess = useAdminAccess();
+  const helpHref =
+    (
+      {
+        SCHOOL_ADMIN: "/school-admin/help",
+        TEACHER: "/teacher/support",
+        PARENT: "/parent/support",
+        SCHOOL_FINANCE: "/school-finance/support",
+        STUDENT: "/app/support",
+      } as Record<string, string>
+    )[String(user?.role || "").toUpperCase()] || "/support";
+  // Restricted admins never see "Admins & Access"; other areas they lack show as locked.
+  const navItems = getNavForRole(user?.role, resolvedInstitutionType, isIndependent).filter(
+    (i) => i.href !== "/school-admin/admins" || adminAccess.canManageAdmins,
+  );
 
   useEffect(() => {
     if (!accessToken || !user || user.role === "SUPER_ADMIN") return;
@@ -654,6 +679,7 @@ export function WebPortalShell({ children }: { children: React.ReactNode }) {
                 const active = isNavItemActive(pathname, item.href);
                 const gateKey = isInstitutional ? item.instModuleKey : item.indModuleKey;
                 const locked = isModuleLocked(gateKey);
+                const adminLocked = !adminAccess.canPath(item.href);
                 const isCreditEligible = Boolean(
                   (!isInstitutional || isPersonalFeature(gateKey)) && gateKey && CREDIT_ELIGIBLE_IND_KEYS.has(gateKey),
                 );
@@ -661,7 +687,13 @@ export function WebPortalShell({ children }: { children: React.ReactNode }) {
                   <Link
                     key={item.href}
                     href={item.href}
-                    onClick={() => {
+                    title={adminLocked ? NO_ADMIN_ACCESS_MESSAGE : undefined}
+                    onClick={(e) => {
+                      if (adminLocked) {
+                        e.preventDefault();
+                        toast.info(`You don't have access to ${item.label}. ${NO_ADMIN_ACCESS_MESSAGE}`, { id: "admin-nav-locked" });
+                        return;
+                      }
                       if (item.href !== pathname) {
                         startGlobalNavigation(item.label);
                       }
@@ -683,7 +715,13 @@ export function WebPortalShell({ children }: { children: React.ReactNode }) {
                       )}
                     />
                     <span className="truncate flex-1">{item.label}</span>
-                    {locked && !active && (
+                    {adminLocked && (
+                      <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-slate-200/80 dark:bg-slate-800 px-1.5 py-0.5 text-[9px] font-bold text-slate-600 dark:text-slate-300">
+                        <Lock className="h-2.5 w-2.5" />
+                        No access
+                      </span>
+                    )}
+                    {!adminLocked && locked && !active && (
                       isCreditEligible ? (
                         <span className="shrink-0 rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[9px] font-extrabold text-amber-700 dark:text-amber-300">
                           Credits
@@ -711,7 +749,7 @@ export function WebPortalShell({ children }: { children: React.ReactNode }) {
               Interactive Onboarding Guide
             </Link>
             <Link
-              href="/support"
+              href={helpHref}
               onClick={() => setMobileMenuOpen(false)}
               className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/70"
             >
@@ -754,8 +792,17 @@ export function WebPortalShell({ children }: { children: React.ReactNode }) {
             <LogOut className="h-3.5 w-3.5" />
             Sign Out
           </button>
+          <button
+            type="button"
+            onClick={() => setDeleteAccountOpen(true)}
+            className="w-full text-center text-[10px] font-semibold text-slate-400 hover:text-rose-600 dark:hover:text-rose-300 cursor-pointer"
+          >
+            Delete account
+          </button>
         </div>
       </aside>
+      {/* Outside the sidebar: its transform would trap a fixed-position dialog. */}
+      <DeleteAccountDialog open={deleteAccountOpen} onClose={() => setDeleteAccountOpen(false)} />
 
       {/* Main Content */}
       <div className="flex flex-1 flex-col min-w-0">
@@ -984,7 +1031,23 @@ export function WebPortalShell({ children }: { children: React.ReactNode }) {
               </div>
             );
           })()}
-          {children}
+          {adminAccess.isRestricted && !adminAccess.canPath(pathname) ? (
+            <div className="mx-auto max-w-md rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-8 text-center shadow-xs">
+              <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-slate-100 dark:bg-slate-800">
+                <Lock className="h-5 w-5 text-slate-500" />
+              </div>
+              <h2 className="text-lg font-bold text-slate-900 dark:text-white">You don&apos;t have access to this page</h2>
+              <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{NO_ADMIN_ACCESS_MESSAGE}</p>
+              <Link
+                href="/school-admin"
+                className="mt-5 inline-flex rounded-xl bg-indigo-600 px-4 py-2 text-sm font-bold text-white hover:bg-indigo-500"
+              >
+                Back to overview
+              </Link>
+            </div>
+          ) : (
+            children
+          )}
         </main>
       </div>
 

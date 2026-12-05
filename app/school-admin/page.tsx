@@ -4,6 +4,7 @@ import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import {
+  KeyRound,
   ArrowRight,
   ArrowUpRight,
   Award,
@@ -39,6 +40,7 @@ import { KpiCard } from "@/components/ui/KpiCard";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { useModuleGate } from "@/hooks/useEntitlements";
 import { SeatUsageBanner } from "@/components/school-admin/SeatUsageBanner";
+import { NO_ADMIN_ACCESS_MESSAGE, useAdminAccess } from "@/lib/auth/admin-access";
 
 type ModuleCategory = "ALL" | "PEOPLE" | "ACADEMICS" | "ANALYTICS" | "SETTINGS";
 
@@ -47,6 +49,7 @@ export default function SchoolAdminOverviewPage() {
   const schoolId = user?.schoolId || "";
   const { entitlements, billingEnforced, launchFreeMode, isModuleLocked, guardModule } =
     useModuleGate();
+  const adminAccess = useAdminAccess();
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState<ModuleCategory>("ALL");
 
@@ -309,8 +312,21 @@ export default function SchoolAdminOverviewPage() {
         title: "Institution Settings & Secret",
         desc: "School identity, institutional configuration & encrypted Master Secret verification.",
       },
+      ...(adminAccess.canManageAdmins
+        ? [
+            {
+              key: "admins",
+              href: "/school-admin/admins",
+              category: "SETTINGS" as const,
+              icon: KeyRound,
+              accent: "bg-indigo-100 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300",
+              title: "Admins & Access",
+              desc: "Add other admins to help you and choose what each one can use.",
+            },
+          ]
+        : []),
     ],
-    [isTertiary, terminology],
+    [isTertiary, terminology, adminAccess.canManageAdmins],
   );
 
   const filtered = modules.filter((m) => {
@@ -460,6 +476,28 @@ export default function SchoolAdminOverviewPage() {
         {filtered.map((mod: any) => {
           const Icon = mod.icon;
           const locked = isModuleLocked(mod.moduleKey);
+          const adminLocked = !adminAccess.canPath(mod.href);
+          if (adminLocked) {
+            return (
+              <div
+                key={mod.key}
+                className="flex flex-col justify-between rounded-2xl border border-dashed border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900/40 p-5 opacity-80"
+              >
+                <div>
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-slate-200/70 text-slate-500 dark:bg-slate-800 dark:text-slate-400">
+                      <Icon className="h-5 w-5" />
+                    </div>
+                    <span className="inline-flex items-center gap-1 rounded-full bg-slate-200/80 dark:bg-slate-800 px-2.5 py-0.5 text-[10px] font-bold text-slate-600 dark:text-slate-300">
+                      <Lock className="h-3 w-3" /> NO ACCESS
+                    </span>
+                  </div>
+                  <h2 className="mt-4 text-sm font-bold text-slate-700 dark:text-slate-300">{mod.title}</h2>
+                  <p className="mt-1.5 text-xs leading-relaxed text-slate-500 dark:text-slate-400">{NO_ADMIN_ACCESS_MESSAGE}</p>
+                </div>
+              </div>
+            );
+          }
           return (
             <Link
               key={mod.key}

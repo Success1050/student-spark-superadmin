@@ -14,6 +14,80 @@ export interface SchoolSeatUsage {
   staff: SchoolSeatBucket;
 }
 
+export interface TermSnapshotFeeCategory {
+  key: string;
+  title: string;
+  structuresCount: number;
+  expectedKobo: number;
+  collectedKobo: number;
+  outstandingKobo: number;
+  collectionRatePercent: number;
+  invoicesCount: number;
+  paidCount: number;
+  partPaidCount: number;
+  unpaidCount: number;
+}
+
+export interface TermSnapshotIntakeStudent {
+  userId: string;
+  studentProfileId: string | null;
+  fullName: string;
+  avatarUrl: string | null;
+  loginId: string | null;
+  matricOrAdmissionNo: string | null;
+  classId: string | null;
+  className: string | null;
+  joinedAt: string;
+}
+
+export interface TermSnapshotIntakeTeacher {
+  userId: string;
+  teacherProfileId: string | null;
+  fullName: string;
+  avatarUrl: string | null;
+  loginId: string | null;
+  staffId: string | null;
+  joinedAt: string;
+}
+
+export interface TermSnapshot {
+  scope: {
+    mode: "TERM" | "SESSION";
+    session: { id: string; name: string };
+    term: { id: string; name: string } | null;
+    periodStart: string;
+    periodEnd: string;
+  };
+  sessions: Array<{
+    id: string;
+    name: string;
+    isCurrent: boolean;
+    terms: Array<{ id: string; name: string; isCurrent: boolean; startDate: string | null; endDate: string | null }>;
+  }>;
+  fees: {
+    totalExpectedKobo: number;
+    totalCollectedKobo: number;
+    totalOutstandingKobo: number;
+    collectionRatePercent: number;
+    structuresCount: number;
+    invoicesCount: number;
+    paidCount: number;
+    partPaidCount: number;
+    unpaidCount: number;
+    categories: TermSnapshotFeeCategory[];
+  } | null;
+  intake: {
+    newStudents: number;
+    newTeachers: number;
+    total: number;
+    byClass: Array<{ classId: string | null; className: string; count: number; isTop: boolean }>;
+    topClass: { classId: string | null; className: string; count: number } | null;
+    students?: TermSnapshotIntakeStudent[] | null;
+    teachers?: TermSnapshotIntakeTeacher[] | null;
+  } | null;
+  hidden: { fees?: "NO_PERMISSION"; intake?: "NO_PERMISSION" };
+}
+
 export const schoolAdminPortalApi = {
   dashboard: (schoolId: string) =>
     webApiClient.get<any>(`/schools/${encodeURIComponent(schoolId)}/dashboard`),
@@ -118,6 +192,15 @@ export const schoolAdminPortalApi = {
     if (params?.classId) q.set("classId", params.classId);
     const qs = q.toString() ? `?${q.toString()}` : "";
     return webApiClient.get<any>(`/assessments-grading/schools/${encodeURIComponent(schoolId)}/analytics${qs}`);
+  },
+  /** Fees + new intake for a session (termId empty) or one term. details=true adds who joined. */
+  termSnapshot: (schoolId: string, params?: { sessionId?: string; termId?: string; details?: boolean }) => {
+    const q = new URLSearchParams();
+    if (params?.sessionId) q.set("sessionId", params.sessionId);
+    if (params?.termId) q.set("termId", params.termId);
+    if (params?.details) q.set("details", "1");
+    const qs = q.toString() ? `?${q.toString()}` : "";
+    return webApiClient.get<TermSnapshot>(`/assessments-grading/schools/${encodeURIComponent(schoolId)}/analytics/term-snapshot${qs}`);
   },
   broadsheet: (classId: string, termId?: string) =>
     webApiClient.get<any>(`/assessments-grading/classes/${encodeURIComponent(classId)}/broadsheet${termId ? `?termId=${encodeURIComponent(termId)}` : ""}`),

@@ -208,7 +208,7 @@ async function webRequest<T = unknown>(
     err.raw = payload;
 
     const isAuthRoute =
-      /\/auth\/(login|verify-login-otp|resend-login-otp|institution-login|register|forgot-password)/.test(
+      /\/auth\/(login|verify-login-otp|resend-login-otp|institution-login|register|forgot-password|reset-password)/.test(
         cleanEndpoint,
       );
 
@@ -220,6 +220,15 @@ async function webRequest<T = unknown>(
 
     if (response.status === 403 && accessToken && !isAuthRoute) {
       dispatchHttp403Enforcement(errorCode, payload, err.message);
+    }
+
+    // Restricted school admin opened an area they weren't given. Pages show mutation errors
+    // themselves; for loads we show one friendly toast.
+    if (response.status === 403 && String(errorCode || "").toUpperCase() === "ADMIN_PERMISSION_DENIED") {
+      err.message = err.message || "You don't have access to this area. Ask the main admin for access.";
+      if (method === "GET" || method === "HEAD") {
+        toast.error(err.message, { id: "admin-permission-denied" });
+      }
     }
 
     throw err;

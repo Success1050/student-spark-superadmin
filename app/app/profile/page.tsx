@@ -32,6 +32,7 @@ import { walletAndPlansApi } from "@/lib/api/student-social-campus.api";
 import { extractWebApiError, webApiClient } from "@/lib/api/web-client";
 import { launchPaystackCheckout } from "@/lib/utils/paystack-web";
 import { IosInstallGuideModal } from "@/components/pwa/PwaSupport";
+import { DeleteAccountDialog } from "@/components/account/DeleteAccountDialog";
 import { formatDate } from "@/lib/utils/format";
 import { useModuleGate } from "@/hooks/useEntitlements";
 
@@ -69,7 +70,7 @@ async function cropImageToBlob(imageSrc: string, crop: Area): Promise<Blob> {
 function StudentProfileContent() {
   const searchParams = useSearchParams();
   const queryClient = useQueryClient();
-  const { user, entitlements, darkMode, toggleDarkMode, updateUser, setEntitlements, logout } =
+  const { user, entitlements, darkMode, toggleDarkMode, updateUser, setEntitlements } =
     useWebAuthStore();
   const { launchFreeMode } = useModuleGate();
   const userId = user?.id || "";
@@ -96,8 +97,7 @@ function StudentProfileContent() {
   const [savingAvatar, setSavingAvatar] = useState(false);
 
   // Delete account state
-  const [deleteConfirmText, setDeleteConfirmText] = useState("");
-  const [deletingAccount, setDeletingAccount] = useState(false);
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
 
   const onCropComplete = useCallback((_: Area, areaPixels: Area) => {
     setCroppedArea(areaPixels);
@@ -377,26 +377,49 @@ function StudentProfileContent() {
                   ))}
                 </div>
               )}
-              {(entitlements.enabledModules?.length || 0) > 0 && (
-                <div className="flex flex-wrap gap-1.5">
-                  {(entitlements.enabledModules || []).slice(0, 10).map((m) => (
-                    <span
-                      key={m}
-                      className="inline-flex items-center gap-1 rounded-lg bg-emerald-500/10 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300"
-                    >
-                      <CheckCircle2 className="h-3 w-3" /> {m.replace(/_/g, " ")}
-                    </span>
-                  ))}
-                  {(entitlements.lockedModules || []).map((m) => (
-                    <span
-                      key={m}
-                      className="inline-flex items-center gap-1 rounded-lg bg-amber-500/10 px-2 py-0.5 text-[10px] font-bold text-amber-700 dark:text-amber-300"
-                    >
-                      <Lock className="h-3 w-3" /> {m.replace(/_/g, " ")}
-                    </span>
-                  ))}
-                </div>
-              )}
+              {(() => {
+                // School users: green = the school's plan, blue = open on their own plan, amber = locked.
+                const all = [...(entitlements.enabledModules || []), ...(entitlements.lockedModules || [])];
+                const coverage = entitlements.moduleCoverage || {};
+                const own = entitlements.isInstitutional
+                  ? entitlements.schoolEnabledModules ?? entitlements.enabledModules ?? []
+                  : entitlements.enabledModules ?? [];
+                const viaOwnPlan = (m: string) => entitlements.isInstitutional && coverage[m] === "personal";
+                const enabled = all.filter((m) => own.includes(m));
+                const personal = all.filter((m) => !own.includes(m) && viaOwnPlan(m));
+                const locked = all.filter((m) => !own.includes(m) && !viaOwnPlan(m));
+                if (all.length === 0) return null;
+                return (
+                  <div className="space-y-2">
+                    <div className="flex flex-wrap gap-1.5">
+                      {enabled.map((m) => (
+                        <span
+                          key={m}
+                          className="inline-flex items-center gap-1 rounded-lg bg-emerald-500/10 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300"
+                        >
+                          <CheckCircle2 className="h-3 w-3" /> {m.replace(/_/g, " ")}
+                        </span>
+                      ))}
+                      {locked.map((m) => (
+                        <span
+                          key={m}
+                          className="inline-flex items-center gap-1 rounded-lg bg-amber-500/10 px-2 py-0.5 text-[10px] font-bold text-amber-700 dark:text-amber-300"
+                        >
+                          <Lock className="h-3 w-3" /> {m.replace(/_/g, " ")}
+                        </span>
+                      ))}
+                    </div>
+                    {personal.length > 0 && !entitlements.launchFreeMode && (
+                      <p className="text-[11px] text-slate-500">
+                        Not in your school&apos;s plan, but open on your own plan (with its daily limits):{" "}
+                        <span className="font-bold text-indigo-600 dark:text-indigo-300">
+                          {personal.map((m) => m.replace(/_/g, " ").toLowerCase()).join(", ")}
+                        </span>
+                      </p>
+                    )}
+                  </div>
+                );
+              })()}
             </div>
           )}
 
@@ -915,34 +938,16 @@ function StudentProfileContent() {
               Delete Account
             </p>
             <p className="text-slate-500">
-              Permanently deletes your independent account and personal study history. Type <strong>DELETE</strong> to confirm.
+              Removes your personal data and study content. You&apos;ll confirm with your password.
             </p>
-            <div className="flex flex-wrap gap-2">
-              <input
-                value={deleteConfirmText}
-                onChange={(e) => setDeleteConfirmText(e.target.value)}
-                placeholder="Type DELETE"
-                className="rounded-xl border border-rose-300 dark:border-rose-500/40 bg-white dark:bg-slate-950 px-3 py-2"
-              />
-              <button
-                type="button"
-                disabled={deleteConfirmText !== "DELETE" || deletingAccount}
-                onClick={async () => {
-                  setDeletingAccount(true);
-                  try {
-                    await webApiClient.delete("/auth/delete-account");
-                    logout();
-                    window.location.replace("/");
-                  } catch (err) {
-                    toast.error(extractWebApiError(err));
-                    setDeletingAccount(false);
-                  }
-                }}
-                className="rounded-xl bg-rose-600 px-4 py-2 font-bold text-white disabled:opacity-40 cursor-pointer"
-              >
-                {deletingAccount ? "Deleting..." : "Delete Account"}
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() => setDeleteDialogOpen(true)}
+              className="rounded-xl bg-rose-600 px-4 py-2 font-bold text-white cursor-pointer"
+            >
+              Delete Account
+            </button>
+            <DeleteAccountDialog open={deleteDialogOpen} onClose={() => setDeleteDialogOpen(false)} />
           </div>
         </div>
       )}

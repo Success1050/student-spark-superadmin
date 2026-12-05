@@ -29,6 +29,11 @@ export interface WebAuthUser {
   strikeNoticeTitle?: string | null;
   strikeNoticeBody?: string | null;
   mustChangePassword?: boolean;
+  /** False for Google-only accounts (no password to confirm with). */
+  hasPassword?: boolean;
+  /** School admins added with limits can only use some areas (see lib/auth/admin-access). */
+  isRestrictedAdmin?: boolean;
+  adminPermissions?: string[];
 }
 
 export interface SchoolEntitlementDetail {
@@ -112,6 +117,10 @@ export interface WebEntitlementsSnapshot {
   /** Features a school user's own plan can unlock (chats, e-library, games, AI tools, olympiads). */
   personalFeatures?: string[];
   personalCoverage?: Record<string, "school_or_personal" | "personal_only">;
+  /** School users: modules the school's own plan includes (enabledModules adds the user's own plan). */
+  schoolEnabledModules?: string[];
+  /** School admins: limits of the signed-in admin (main admins are not restricted). */
+  adminAccess?: { isRestrictedAdmin?: boolean; adminPermissions?: string[] } | null;
 }
 
 export function normalizeEntitlementsSnapshot(raw: any): WebEntitlementsSnapshot | null {
@@ -131,7 +140,7 @@ export function normalizeEntitlementsSnapshot(raw: any): WebEntitlementsSnapshot
 
   // School users: the server adds who unlocks each module (school plan or their own plan).
   const coverageSnap = schoolSnap as
-    | (SchoolEntitlementDetail & Pick<WebEntitlementsSnapshot, "moduleCoverage" | "personalFeatures" | "personalCoverage">)
+    | (SchoolEntitlementDetail & Pick<WebEntitlementsSnapshot, "moduleCoverage" | "personalFeatures" | "personalCoverage" | "schoolEnabledModules">)
     | null;
 
   return {
@@ -176,6 +185,7 @@ export function normalizeEntitlementsSnapshot(raw: any): WebEntitlementsSnapshot
     moduleCoverage: raw.moduleCoverage ?? (isInst ? coverageSnap?.moduleCoverage : undefined),
     personalFeatures: raw.personalFeatures ?? (isInst ? coverageSnap?.personalFeatures : undefined),
     personalCoverage: raw.personalCoverage ?? (isInst ? coverageSnap?.personalCoverage : undefined),
+    schoolEnabledModules: raw.schoolEnabledModules ?? (isInst ? coverageSnap?.schoolEnabledModules : undefined),
   };
 }
 

@@ -10,6 +10,7 @@ import { PortalPageHeader } from "@/components/ui/PortalPageHeader";
 import { KpiCard } from "@/components/ui/KpiCard";
 import { UserAvatar } from "@/components/ui/Avatars";
 import { DataTableSkeleton } from "@/components/ui/DataState";
+import { TermSnapshotCards } from "@/components/school-admin/TermSnapshotCards";
 
 export default function SchoolAdminSessionStatsPage() {
   const user = useWebAuthStore((s) => s.user);
@@ -79,6 +80,12 @@ export default function SchoolAdminSessionStatsPage() {
             </select>
           </div>
         }
+      />
+
+      <TermSnapshotCards
+        schoolId={schoolId}
+        sessionId={selectedSessionId || undefined}
+        termId={selectedTermId || undefined}
       />
 
       <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
