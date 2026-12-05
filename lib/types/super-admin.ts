@@ -160,6 +160,7 @@ export type CreditActionKey =
   | "quiz_generate"
   | "pq_generate"
   | "past_question_upload"
+  | "ai_tutor"
   | "game_play"
   | "game_hint"
   | "group_host"

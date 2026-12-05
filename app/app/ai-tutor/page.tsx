@@ -29,8 +29,6 @@ import { extractWebApiError } from "@/lib/api/web-client";
 import { EXAM_LOCK_STORAGE_KEY } from "@/components/security/AntiCheatGuard";
 import { StudyAudioPlayer } from "@/components/study/StudyAudioPlayer";
 import { SimpleMarkdown } from "@/components/study/SimpleMarkdown";
-import { usePremiumStudyAccess } from "@/hooks/useEntitlements";
-import { PremiumLimitBadge } from "@/components/entitlements/EnforcementModals";
 
 type TutorMode =
   | "GENERAL"
@@ -202,7 +200,6 @@ function AiTutorContent() {
   const user = useWebAuthStore((s) => s.user);
   const userId = user?.id || "";
   const searchParams = useSearchParams();
-  const { badgeTextFor } = usePremiumStudyAccess();
 
   const [sessions, setSessions] = useState<TutorSession[]>([]);
   const sessionsRef = useRef<TutorSession[]>([]);
@@ -740,9 +737,6 @@ function AiTutorContent() {
             </button>
           ))}
         </div>
-        {badgeTextFor("ask_note") && (
-          <PremiumLimitBadge text={badgeTextFor("ask_note")!} />
-        )}
       </div>
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">

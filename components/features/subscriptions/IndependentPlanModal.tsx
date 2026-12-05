@@ -304,8 +304,13 @@ export function IndependentPlanModal({
         {/* Marketing Feature Bullets */}
         <div>
           <label className="block font-semibold text-slate-600 dark:text-slate-300 mb-1">
-            Mobile Plans Screen Feature Bullets (1 per line)
+            Extra Plan Card Bullets (1 per line)
           </label>
+          <p className="mb-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+            The plan cards (web &amp; mobile) already list the daily limits, the modules above and the yearly saving
+            automatically, so they always match these settings. Add only extra highlights here. Lines that repeat a
+            limit, or mention a module this plan doesn&apos;t include, are hidden.
+          </p>
           <textarea
             rows={4}
             value={featureBulletsText}

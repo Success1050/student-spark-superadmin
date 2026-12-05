@@ -153,7 +153,7 @@ const ADMIN_NAV: PortalNavItem[] = [
   { section: "Academics", href: "/school-admin/academic-calendar", label: "Academic Calendar", shortLabel: "Calendar", icon: CalendarDays },
   { section: "Academics", href: "/school-admin/past-papers", label: "Past Paper Finder", shortLabel: "Past Papers", icon: FileSearch },
   { section: "Operations", href: "/school-admin/elibrary", label: "E-Library & Bookstore", shortLabel: "E-Library", icon: Layers, instModuleKey: "ELIBRARY_MARKETPLACE" },
-  { section: "Operations", href: "/school-admin/arcade", label: "Games Arcade", shortLabel: "Arcade", icon: Gamepad2 },
+  { section: "Operations", href: "/school-admin/arcade", label: "Games Arcade", shortLabel: "Arcade", icon: Gamepad2, instModuleKey: "GAMES_ARCADE" },
   { section: "Operations", href: "/school-admin/live-rankings", label: "Live Rankings", shortLabel: "Rankings", icon: Trophy },
   { section: "Operations", href: "/school-admin/promotions", label: "Class Promotions", shortLabel: "Promotions", icon: ArrowUpRight, instModuleKey: "PROMOTIONS_ENGINE" },
   { section: "Operations", href: "/school-admin/communities", label: "Study Communities", shortLabel: "Communities", icon: Users, instModuleKey: "STUDY_COMMUNITIES" },
@@ -691,7 +691,7 @@ export function WebPortalShell({ children }: { children: React.ReactNode }) {
                       ) : (
                         <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-slate-200/80 dark:bg-slate-800 px-1.5 py-0.5 text-[9px] font-bold text-slate-600 dark:text-slate-300">
                           <Lock className="h-2.5 w-2.5" />
-                          Pro
+                          {isInstitutional ? "Locked" : "Pro"}
                         </span>
                       )
                     )}
