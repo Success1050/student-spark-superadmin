@@ -15,6 +15,7 @@ import {
   Globe2,
   ListChecks,
   Loader2,
+  Lock,
   Mail,
   MapPin,
   Search,
@@ -389,6 +390,9 @@ function OpportunitiesContent() {
     staleTime: 30_000,
   });
   const applyHint = gateHint(applyGates?.opportunity_apply, "apply");
+  /** Out of free applies and credits: locked posts can't be opened (already-unlocked ones still can). */
+  const applyBlocked = applyGates?.opportunity_apply?.allowed === false;
+  const isApplyDisabled = (item: any) => Boolean(applyBlocked && item?.applyLocked);
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const paramId = searchParams.get("id") || searchParams.get("opportunityId");
@@ -778,9 +782,16 @@ function OpportunitiesContent() {
                         <button
                           type="button"
                           onClick={() => handleOpenLink(item)}
-                          className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-indigo-600 py-2 font-bold text-white hover:bg-indigo-500 cursor-pointer"
+                          disabled={isApplyDisabled(item)}
+                          title={isApplyDisabled(item) ? applyGates?.opportunity_apply?.message || "Daily limit reached" : undefined}
+                          className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-indigo-600 py-2 font-bold text-white hover:bg-indigo-500 cursor-pointer disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-600 dark:disabled:bg-slate-700 dark:disabled:text-slate-300"
                         >
-                          {applyTarget.kind === "email" ? (
+                          {isApplyDisabled(item) ? (
+                            <>
+                              <Lock className="h-3.5 w-3.5" />
+                              Limit reached
+                            </>
+                          ) : applyTarget.kind === "email" ? (
                             <>
                               Email
                               <Mail className="h-3.5 w-3.5" />
@@ -1056,7 +1067,22 @@ function OpportunitiesContent() {
 
             {/* Action Buttons */}
             <div className="flex flex-wrap gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
-              {detailApplyTarget.kind !== "none" && (
+              {detailApplyTarget.kind !== "none" && isApplyDisabled(activeOpp) && (
+                <div className="w-full rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-[11px] font-semibold text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
+                  <p className="flex items-center gap-1.5">
+                    <Lock className="h-3.5 w-3.5 shrink-0" />
+                    {applyGates?.opportunity_apply?.message || "You've used today's free applies."}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => router.push("/app/profile?tab=CREDITS")}
+                    className="mt-2 rounded-lg bg-amber-600 px-3 py-1.5 font-bold text-white hover:bg-amber-500 cursor-pointer"
+                  >
+                    Get credits or upgrade
+                  </button>
+                </div>
+              )}
+              {detailApplyTarget.kind !== "none" && !isApplyDisabled(activeOpp) && (
                 <>
                   <button
                     type="button"

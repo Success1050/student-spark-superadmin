@@ -196,6 +196,7 @@ function StudentProfileContent() {
           void queryClient.invalidateQueries({ queryKey: ["web", "credits"] });
           void queryClient.invalidateQueries({ queryKey: ["web", "learning", "access"] });
           void queryClient.invalidateQueries({ queryKey: ["web", "games", "access"] });
+          void queryClient.invalidateQueries({ queryKey: ["web", "gates"] });
         },
         onCancel: () => toast.info("Subscription checkout cancelled."),
       });
@@ -229,6 +230,7 @@ function StudentProfileContent() {
           void queryClient.invalidateQueries({ queryKey: ["web", "credits"] });
           void queryClient.invalidateQueries({ queryKey: ["web", "learning", "access"] });
           void queryClient.invalidateQueries({ queryKey: ["web", "games", "access"] });
+          void queryClient.invalidateQueries({ queryKey: ["web", "gates"] });
         },
       });
     } catch (err) {

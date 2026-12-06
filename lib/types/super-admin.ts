@@ -212,6 +212,20 @@ export interface CreditSettings {
   actions: { key: CreditActionKey; label: string }[];
 }
 
+export interface CreditPurchaseRow {
+  id: string;
+  userId: string;
+  userName: string;
+  userEmail: string;
+  credits: number;
+  amountKobo: number;
+  amountNaira: number;
+  packId: string | null;
+  reference: string | null;
+  note: string | null;
+  createdAt: string;
+}
+
 export interface CreditSummary {
   purchases: number;
   revenueNaira: number;
@@ -219,6 +233,7 @@ export interface CreditSummary {
   creditsSpent: number;
   creditsOutstanding: number;
   spentByAction: { action: string; label: string; credits: number }[];
+  recentPurchases?: CreditPurchaseRow[];
 }
 
 export type IndependentFeatureKey =
@@ -694,6 +709,10 @@ export interface RevenueLedgerResponse {
   summary: {
     totalPlatformRevenueKobo: number;
     subscriptionRevenueKobo: number;
+    institutionSubscriptionRevenueKobo?: number;
+    personalSubscriptionRevenueKobo?: number;
+    sparkCreditsRevenueKobo?: number;
+    sparkCreditsPurchaseCount?: number;
     marketplaceGmvKobo: number;
     marketplacePlatformRevenueKobo: number;
     platformDirectBookRevenueKobo: number;
@@ -702,6 +721,7 @@ export interface RevenueLedgerResponse {
   chartSeries: Array<{
     label: string;
     subscriptionsNaira: number;
+    sparkCreditsNaira?: number;
     marketplaceNaira: number;
     convenienceFeesNaira: number;
   }>;

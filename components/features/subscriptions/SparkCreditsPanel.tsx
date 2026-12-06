@@ -8,7 +8,7 @@ import { creditsApi } from "@/lib/api/super-admin.api";
 import { extractApiError } from "@/lib/api/client";
 import { useCreditSettings, useCreditSummary } from "@/hooks/useSuperAdminQueries";
 import type { CreditActionKey, CreditSettings } from "@/lib/types/super-admin";
-import { formatNaira } from "@/lib/utils/format";
+import { formatDateTime, formatNaira } from "@/lib/utils/format";
 import { confirmDialog } from "@/lib/utils/confirm";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { DataTableSkeleton, ErrorState } from "@/components/ui/DataState";
@@ -106,6 +106,68 @@ export function SparkCreditsPanel() {
               .join(" · ")}
           </p>
         )}
+      </div>
+
+      {/* Recent purchases */}
+      <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
+        <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 px-4 py-3">
+          <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+            Recent Spark Credit Purchases (Last {SUMMARY_DAYS} days)
+          </h3>
+          <span className="text-[11px] font-semibold text-slate-500">
+            {summary ? `${(summary.recentPurchases ?? []).length} shown` : "—"}
+          </span>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[640px] text-left text-xs">
+            <thead className="bg-slate-50 dark:bg-slate-950/60 text-[10px] uppercase text-slate-500">
+              <tr>
+                <th className="px-4 py-2.5">Buyer</th>
+                <th className="px-4 py-2.5">Pack / Note</th>
+                <th className="px-4 py-2.5 text-right">Credits</th>
+                <th className="px-4 py-2.5">Reference</th>
+                <th className="px-4 py-2.5 text-right">Amount</th>
+                <th className="px-4 py-2.5">Date</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+              {(summary?.recentPurchases ?? []).map((tx) => (
+                <tr key={tx.id}>
+                  <td className="px-4 py-2.5">
+                    <div className="font-semibold text-slate-900 dark:text-white">
+                      {tx.userName}
+                    </div>
+                    {tx.userEmail && (
+                      <div className="text-[11px] text-slate-500">{tx.userEmail}</div>
+                    )}
+                  </td>
+                  <td className="px-4 py-2.5 text-slate-700 dark:text-slate-300">
+                    {tx.note || tx.packId || `${tx.credits} credits`}
+                  </td>
+                  <td className="px-4 py-2.5 text-right font-bold tabular-nums text-amber-600 dark:text-amber-400">
+                    +{tx.credits.toLocaleString()} cr
+                  </td>
+                  <td className="px-4 py-2.5 font-mono text-[11px] text-slate-500">
+                    {tx.reference || "—"}
+                  </td>
+                  <td className="px-4 py-2.5 text-right font-bold tabular-nums text-emerald-600">
+                    {formatNaira(tx.amountNaira)}
+                  </td>
+                  <td className="px-4 py-2.5 whitespace-nowrap text-slate-500">
+                    {formatDateTime(tx.createdAt)}
+                  </td>
+                </tr>
+              ))}
+              {!summaryQuery.isLoading && (summary?.recentPurchases ?? []).length === 0 && (
+                <tr>
+                  <td colSpan={6} className="px-4 py-8 text-center text-slate-500">
+                    No credit pack purchases recorded in the last {SUMMARY_DAYS} days yet.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
       </div>
 
       {settingsQuery.isError && !settings ? (
