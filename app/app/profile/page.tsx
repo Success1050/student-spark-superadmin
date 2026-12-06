@@ -170,13 +170,22 @@ function StudentProfileContent() {
         email: user?.email,
         amountKobo: Math.round(Number(amountNaira) * 100),
         reference,
+        // Lets the server activate the plan from Paystack's webhook if the tab closes before verifying.
+        metadata: { purpose: "personal_plan", userId, planCode: planKey, billingCycle },
         onSuccess: async (ref) => {
-          await walletAndPlansApi.verifyPlanPaystack({
-            reference: ref,
-            userId,
-            planType: planKey,
-            billingCycle,
-          });
+          try {
+            await walletAndPlansApi.verifyPlanPaystack({
+              reference: ref,
+              userId,
+              planType: planKey,
+              billingCycle,
+            });
+          } catch (err) {
+            toast.error(
+              `${extractWebApiError(err)} If you were charged, your plan will activate shortly. Reference: ${ref}`,
+            );
+            return;
+          }
           updateUser({ plan: planKey });
           const nextSnap = await webAuthApi.getEntitlements().catch(() => null);
           if (nextSnap) setEntitlements(nextSnap);
@@ -202,11 +211,19 @@ function StudentProfileContent() {
         email: user?.email,
         amountKobo: pack.priceKobo || pack.priceNaira * 100,
         reference,
+        metadata: { purpose: "spark_credits", userId, packId: pack.id },
         onSuccess: async (ref) => {
-          await walletAndPlansApi.verifyCreditPurchase({
-            reference: ref,
-            packId: pack.id,
-          });
+          try {
+            await walletAndPlansApi.verifyCreditPurchase({
+              reference: ref,
+              packId: pack.id,
+            });
+          } catch (err) {
+            toast.error(
+              `${extractWebApiError(err)} If you were charged, your credits will be added shortly. Reference: ${ref}`,
+            );
+            return;
+          }
           toast.success(`${pack.credits} Spark Credits added!`);
           await refetchWallet();
           void queryClient.invalidateQueries({ queryKey: ["web", "credits"] });
