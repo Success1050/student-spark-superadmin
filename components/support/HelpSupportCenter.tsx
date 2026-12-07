@@ -9,6 +9,7 @@ import { supportApi, type SupportTicket } from "@/lib/api/support.api";
 import { PortalPageHeader } from "@/components/ui/PortalPageHeader";
 import { ModalDialog } from "@/components/ui/ModalDialog";
 import { TicketForm, TicketListItem, TicketThread } from "./SupportUi";
+import { openHelp } from "@/components/help/HelpCenter";
 
 const uploadImage = async (file: File) => (await supportApi.uploadImage(file)).url;
 
@@ -118,7 +119,9 @@ export function HelpSupportCenter({
             <div className="border-t border-slate-200 dark:border-slate-800 pt-2 text-[11px] text-slate-400 flex flex-wrap gap-2">
               <Link href="/support" className="hover:underline">FAQs</Link>
               <span>·</span>
-              <Link href="/guide" className="hover:underline">Guide</Link>
+              <button type="button" onClick={() => openHelp("all")} className="font-bold text-indigo-600 hover:underline cursor-pointer">
+                Step-by-step guides
+              </button>
               {extraLinks}
             </div>
           </div>
