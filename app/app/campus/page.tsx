@@ -56,6 +56,7 @@ function CampusHubContent() {
   // Attendance PIN & filters
   const [pinInput, setPinInput] = useState("");
   const [attSubjectFilter, setAttSubjectFilter] = useState("");
+  const [attTermId, setAttTermId] = useState<string>("");
   const [checkingIn, setCheckingIn] = useState(false);
 
   // Results term selector
@@ -91,14 +92,16 @@ function CampusHubContent() {
   const [rankingScope, setRankingScope] = useState<"CLASS" | "SCHOOL">("CLASS");
 
   const { data: attendance, refetch: refetchAttendance } = useQuery({
-    queryKey: ["web", "campus", "attendance"],
-    queryFn: () => campusApi.myAttendance(),
+    queryKey: ["web", "campus", "attendance", attTermId || "current"],
+    queryFn: () => campusApi.myAttendance(attTermId || undefined),
+    placeholderData: (prev) => prev,
     enabled: Boolean(schoolId) && tab === "ATTENDANCE",
   });
 
   const { data: grades } = useQuery({
-    queryKey: ["web", "campus", "grades"],
-    queryFn: () => campusApi.myGrades(),
+    queryKey: ["web", "campus", "grades", selectedTermId || "latest"],
+    queryFn: () => campusApi.myGrades(selectedTermId || undefined),
+    placeholderData: (prev) => prev,
     enabled: Boolean(schoolId) && tab === "RESULTS",
   });
 
@@ -231,6 +234,24 @@ function CampusHubContent() {
                 <p className="font-bold uppercase tracking-wider text-slate-400">
                   Attendance Breakdown
                 </p>
+                {(attendance?.terms || []).length > 0 && (
+                  <select
+                    value={attTermId}
+                    onChange={(e) => {
+                      setAttTermId(e.target.value);
+                      setAttSubjectFilter("");
+                    }}
+                    aria-label="Session and term"
+                    className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1.5 font-semibold"
+                  >
+                    <option value="">All terms so far</option>
+                    {(attendance?.terms || []).map((t: any) => (
+                      <option key={t.id} value={t.id}>
+                        {t.sessionName} · {t.name}
+                      </option>
+                    ))}
+                  </select>
+                )}
                 {(attendance?.subjects || []).length > 0 && (
                   <select
                     value={attSubjectFilter}
@@ -302,17 +323,17 @@ function CampusHubContent() {
                   </div>
                 ))}
 
-              {(attendance?.recentLogs || attendance?.records || []).length > 0 && (
+              {(attendance?.recentRecords || attendance?.recentLogs || attendance?.records || []).length > 0 && (
                 <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-2 text-xs">
                   <p className="font-bold text-slate-500 uppercase tracking-wider text-[10px]">
                     Recent Roll-Call Logs
                   </p>
                   <div className="space-y-1.5 max-h-44 overflow-y-auto">
-                    {(attendance?.recentLogs || attendance?.records || []).slice(0, 12).map((rec: any, i: number) => (
+                    {(attendance?.recentRecords || attendance?.recentLogs || attendance?.records || []).slice(0, 12).map((rec: any, i: number) => (
                       <div key={rec.id || i} className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-1.5 last:border-0">
                         <span className="font-semibold">{rec.subjectName || rec.courseCode || "Class Session"}</span>
                         <span className="text-slate-400">
-                          {rec.date ? new Date(rec.date).toLocaleDateString() : ""} ·{" "}
+                          {rec.sessionDate || rec.date ? new Date(rec.sessionDate || rec.date).toLocaleDateString() : ""} ·{" "}
                           <strong className={rec.status === "PRESENT" ? "text-emerald-600" : "text-rose-500"}>
                             {rec.status}
                           </strong>
@@ -328,14 +349,17 @@ function CampusHubContent() {
       )}
 
       {tab === "RESULTS" && (() => {
-        const availableTerms: any[] = grades?.terms || grades?.reportCards || [];
-        const selectedCard =
-          availableTerms.find((t: any) => (t.termId || t.id) === selectedTermId) ||
-          null;
-        const activeRc = selectedCard || grades?.currentReportCard || {};
-        const activeTermObj = selectedCard?.term || grades?.term || { name: "Current Term", sessionName: "" };
+        // The student's own published terms (history). Picking one reloads
+        // that term's results from the server.
+        const availableTerms: any[] = (grades?.publishedCards || []).map((rc: any) => ({
+          id: rc.termId,
+          name: rc.term?.name,
+          term: { name: rc.term?.name, sessionName: rc.term?.session?.name || "" },
+          className: rc.schoolClass?.name,
+        }));
+        const activeRc = grades?.currentReportCard || {};
+        const activeTermObj = grades?.term || { name: "Current Term", sessionName: "" };
         const sGradesList: any[] =
-          selectedCard?.subjectGrades ||
           grades?.subjectGrades ||
           grades?.subjects ||
           grades?.grades ||
@@ -357,16 +381,17 @@ function CampusHubContent() {
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              {availableTerms.length > 1 && (
+              {availableTerms.length > 0 && (
                 <select
                   value={selectedTermId}
                   onChange={(e) => setSelectedTermId(e.target.value)}
                   className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-xs font-bold"
                 >
-                  <option value="">Latest Published Term</option>
+                  <option value="">Current term</option>
                   {availableTerms.map((t: any) => (
                     <option key={t.termId || t.id} value={t.termId || t.id}>
                       {t.term?.name || t.name} {t.term?.sessionName ? `(${t.term.sessionName})` : ""}
+                      {t.className ? ` · ${t.className}` : ""}
                     </option>
                   ))}
                 </select>

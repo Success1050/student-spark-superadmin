@@ -12,19 +12,50 @@ import { DataTableSkeleton } from "@/components/ui/DataState";
 import { ReportCardPreviewModal } from "@/components/grading/ReportCardPreviewModal";
 import type { StudentReportCardPayload } from "@/lib/utils/report-card-html";
 import { StudentFeesWorkspace } from "@/components/finance/StudentFeesWorkspace";
+import { campusApi } from "@/lib/api/student-social-campus.api";
 
 export default function ParentWardDetailPage() {
   const { id } = useParams<{ id: string }>();
   const [tab, setTab] = useState<"REPORT" | "FEES">("REPORT");
   const [previewReportCard, setPreviewReportCard] = useState<StudentReportCardPayload | null>(null);
 
-  const { data: report, isLoading, refetch } = useQuery({
+  // "" = current term (from the ward dossier); otherwise a past published term.
+  const [historyTermId, setHistoryTermId] = useState("");
+
+  const { data: currentReport, isLoading, refetch } = useQuery({
     queryKey: ["web", "parent", "ward-report", id],
     queryFn: () => parentPortalApi.childReport(id),
     enabled: Boolean(id),
   });
 
+  // The child's published results history (terms list + the chosen past term).
+  const { data: history } = useQuery({
+    queryKey: ["web", "parent", "ward-grades", id, historyTermId || "current"],
+    queryFn: () => campusApi.myGrades(historyTermId || undefined, id),
+    enabled: Boolean(id),
+    placeholderData: (prev) => prev,
+  });
+
   if (isLoading) return <DataTableSkeleton rows={6} />;
+
+  const pastTerms: any[] = history?.publishedCards || [];
+  const viewingPast = Boolean(historyTermId && history);
+  const report: any = viewingPast
+    ? {
+        ...currentReport,
+        ...history,
+        student: { ...currentReport?.student, ...history?.student },
+        overallAverage: history?.currentReportCard?.overallAverage ?? 0,
+        attendancePercent: history?.currentReportCard?.attendancePercent ?? 0,
+        schoolClass: history?.currentReportCard?.schoolClass
+          ? {
+              name: history.currentReportCard.schoolClass.name,
+              totalStudents: history?.classTotalStudents || 0,
+            }
+          : undefined,
+        invoices: currentReport?.invoices,
+      }
+    : currentReport;
 
   const grades = report?.grades || report?.subjectGrades || [];
   const invoices = report?.invoices || [];
@@ -101,6 +132,26 @@ export default function ParentWardDetailPage() {
         <KpiCard title="Current Average" value={`${report?.overallAverage ?? 0}%`} icon={GraduationCap} accent="indigo" />
         <KpiCard title="Pending Invoices" value={invoices.filter((i: any) => i.status !== "PAID").length} icon={CreditCard} accent="rose" />
       </div>
+
+      {pastTerms.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="text-xs font-bold text-slate-500">Results for:</label>
+          <select
+            value={historyTermId}
+            onChange={(e) => setHistoryTermId(e.target.value)}
+            className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs font-bold"
+          >
+            <option value="">Current term</option>
+            {pastTerms.map((rc: any) => (
+              <option key={rc.termId} value={rc.termId}>
+                {rc.term?.session?.name ? `${rc.term.session.name} · ` : ""}
+                {rc.term?.name}
+                {rc.schoolClass?.name ? ` · ${rc.schoolClass.name}` : ""}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
 
       <div className="flex gap-2">
         <button type="button" onClick={() => setTab("REPORT")} className={`rounded-xl px-4 py-2 text-xs font-bold cursor-pointer ${tab === "REPORT" ? "bg-indigo-600 text-white" : "border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900"}`}>

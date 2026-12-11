@@ -165,7 +165,10 @@ export default function SchoolAdminStudentDetailPage() {
   const termsList: any[] = record?.terms || [];
 
   const handleOpenReportCard = async () => {
-    const clsId = record?.student?.classId || directoryStudent?.schoolClass?.id;
+    const clsId =
+      record?.student?.termClassId ||
+      record?.student?.classId ||
+      directoryStudent?.schoolClass?.id;
     if (!clsId || !studentUserId) {
       toast.error("Student must be assigned to a class to view the official report card.");
       return;

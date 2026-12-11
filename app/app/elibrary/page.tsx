@@ -404,8 +404,15 @@ function ELibraryContent() {
         email: user?.email,
         amountKobo: Number(init.priceKobo || book.priceKobo || 0),
         reference: init.paystackReference,
+        // Lets the server unlock the book from Paystack's webhook if the tab closes before confirming.
+        metadata: { purpose: "book_purchase", itemId: book.id, buyerId: userId },
         onSuccess: async (ref) => {
-          await elibraryApi.verifyPurchase(book.id, ref, userId);
+          try {
+            await elibraryApi.verifyPurchase(book.id, ref, userId);
+          } catch (err) {
+            toast.error(`${extractWebApiError(err)} If you were charged, the book will unlock shortly. Reference: ${ref}`);
+            return;
+          }
           toast.success("Book unlocked!");
           await queryClient.invalidateQueries({ queryKey: ["web", "elibrary"] });
           await openBookReader(book);

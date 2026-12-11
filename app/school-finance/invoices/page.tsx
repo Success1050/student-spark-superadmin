@@ -62,7 +62,7 @@ function escapeHtml(value: unknown): string {
     .replace(/'/g, "&#39;");
 }
 
-function openClassPaymentReportWindow(report: any) {
+function openClassPaymentReportWindow(report: any, periodLabel?: string) {
   const isPaid = report.paymentStatus === "PAID";
   const isHalf = report.paymentStatus === "PARTIALLY_PAID";
   const statusTitle = isPaid
@@ -126,6 +126,7 @@ function openClassPaymentReportWindow(report: any) {
     <div>
       <div class="school">${escapeHtml(schoolName)}</div>
       <div class="sub">${escapeHtml(report.schoolClass?.name)} — ${escapeHtml(statusTitle)}</div>
+      ${periodLabel ? `<div class="sub">${escapeHtml(periodLabel)}</div>` : ""}
     </div>
     <div class="badge">${isPaid ? "FULLY PAID" : isHalf ? "HALF PAID" : "UNPAID"}</div>
   </div>
@@ -161,6 +162,10 @@ export default function SchoolFinanceInvoicesPage() {
   const [invoiceDateTo, setInvoiceDateTo] = useState("");
   const [showPdfPanel, setShowPdfPanel] = useState(true);
   const [exportingPdfKey, setExportingPdfKey] = useState<string | null>(null);
+
+  // Session / term filter (shared by invoices, receipts and the class PDF lists)
+  const [sessionId, setSessionId] = useState("ALL");
+  const [termId, setTermId] = useState("ALL");
 
   // Receipts filters
   const [receiptSearch, setReceiptSearch] = useState("");
@@ -198,10 +203,14 @@ export default function SchoolFinanceInvoicesPage() {
       invoiceClassId,
       invoiceDateFrom,
       invoiceDateTo,
+      sessionId,
+      termId,
     ],
     queryFn: () =>
       schoolFinanceApi.invoices({
         search: invoiceSearch.trim() || undefined,
+        sessionId: sessionId === "ALL" ? undefined : sessionId,
+        termId: termId === "ALL" ? undefined : termId,
         status: invoiceStatus === "ALL" ? undefined : invoiceStatus,
         classId: invoiceClassId === "ALL" ? undefined : invoiceClassId,
         paidDateFrom: invoiceDateFrom || undefined,
@@ -224,10 +233,14 @@ export default function SchoolFinanceInvoicesPage() {
       receiptClassId,
       receiptDateFrom,
       receiptDateTo,
+      sessionId,
+      termId,
     ],
     queryFn: () =>
       schoolFinanceApi.receipts({
         search: receiptSearch.trim() || undefined,
+        sessionId: sessionId === "ALL" ? undefined : sessionId,
+        termId: termId === "ALL" ? undefined : termId,
         channel: receiptChannel === "ALL" ? undefined : receiptChannel,
         classId: receiptClassId === "ALL" ? undefined : receiptClassId,
         paidDateFrom: receiptDateFrom || undefined,
@@ -254,6 +267,50 @@ export default function SchoolFinanceInvoicesPage() {
   const invoices: any[] = invoicesRes?.invoices || [];
   const receipts: any[] = receiptsRes?.receipts || [];
   const classesList: any[] = configOptions?.classes || [];
+  const sessionsList: any[] = configOptions?.sessions || [];
+  const selectedSession = sessionsList.find((ss: any) => ss.id === sessionId) || null;
+  const termsList: any[] = selectedSession?.terms || [];
+  const selectedTerm = termsList.find((t: any) => t.id === termId) || null;
+  const periodLabel = selectedSession
+    ? `${selectedSession.name} session${selectedTerm ? ` · ${selectedTerm.name}` : " · All terms"}`
+    : "";
+
+  const sessionTermSelects = (
+    <>
+      <select
+        value={sessionId}
+        onChange={(e) => {
+          setSessionId(e.target.value);
+          setTermId("ALL");
+        }}
+        title="School session"
+        className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 font-semibold"
+      >
+        <option value="ALL">All sessions</option>
+        {sessionsList.map((ss: any) => (
+          <option key={ss.id} value={ss.id}>
+            {ss.name}
+            {ss.isCurrent ? " (current)" : ""}
+          </option>
+        ))}
+      </select>
+      <select
+        value={termId}
+        onChange={(e) => setTermId(e.target.value)}
+        disabled={!selectedSession}
+        title={selectedSession ? "Term" : "Pick a session first"}
+        className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 font-semibold disabled:opacity-60"
+      >
+        <option value="ALL">{selectedSession ? "All terms" : "All terms (pick a session first)"}</option>
+        {termsList.map((t: any) => (
+          <option key={t.id} value={t.id}>
+            {t.name}
+            {t.isCurrent ? " (current)" : ""}
+          </option>
+        ))}
+      </select>
+    </>
+  );
 
   const handleExportClassPdf = async (
     classId: string,
@@ -269,12 +326,14 @@ export default function SchoolFinanceInvoicesPage() {
         paidDateFrom: paymentStatus === "UNPAID" ? undefined : invoiceDateFrom || undefined,
         paidDateTo: paymentStatus === "UNPAID" ? undefined : invoiceDateTo || undefined,
         search: invoiceSearch.trim() || undefined,
+        sessionId: sessionId === "ALL" ? undefined : sessionId,
+        termId: termId === "ALL" ? undefined : termId,
       });
       if (!report?.rows?.length) {
         toast.info(`No matching ${paymentStatus.toLowerCase().replace("_", " ")} students found in ${className}.`);
         return;
       }
-      openClassPaymentReportWindow(report);
+      openClassPaymentReportWindow(report, periodLabel);
     } catch (err) {
       toast.error(extractWebApiError(err));
     } finally {
@@ -411,6 +470,7 @@ export default function SchoolFinanceInvoicesPage() {
                   </option>
                 ))}
               </select>
+              {sessionTermSelects}
               <div className="flex items-center gap-1.5">
                 <Calendar className="h-4 w-4 text-slate-400 shrink-0" />
                 <input
@@ -543,7 +603,7 @@ export default function SchoolFinanceInvoicesPage() {
               <p className="p-6 text-slate-500">Loading student invoices...</p>
             ) : invoices.length === 0 ? (
               <p className="p-8 text-center text-slate-500">
-                No invoices match your class, payment status, date paid, or search filters.
+                No invoices match your filters (session, term, class, payment status, date paid or search).
               </p>
             ) : (
               <div className="overflow-x-auto">
@@ -675,6 +735,7 @@ export default function SchoolFinanceInvoicesPage() {
                   </option>
                 ))}
               </select>
+              {sessionTermSelects}
               <div className="flex items-center gap-1.5">
                 <Calendar className="h-4 w-4 text-slate-400 shrink-0" />
                 <input
@@ -732,7 +793,7 @@ export default function SchoolFinanceInvoicesPage() {
             <p className="text-slate-500">Loading transaction receipts...</p>
           ) : receipts.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 p-8 text-center text-slate-500">
-              No transaction receipts match your class, channel, date paid, or search filters.
+              No receipts match your filters (session, term, class, channel, date paid or search).
             </div>
           ) : (
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">

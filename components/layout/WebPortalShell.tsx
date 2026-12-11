@@ -155,6 +155,7 @@ const ADMIN_NAV: PortalNavItem[] = [
   { section: "Academics", href: "/school-admin/sessions", label: "Sessions & Terms", shortLabel: "Sessions", icon: Calendar },
   { section: "Academics", href: "/school-admin/session-stats", label: "Session Analytics", shortLabel: "Stats", icon: BarChart3 },
   { section: "Academics", href: "/school-admin/broadsheet", label: "Terminal Broadsheet", shortLabel: "Broadsheet", icon: FileSpreadsheet, instModuleKey: "AUTO_GRADING_REPORT_CARDS" },
+  { section: "Academics", href: "/school-admin/lesson-notes", label: "Lesson Notes History", shortLabel: "Lesson Notes", icon: BookOpen, instModuleKey: "CLASS_NOTES" },
   { section: "Academics", href: "/school-admin/grading-settings", label: "Grading & Traits Config", shortLabel: "Grading", icon: SlidersHorizontal, instModuleKey: "AUTO_GRADING_REPORT_CARDS" },
   { section: "Academics", href: "/school-admin/academic-calendar", label: "Academic Calendar", shortLabel: "Calendar", icon: CalendarDays },
   { section: "Academics", href: "/school-admin/past-papers", label: "Past Paper Finder", shortLabel: "Past Papers", icon: FileSearch },

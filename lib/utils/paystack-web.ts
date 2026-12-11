@@ -24,8 +24,9 @@ export async function launchPaystackCheckout(options: {
 }) {
   // Server-provided key first (fees, e-library), then the Vercel setting, then the live PUBLIC
   // key (safe to ship; the secret key stays on the server) so checkout never falls into test mode.
+  const serverKey = options.key && !/sample|placeholder/i.test(options.key) ? options.key : "";
   const publicKey =
-    options.key ||
+    serverKey ||
     process.env.NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY ||
     "pk_live_a66073f5a712891f8538c7d1c7b2da289b520b34";
 

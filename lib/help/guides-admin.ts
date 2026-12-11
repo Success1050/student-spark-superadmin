@@ -165,9 +165,11 @@ export const ADMIN_GUIDES: HelpGuide[] = [
     notes: [
       "Teachers must enter scores first. Results stay hidden from students until you publish.",
       "You can unpublish a class if you need to make corrections.",
-      "You can look at past terms by choosing them from the term list.",
+      "Results history: pick a past session and term (for example 2017/2018 · First Term) and the class. You will see the students who were in that class at that time, even if they have moved up since.",
+      "Open any student in the list to see that term's full report card and download it.",
+      "A student's record page also has term buttons, so you can open their report card for any past term.",
     ],
-    keywords: ["broadsheet", "results", "report card", "publish results", "remarks", "position", "scores"],
+    keywords: ["broadsheet", "results", "report card", "publish results", "remarks", "position", "scores", "history", "past results", "old results", "session"],
   },
   {
     id: "admin-grading-settings",
@@ -233,6 +235,27 @@ export const ADMIN_GUIDES: HelpGuide[] = [
       "Open Who joined from here to see new students and teachers.",
     ],
     keywords: ["analytics", "statistics", "pass rate", "performance", "report", "school average"],
+  },
+  {
+    id: "admin-lesson-notes",
+    title: "Lesson Notes History",
+    area: "Academics & Results",
+    audiences: ["school_admin"],
+    web: ["/school-admin/lesson-notes"],
+    app: ["/schoolAdmin/lessonNotes"],
+    what: "A list of every lesson note your teachers have shared, from this term and past terms.",
+    why: "Check that teachers are sharing notes, see what was taught, and print a note when you need a copy.",
+    steps: [
+      "Open Lesson Notes History.",
+      "Pick a session and term, or leave it on All terms.",
+      "Narrow it down by class, subject or teacher, or search by title.",
+      "Tap a note to read it. Tap Print to print it.",
+    ],
+    notes: [
+      "This page is view only. Only the teacher can change or delete a note.",
+      "The term filter uses the date the note was shared. Set start and end dates for each term in Sessions & Terms, or all notes will show.",
+    ],
+    keywords: ["lesson notes", "notes history", "teacher notes", "past notes", "print note", "term"],
   },
   {
     id: "admin-past-papers",

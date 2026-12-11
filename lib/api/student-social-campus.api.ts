@@ -273,10 +273,21 @@ export const elibraryApi = {
 /* -------------------------------------------------------------------------- */
 
 export const campusApi = {
-  myAttendance: () => webApiClient.get<any>("/attendance/student/me"),
+  /** Own attendance; pass `termId` to see a past term. */
+  myAttendance: (termId?: string) =>
+    webApiClient.get<any>(
+      `/attendance/student/me${termId ? `?termId=${encodeURIComponent(termId)}` : ""}`,
+    ),
   checkInPin: (pinCode: string, subjectId?: string) =>
     webApiClient.post<any>("/attendance/check-in", { pinCode, subjectId }),
-  myGrades: () => webApiClient.get<any>("/assessments-grading/student/my-grades"),
+  /** Own results; parents pass a linked child's `studentId`. */
+  myGrades: (termId?: string, studentId?: string) => {
+    const params = new URLSearchParams();
+    if (termId) params.append("termId", termId);
+    if (studentId) params.append("studentId", studentId);
+    const qs = params.toString();
+    return webApiClient.get<any>(`/assessments-grading/student/my-grades${qs ? `?${qs}` : ""}`);
+  },
   liveRankings: (schoolId: string) =>
     webApiClient.get<any>(`/assessments-grading/schools/${schoolId}/live-rankings`),
   calendar: (schoolId: string) =>

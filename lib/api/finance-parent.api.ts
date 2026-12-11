@@ -18,6 +18,8 @@ export const schoolFinanceApi = {
     search?: string;
     classId?: string;
     feeStructureId?: string;
+    termId?: string;
+    sessionId?: string;
     paidDateFrom?: string;
     paidDateTo?: string;
     page?: number;
@@ -28,6 +30,8 @@ export const schoolFinanceApi = {
     if (params?.search) q.set("search", params.search);
     if (params?.classId && params.classId !== "ALL") q.set("classId", params.classId);
     if (params?.feeStructureId) q.set("feeStructureId", params.feeStructureId);
+    if (params?.termId) q.set("termId", params.termId);
+    if (params?.sessionId) q.set("sessionId", params.sessionId);
     if (params?.paidDateFrom) q.set("paidDateFrom", params.paidDateFrom);
     if (params?.paidDateTo) q.set("paidDateTo", params.paidDateTo);
     if (params?.page) q.set("page", String(params.page));
@@ -42,6 +46,8 @@ export const schoolFinanceApi = {
     search?: string;
     channel?: string;
     classId?: string;
+    termId?: string;
+    sessionId?: string;
     paidDateFrom?: string;
     paidDateTo?: string;
     page?: number;
@@ -51,6 +57,8 @@ export const schoolFinanceApi = {
     if (params?.search) q.set("search", params.search);
     if (params?.channel && params.channel !== "ALL") q.set("channel", params.channel);
     if (params?.classId && params.classId !== "ALL") q.set("classId", params.classId);
+    if (params?.termId) q.set("termId", params.termId);
+    if (params?.sessionId) q.set("sessionId", params.sessionId);
     if (params?.paidDateFrom) q.set("paidDateFrom", params.paidDateFrom);
     if (params?.paidDateTo) q.set("paidDateTo", params.paidDateTo);
     if (params?.page) q.set("page", String(params.page));
@@ -68,10 +76,14 @@ export const schoolFinanceApi = {
       paidDateFrom?: string;
       paidDateTo?: string;
       search?: string;
+      termId?: string;
+      sessionId?: string;
     },
   ) => {
     const q = new URLSearchParams();
     q.set("paymentStatus", params.paymentStatus);
+    if (params.termId) q.set("termId", params.termId);
+    if (params.sessionId) q.set("sessionId", params.sessionId);
     if (params.paidDateFrom) q.set("paidDateFrom", params.paidDateFrom);
     if (params.paidDateTo) q.set("paidDateTo", params.paidDateTo);
     if (params.search) q.set("search", params.search);

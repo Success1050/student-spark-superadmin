@@ -46,6 +46,7 @@ const PATH_AREAS: Array<[string, string[]]> = [
   ["/school-admin/broadsheet", ["RESULTS"]],
   ["/school-admin/grading-settings", ["RESULTS"]],
   ["/school-admin/promotions", ["RESULTS"]],
+  ["/school-admin/lesson-notes", ["RESULTS"]],
   ["/school-admin/broadcasts", ["COMMUNICATION", "STUDENTS"]],
   ["/school-admin/vacancies", ["VACANCIES"]],
   ["/school-admin/support-tickets", ["SUPPORT_TICKETS"]],

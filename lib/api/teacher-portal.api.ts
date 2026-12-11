@@ -132,6 +132,16 @@ export const teacherPortalApi = {
   // Notes, Schemes of Work & Royalties
   notes: (subjectId?: string) =>
     webApiClient.get<any[]>(`/teacher/notes${subjectId ? `?subjectId=${encodeURIComponent(subjectId)}` : ""}`),
+  /** Notes with an optional term/session filter (by date the note was shared). */
+  notesWithMeta: (filters: { subjectId?: string; termId?: string; sessionId?: string }) => {
+    const q = new URLSearchParams({ withMeta: "1" });
+    if (filters.subjectId) q.set("subjectId", filters.subjectId);
+    if (filters.termId) q.set("termId", filters.termId);
+    if (filters.sessionId) q.set("sessionId", filters.sessionId);
+    return webApiClient.get<{ notes: any[]; termFilterApplied: boolean; termFilterIgnored: boolean }>(
+      `/teacher/notes?${q.toString()}`,
+    );
+  },
   generateNoteDraft: (body: {
     subjectId: string;
     topic: string;

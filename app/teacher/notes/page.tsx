@@ -27,6 +27,7 @@ import {
 import { useWebAuthStore } from "@/store/web-auth.store";
 import { isTertiaryInstitution } from "@/lib/auth/role-routing";
 import { teacherPortalApi } from "@/lib/api/teacher-portal.api";
+import { schoolAdminPortalApi } from "@/lib/api/school-admin.api";
 import { extractWebApiError } from "@/lib/api/web-client";
 import { promptDialog } from "@/lib/utils/confirm";
 import { PortalPageHeader } from "@/components/ui/PortalPageHeader";
@@ -111,6 +112,8 @@ export default function TeacherNotesAndSchemePage() {
 
   const [tab, setTab] = useState<"NOTES" | "SCHEME" | "ROYALTIES">("NOTES");
   const [filterSubjectId, setFilterSubjectId] = useState<string>("ALL");
+  // "ALL" or "term:<id>" / "session:<id>" (filters by the date the note was shared)
+  const [filterTermKey, setFilterTermKey] = useState<string>("ALL");
 
   // Create / Edit Lesson Note Modal
   const [createOpen, setCreateOpen] = useState(false);
@@ -197,11 +200,35 @@ export default function TeacherNotesAndSchemePage() {
     );
   }, [rawCourses, rawClasses]);
 
-  const { data: notes = [], refetch: refetchNotes } = useQuery({
+  const { data: termsRes } = useQuery({
+    queryKey: ["web", "teacher", "terms", user?.schoolId],
+    queryFn: () => schoolAdminPortalApi.terms(String(user?.schoolId)),
+    enabled: Boolean(user?.schoolId),
+    staleTime: 5 * 60_000,
+  });
+  const termSessions: any[] = termsRes?.sessions || [];
+
+  // Unfiltered by term: the Scheme tab links weeks to these notes, so it must see every note.
+  const { data: notes = [], refetch: refetchAllNotes } = useQuery({
     queryKey: ["web", "teacher", "notes", filterSubjectId],
     queryFn: () =>
       teacherPortalApi.notes(filterSubjectId === "ALL" ? undefined : filterSubjectId),
   });
+  // Term-filtered list, only for the Notes tab.
+  const { data: notesRes, refetch: refetchTermNotes } = useQuery({
+    queryKey: ["web", "teacher", "notes", filterSubjectId, filterTermKey],
+    queryFn: () =>
+      teacherPortalApi.notesWithMeta({
+        subjectId: filterSubjectId === "ALL" ? undefined : filterSubjectId,
+        termId: filterTermKey.startsWith("term:") ? filterTermKey.slice(5) : undefined,
+        sessionId: filterTermKey.startsWith("session:") ? filterTermKey.slice(8) : undefined,
+      }),
+    enabled: filterTermKey !== "ALL",
+  });
+  const shownNotes: any[] = filterTermKey === "ALL" ? notes : notesRes?.notes || [];
+  const refetchNotes = async () => {
+    await Promise.all([refetchAllNotes(), filterTermKey !== "ALL" ? refetchTermNotes() : Promise.resolve()]);
+  };
 
   const { data: schemes = [], refetch: refetchSchemes } = useQuery({
     queryKey: ["web", "teacher", "schemes"],
@@ -646,18 +673,44 @@ export default function TeacherNotesAndSchemePage() {
                 </option>
               ))}
             </select>
+            <select
+              value={filterTermKey}
+              onChange={(e) => setFilterTermKey(e.target.value)}
+              className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 font-bold"
+              aria-label="Session and term"
+            >
+              <option value="ALL">All terms</option>
+              {termSessions.map((sess: any) => (
+                <optgroup key={sess.id} label={sess.name}>
+                  <option value={`session:${sess.id}`}>{sess.name} · Whole session</option>
+                  {(sess.terms || []).map((t: any) => (
+                    <option key={t.id} value={`term:${t.id}`}>
+                      {sess.name} · {t.name}
+                      {t.isCurrent ? " (current)" : ""}
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
+            </select>
           </div>
+          {notesRes?.termFilterIgnored ? (
+            <p className="rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900 px-3 py-2 text-[11px] font-semibold text-amber-800 dark:text-amber-300">
+              This term has no start and end dates yet, so all notes are shown. Ask your school admin to set the term dates.
+            </p>
+          ) : null}
 
-          {notes.length === 0 ? (
+          {shownNotes.length === 0 ? (
             <div className="rounded-3xl border border-dashed border-slate-300 dark:border-slate-700 p-10 text-center text-xs text-slate-500 space-y-3">
               <BookOpen className="mx-auto h-9 w-9 text-indigo-400" />
               <p>
-                No lesson notes shared yet. Create a note or upload your Term Scheme of Work to generate all weekly notes in one click!
+                {filterTermKey !== "ALL"
+                  ? "No lesson notes were shared in this term."
+                  : "No lesson notes shared yet. Create a note or upload your Term Scheme of Work to generate all weekly notes in one click!"}
               </p>
             </div>
           ) : (
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3 text-xs">
-              {notes.map((n: any) => (
+              {shownNotes.map((n: any) => (
                 <div
                   key={n.id}
                   className="rounded-2xl border border-slate-200/80 dark:border-slate-800/80 bg-white dark:bg-slate-900 p-5 space-y-3 shadow-xs flex flex-col justify-between"

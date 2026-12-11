@@ -61,12 +61,14 @@ export const PARENT_GUIDES: HelpGuide[] = [
       "Web: open the Academic Grades tab. App: open the Grades & PDF tab.",
       "Read each subject's total score, grade and teacher remark.",
       "To keep a copy, tap Print Official Report (web) or Download PDF (app).",
+      "For an older term, choose it in Results for (web) or tap Past terms (app).",
     ],
     notes: [
       "Scores only appear after the school records them.",
+      "Past terms show only results the school has published.",
       "The Overview tab on the app also shows attendance and average score.",
     ],
-    keywords: ["results", "report card", "grades", "scores", "print report", "performance"],
+    keywords: ["results", "report card", "grades", "scores", "print report", "performance", "past terms", "history"],
   },
   {
     id: "parent-pay-fees",

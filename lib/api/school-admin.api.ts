@@ -174,6 +174,36 @@ export const schoolAdminPortalApi = {
   removeMemberAvatar: (schoolId: string, userId: string) =>
     webApiClient.delete<any>(`/schools/${encodeURIComponent(schoolId)}/members/${encodeURIComponent(userId)}/avatar`),
 
+  // Lesson notes history (read-only)
+  lessonNotes: (
+    schoolId: string,
+    filters: {
+      classId?: string;
+      subjectId?: string;
+      teacherId?: string;
+      termId?: string;
+      sessionId?: string;
+      search?: string;
+      take?: number;
+      skip?: number;
+    },
+  ) => {
+    const q = new URLSearchParams();
+    Object.entries(filters).forEach(([k, v]) => {
+      if (v !== undefined && v !== null && String(v) !== "") q.set(k, String(v));
+    });
+    return webApiClient.get<{
+      items: any[];
+      total: number;
+      take: number;
+      skip: number;
+      termFilterApplied: boolean;
+      termFilterIgnored: boolean;
+    }>(`/schools/${encodeURIComponent(schoolId)}/lesson-notes${q.toString() ? `?${q.toString()}` : ""}`);
+  },
+  lessonNote: (schoolId: string, noteId: string) =>
+    webApiClient.get<any>(`/schools/${encodeURIComponent(schoolId)}/lesson-notes/${encodeURIComponent(noteId)}`),
+
   // Sessions, Terms, Analytics, Broadsheet, Grading Settings, Calendar, Rankings
   terms: (schoolId: string) =>
     webApiClient.get<any>(`/assessments-grading/schools/${encodeURIComponent(schoolId)}/terms`),

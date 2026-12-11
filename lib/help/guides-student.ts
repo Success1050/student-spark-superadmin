@@ -456,9 +456,10 @@ export const STUDENT_GUIDES: HelpGuide[] = [
     notes: [
       "Results only show after your school publishes them.",
       "University students see GPA and CGPA.",
-      "On the website, open School Hub and choose Results.",
+      "On the website, open School Hub and choose Results, then pick a past term from the list.",
+      "All your past published results stay here, so you can open and download any old report card.",
     ],
-    keywords: ["results", "grades", "report card", "gpa", "cgpa", "scores", "transcript"],
+    keywords: ["results", "grades", "report card", "gpa", "cgpa", "scores", "transcript", "past results", "history"],
   },
   {
     id: "student-attendance",
