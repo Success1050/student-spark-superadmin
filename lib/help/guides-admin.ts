@@ -160,7 +160,8 @@ export const ADMIN_GUIDES: HelpGuide[] = [
       "Check each student's scores, average and position.",
       "Add the form teacher and principal remarks, or tap AI Remarks to get a draft, then edit and save.",
       "Tap Publish Report Cards (on the app, Publish Results) when everything is correct.",
-      "Use Export Excel or open a student's Report Card to download it.",
+      "To keep the whole class list, use Export Excel or Download PDF (on the app, Class PDF). Both show the school, class, session and term.",
+      "Open a student's Report Card to download just that student's result.",
     ],
     notes: [
       "Teachers must enter scores first. Results stay hidden from students until you publish.",

@@ -26,6 +26,8 @@ import { StatusBadge } from "@/components/ui/StatusBadge";
 import { ModalDialog } from "@/components/ui/ModalDialog";
 import { DataTableSkeleton, EmptyState } from "@/components/ui/DataState";
 import { ReportCardPreviewModal } from "@/components/grading/ReportCardPreviewModal";
+import { printReportCardHtml } from "@/lib/utils/report-card-html";
+import { broadsheetPeriodLabel, buildBroadsheetHtml } from "@/lib/utils/broadsheet-html";
 
 export default function SchoolAdminBroadsheetPage() {
   const searchParams = useSearchParams();
@@ -48,6 +50,8 @@ export default function SchoolAdminBroadsheetPage() {
   const [draftingAll, setDraftingAll] = useState(false);
   const [draftingSingle, setDraftingSingle] = useState(false);
   const [savingRemarks, setSavingRemarks] = useState(false);
+  // Student whose report card is being loaded (shows a spinner on that row).
+  const [loadingCardFor, setLoadingCardFor] = useState<string | null>(null);
   const [publishing, setPublishing] = useState(false);
   const [reportCard, setReportCard] = useState<any>(null);
 
@@ -145,6 +149,29 @@ export default function SchoolAdminBroadsheetPage() {
     }
   };
 
+  const sessionName: string = sheet?.term?.sessionName || "";
+  const termName: string = sheet?.term?.name || "";
+  const periodLabel = broadsheetPeriodLabel(sessionName, termName);
+  const fileBase = [sheet?.schoolClass?.name || "class", sessionName.replace(/\//g, "-"), termName]
+    .filter(Boolean)
+    .join(" ")
+    .trim();
+
+  const handleExportPdf = () => {
+    if (!sheet) return;
+    printReportCardHtml(
+      buildBroadsheetHtml({
+        school: { name: sheet.school?.name || "School", logoUrl: sheet.school?.logoUrl },
+        className: sheet.schoolClass?.name || "Class",
+        sessionName,
+        termName,
+        isTertiary,
+        subjects,
+        students,
+      }),
+    );
+  };
+
   const handleExportXlsx = () => {
     const rows = students.map((st: any) => {
       const row: Record<string, any> = {
@@ -162,10 +189,17 @@ export default function SchoolAdminBroadsheetPage() {
       row["Standing"] = st.standing;
       return row;
     });
-    const ws = XLSX.utils.json_to_sheet(rows);
+    // Title rows: school, class, and the session/term the results are for.
+    const ws = XLSX.utils.aoa_to_sheet([
+      [sheet?.school?.name || "School"],
+      [`Class: ${sheet?.schoolClass?.name || ""}`],
+      [`Session: ${sessionName || "—"}`, `${isTertiary ? "Semester" : "Term"}: ${termName || "—"}`],
+      [],
+    ]);
+    XLSX.utils.sheet_add_json(ws, rows, { origin: "A5" });
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, "Broadsheet");
-    XLSX.writeFile(wb, `${sheet?.schoolClass?.name || "class"}-broadsheet.xlsx`);
+    XLSX.writeFile(wb, `${fileBase} broadsheet.xlsx`);
   };
 
   return (
@@ -174,7 +208,11 @@ export default function SchoolAdminBroadsheetPage() {
         backHref="/school-admin"
         eyebrow="Master Terminal Broadsheet"
         title="Class Broadsheet & Results Publishing"
-        subtitle="Inspect full subject scores matrix, auto-draft AI remarks, export XLSX, and publish report cards."
+        subtitle={
+          periodLabel
+            ? `Showing results for ${periodLabel}${sheet?.schoolClass?.name ? ` · ${sheet.schoolClass.name}` : ""}. Download as Excel or PDF, or publish report cards.`
+            : "See every student's scores, add remarks, download as Excel or PDF, and publish report cards."
+        }
         actions={
           <div className="flex flex-wrap gap-2">
             <button
@@ -197,6 +235,15 @@ export default function SchoolAdminBroadsheetPage() {
             >
               <Download className="h-3.5 w-3.5" />
               Export Excel
+            </button>
+            <button
+              type="button"
+              onClick={handleExportPdf}
+              disabled={!sheet || students.length === 0}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 px-3.5 py-2 text-xs font-bold cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/60 active:scale-[0.98] transition disabled:opacity-60 disabled:cursor-not-allowed"
+            >
+              <Printer className="h-3.5 w-3.5" />
+              Download PDF
             </button>
             <button
               type="button"
@@ -344,17 +391,28 @@ export default function SchoolAdminBroadsheetPage() {
                         </button>
                         <button
                           type="button"
+                          disabled={loadingCardFor !== null}
                           onClick={async () => {
+                            if (loadingCardFor) return;
+                            setLoadingCardFor(st.studentId);
                             try {
                               const rc = await schoolAdminPortalApi.studentReportCard(activeClassId, st.studentId, sheet?.term?.id);
                               setReportCard(rc);
                             } catch (err) {
                               toast.error(extractWebApiError(err));
+                            } finally {
+                              setLoadingCardFor(null);
                             }
                           }}
-                          className="rounded-lg bg-indigo-50 dark:bg-indigo-500/15 px-2 py-1 text-[11px] font-bold text-indigo-600 cursor-pointer"
+                          className="inline-flex items-center gap-1 rounded-lg bg-indigo-50 dark:bg-indigo-500/15 px-2 py-1 text-[11px] font-bold text-indigo-600 cursor-pointer disabled:cursor-not-allowed disabled:opacity-60"
                         >
-                          Report Card
+                          {loadingCardFor === st.studentId ? (
+                            <>
+                              <Loader2 className="h-3 w-3 animate-spin" /> Opening...
+                            </>
+                          ) : (
+                            "Report Card"
+                          )}
                         </button>
                       </div>
                     </td>
