@@ -76,8 +76,9 @@ const inputCls =
   "w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm";
 
 function audienceLabel(b: AdminBroadcastRow): string {
-  const base = ALL_OPTIONS.find((o) => o.value === b.targetScope)?.label || b.targetScope.replace(/_/g, " ");
-  const roles = (b.targetRoles || []).length && SCHOOL_SCOPES.includes(b.targetScope as Scope)
+  const scope = String(b.targetScope || "");
+  const base = ALL_OPTIONS.find((o) => o.value === scope)?.label || scope.replace(/_/g, " ");
+  const roles = (b.targetRoles || []).length && SCHOOL_SCOPES.includes(scope as Scope)
     ? ` · ${(b.targetRoles || []).map((r) => ROLE_OPTIONS.find((x) => x.value === r)?.label || r).join(", ")}`
     : "";
   const days = b.newWithinDays ? ` · joined in last ${b.newWithinDays} day${b.newWithinDays === 1 ? "" : "s"}` : "";
@@ -132,7 +133,7 @@ export function AdminBroadcastsTab() {
     enabled: canPreview,
     staleTime: 30_000,
   });
-  const reach = canPreview ? preview?.count : undefined;
+  const reach = canPreview && typeof preview?.count === "number" ? preview.count : undefined;
 
   const handleSend = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -299,7 +300,9 @@ export function AdminBroadcastsTab() {
               ? "Pick at least one school to see how many people this reaches."
               : previewLoading && reach === undefined
                 ? "Counting..."
-                : `This will reach ${reach ?? 0} ${reach === 1 ? "person" : "people"}.`}
+                : reach === undefined
+                  ? "Couldn't count the audience. Make sure the latest server update is deployed."
+                  : `This will reach ${reach} ${reach === 1 ? "person" : "people"}.`}
           </div>
 
           <div>
@@ -363,7 +366,7 @@ export function AdminBroadcastsTab() {
             Sent announcements
           </div>
           <div className="divide-y divide-slate-100 dark:divide-slate-800">
-            {(historyData?.data || []).map((b: AdminBroadcastRow) => (
+            {(Array.isArray(historyData?.data) ? historyData.data : []).map((b: AdminBroadcastRow) => (
               <div key={b.id} className="p-4 space-y-1.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
@@ -398,7 +401,7 @@ export function AdminBroadcastsTab() {
                 )}
                 <p className="text-[11px] text-slate-400">
                   To: <strong>{audienceLabel(b)}</strong> · Reached <strong>{b.recipientCount}</strong> via{" "}
-                  {b.deliveredChannels.map((c) => CHANNEL_LABEL[c] || c).join(", ")}
+                  {(b.deliveredChannels || []).map((c) => CHANNEL_LABEL[c] || c).join(", ")}
                 </p>
               </div>
             ))}
@@ -424,10 +427,30 @@ export function AdminBroadcastsTab() {
 
 /** The message every new sign-up gets automatically. */
 function WelcomeMessageCard() {
-  const { data, refetch } = useQuery({
+  const { data: raw, isError, isLoading, refetch } = useQuery({
     queryKey: ["sa", "comms", "welcome-message"],
     queryFn: () => commsApi.getWelcomeMessage(),
+    retry: 1,
   });
+  // The server may be older than this page (not deployed yet): never trust the shape.
+  const valid = raw && typeof raw === "object" && typeof (raw as any).enabled === "boolean";
+  if (!isLoading && (isError || !valid)) {
+    return (
+      <div className="rounded-2xl border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/30 p-5 text-amber-800 dark:text-amber-200">
+        The automatic welcome message needs the latest server update. Deploy the backend (and run the
+        database migration), then reload this page.
+      </div>
+    );
+  }
+  const data: WelcomeMessageSettings | null = valid
+    ? {
+        enabled: Boolean((raw as any).enabled),
+        title: String((raw as any).title || ""),
+        body: String((raw as any).body || ""),
+        audience: (raw as any).audience === "ALL" ? "ALL" : "INDEPENDENT",
+        channels: Array.isArray((raw as any).channels) ? (raw as any).channels : ["IN_APP", "PUSH"],
+      }
+    : null;
   if (!data) {
     return (
       <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 text-slate-500">
