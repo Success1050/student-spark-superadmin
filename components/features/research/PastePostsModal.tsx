@@ -54,10 +54,13 @@ export function PastePostsModal({ open, onClose }: { open: boolean; onClose: () 
   const [mode, setMode] = useState<"OPPORTUNITIES" | "NEWS">("OPPORTUNITIES");
   const [parsing, setParsing] = useState(false);
   const [drafts, setDrafts] = useState<DraftRow[]>([]);
+  // File attached before "Fill with AI": goes onto the post (the first one if several are found).
+  const [pendingFiles, setPendingFiles] = useState<PostFiles>({});
 
   const reset = () => {
     setText("");
     setDrafts([]);
+    setPendingFiles({});
   };
 
   const parse = async () => {
@@ -73,8 +76,16 @@ export function PastePostsModal({ open, onClose }: { open: boolean; onClose: () 
         mode,
       });
       setDrafts(
-        (res.drafts || []).map((d: PastedDraft, i: number) => ({ ...d, key: `${Date.now()}-${i}`, state: "draft" as const }))
+        (res.drafts || []).map((d: PastedDraft, i: number) => ({
+          ...d,
+          ...(i === 0 ? pendingFiles : {}),
+          key: `${Date.now()}-${i}`,
+          state: "draft" as const,
+        }))
       );
+      if ((res.drafts || []).length > 1 && (pendingFiles.imageUrl || pendingFiles.attachmentUrl)) {
+        toast.info("Your file was added to the first post. Check it's on the right one before publishing.");
+      }
       toast.success(
         mode === "NEWS"
           ? "News post ready. Check it, then publish."
@@ -230,11 +241,12 @@ export function PastePostsModal({ open, onClose }: { open: boolean; onClose: () 
               {parsing ? "Reading posts..." : "Fill with AI"}
             </button>
           </div>
+          <PostAttachmentPicker value={pendingFiles} onChange={setPendingFiles} />
           <p className="text-[11px] text-slate-500">
             {mode === "NEWS"
               ? "The whole paste becomes one news post. Nothing is published until you click Publish."
               : "Several posts at once is fine: they are split automatically. Nothing is published until you click Publish."}{" "}
-            You can attach a picture or document to each post after the AI fills it in.
+            You can also add or change files on each post after the AI fills it in.
           </p>
         </div>
       ) : (

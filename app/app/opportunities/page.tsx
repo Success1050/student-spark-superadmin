@@ -1,5 +1,6 @@
 "use client";
 
+import { openAttachment } from "@/lib/utils/open-attachment";
 import React, { Suspense, useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -1054,11 +1055,10 @@ function OpportunitiesContent() {
             {/* Attached document */}
             {activeOpp.attachmentName && (
               activeOpp.attachmentUrl && /^https?:\/\//i.test(activeOpp.attachmentUrl) ? (
-                <a
-                  href={activeOpp.attachmentUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="flex items-center gap-3 rounded-2xl border border-indigo-200 dark:border-indigo-500/30 bg-indigo-50 dark:bg-indigo-500/10 p-3 hover:bg-indigo-100 dark:hover:bg-indigo-500/20"
+                <button
+                  type="button"
+                  onClick={() => void openAttachment(activeOpp.attachmentUrl, activeOpp.attachmentName)}
+                  className="flex w-full text-left cursor-pointer items-center gap-3 rounded-2xl border border-indigo-200 dark:border-indigo-500/30 bg-indigo-50 dark:bg-indigo-500/10 p-3 hover:bg-indigo-100 dark:hover:bg-indigo-500/20"
                 >
                   <FileText className="h-5 w-5 shrink-0 text-indigo-600" />
                   <span className="min-w-0 flex-1">
@@ -1066,7 +1066,7 @@ function OpportunitiesContent() {
                     <span className="text-[11px] text-slate-500">Attached document · tap to open or download</span>
                   </span>
                   <ExternalLink className="h-4 w-4 shrink-0 text-indigo-600" />
-                </a>
+                </button>
               ) : (
                 <div className="flex items-center gap-3 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 p-3">
                   <Lock className="h-5 w-5 shrink-0 text-slate-400" />

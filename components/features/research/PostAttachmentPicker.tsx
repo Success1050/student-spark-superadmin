@@ -1,5 +1,6 @@
 "use client";
 
+import { openAttachment } from "@/lib/utils/open-attachment";
 import React, { useRef, useState } from "react";
 import { toast } from "sonner";
 import { FileText, ImageIcon, Loader2, Paperclip, X } from "lucide-react";
@@ -98,14 +99,13 @@ export function PostAttachmentPicker({
           {value.attachmentUrl && (
             <span className="inline-flex max-w-full items-center gap-2 rounded-lg border border-slate-200 dark:border-slate-700 px-2 py-1.5">
               <FileText className="h-4 w-4 shrink-0 text-indigo-500" />
-              <a
-                href={value.attachmentUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="truncate font-semibold text-indigo-600 hover:underline"
+              <button
+                type="button"
+                onClick={() => void openAttachment(value.attachmentUrl || "", value.attachmentName)}
+                className="truncate font-semibold text-indigo-600 hover:underline cursor-pointer"
               >
                 {value.attachmentName || "Document"}
-              </a>
+              </button>
               <button
                 type="button"
                 aria-label="Remove document"
