@@ -257,7 +257,7 @@ function ResearchAndCommsContent() {
             }`}
           >
             <Mail className="h-4 w-4" />
-            Institution Admin Broadcasts
+            Announcements &amp; Welcome
           </button>
           <button
             type="button"

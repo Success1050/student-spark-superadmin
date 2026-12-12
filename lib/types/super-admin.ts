@@ -943,6 +943,8 @@ export interface AdminBroadcastRow {
   priority: "NORMAL" | "IMPORTANT" | "URGENT";
   targetScope: string;
   targetSchoolIds: string[];
+  targetRoles?: string[];
+  newWithinDays?: number | null;
   recipientCount: number;
   deliveredChannels: string[];
   sender?: { id: string; fullName?: string | null; email: string; avatarUrl?: string | null } | null;

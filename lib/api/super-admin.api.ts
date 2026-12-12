@@ -846,6 +846,23 @@ export const commsApi = {
     return data;
   },
 
+  /** Announcement to any audience (everyone, independents, newly joined, school members by role...). */
+  sendAnnouncement: async (payload: AnnouncementPayload) => {
+    const { data } = await apiClient.post("/super-admin/broadcasts/announce", payload);
+    return data as { success: boolean; message: string };
+  },
+  previewAnnouncementAudience: async (payload: AnnouncementAudiencePayload) => {
+    const { data } = await apiClient.post("/super-admin/broadcasts/preview-audience", payload);
+    return data as { success: boolean; count: number };
+  },
+  getWelcomeMessage: async () => {
+    const { data } = await apiClient.get("/super-admin/welcome-message");
+    return data as WelcomeMessageSettings;
+  },
+  updateWelcomeMessage: async (payload: Partial<WelcomeMessageSettings>) => {
+    const { data } = await apiClient.put("/super-admin/welcome-message", payload);
+    return data as { success: boolean; settings: WelcomeMessageSettings };
+  },
   listBroadcasts: async (page = 1, limit = 20) => {
     const { data } = await apiClient.get("/super-admin/broadcasts", {
       params: { page, limit },
@@ -927,3 +944,25 @@ export const settingsApi = {
     return data;
   },
 };
+
+export interface AnnouncementAudiencePayload {
+  targetScope: string;
+  targetSchoolIds?: string[];
+  targetRoles?: string[];
+  newWithinDays?: number | null;
+}
+
+export interface AnnouncementPayload extends AnnouncementAudiencePayload {
+  subject: string;
+  body: string;
+  priority?: "NORMAL" | "IMPORTANT" | "URGENT";
+  channels: string[];
+}
+
+export interface WelcomeMessageSettings {
+  enabled: boolean;
+  title: string;
+  body: string;
+  audience: "INDEPENDENT" | "ALL";
+  channels: string[];
+}
