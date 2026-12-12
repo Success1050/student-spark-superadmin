@@ -7,6 +7,7 @@ import { AlertTriangle, ClipboardPaste, Copy, Loader2, Sparkles, Trash2 } from "
 import { ModalDialog } from "@/components/ui/ModalDialog";
 import { commsApi } from "@/lib/api/super-admin.api";
 import { extractApiError } from "@/lib/api/client";
+import { PostAttachmentPicker, type PostFiles } from "./PostAttachmentPicker";
 
 type Category = "JOB_VACANCY" | "SCHOLARSHIP" | "GRANT_HACKATHON" | "ACADEMIC_EVENT" | "NEWS";
 
@@ -28,7 +29,7 @@ export interface PastedDraft {
   possibleDuplicate: { id: string; title: string; status: string } | null;
 }
 
-type DraftRow = PastedDraft & { key: string; state: "draft" | "saving" | "published" | "queued" | "discarded" };
+type DraftRow = PastedDraft & PostFiles & { key: string; state: "draft" | "saving" | "published" | "queued" | "discarded" };
 
 const CATEGORY_LABEL: Record<Category, string> = {
   JOB_VACANCY: "Job / internship",
@@ -126,6 +127,9 @@ export function PastePostsModal({ open, onClose }: { open: boolean; onClose: () 
         applyUrl: applyUrl || undefined,
         sourceName: sourceName.trim() || undefined,
         deadlineAt: row.deadlineAt || undefined,
+        imageUrl: row.imageUrl || undefined,
+        attachmentUrl: row.attachmentUrl || undefined,
+        attachmentName: row.attachmentName || undefined,
         publishImmediately: publishNow,
         notifyUsers: publishNow,
       });
@@ -229,7 +233,8 @@ export function PastePostsModal({ open, onClose }: { open: boolean; onClose: () 
           <p className="text-[11px] text-slate-500">
             {mode === "NEWS"
               ? "The whole paste becomes one news post. Nothing is published until you click Publish."
-              : "Several posts at once is fine: they are split automatically. Nothing is published until you click Publish."}
+              : "Several posts at once is fine: they are split automatically. Nothing is published until you click Publish."}{" "}
+            You can attach a picture or document to each post after the AI fills it in.
           </p>
         </div>
       ) : (
@@ -375,6 +380,13 @@ export function PastePostsModal({ open, onClose }: { open: boolean; onClose: () 
                           onChange={(e) => update(d.key, { howToApply: e.target.value })}
                         />
                       </details>
+                      <div className="sm:col-span-2">
+                        <PostAttachmentPicker
+                          compact
+                          value={{ imageUrl: d.imageUrl, attachmentUrl: d.attachmentUrl, attachmentName: d.attachmentName }}
+                          onChange={(files) => update(d.key, files)}
+                        />
+                      </div>
                     </div>
 
                     <div className="flex flex-wrap items-center justify-end gap-2 pt-1">

@@ -72,6 +72,25 @@ const ROLE_OPTIONS = [
 const CHANNEL_LABEL: Record<string, string> = { IN_APP: "In-app", PUSH: "Push notification", EMAIL: "Email" };
 const DAY_CHOICES = [1, 3, 7, 14, 30];
 
+/** Screen the notification opens when tapped (keys match the server allowlist). */
+const OPEN_TARGETS: { value: string; label: string }[] = [
+  { value: "NOTIFICATIONS", label: "Notifications (read the full message)" },
+  { value: "HOME", label: "Home screen" },
+  { value: "GAMES", label: "Games Arcade" },
+  { value: "TOURNAMENTS", label: "Tournaments" },
+  { value: "NOTES", label: "Notes & Quizzes" },
+  { value: "EXAM_TRACKS", label: "Exam Tracks (JAMB / WAEC practice)" },
+  { value: "DAILY_DRILL", label: "Daily Spark Drill" },
+  { value: "STUDY_PLAN", label: "Study Plan" },
+  { value: "OPPORTUNITIES", label: "Opportunities" },
+  { value: "ELIBRARY", label: "E-Library" },
+  { value: "PLANS", label: "Plans (upgrade)" },
+  { value: "CREDITS", label: "Spark Credits" },
+  { value: "REFERRALS", label: "Refer & Earn" },
+  { value: "ADMIN_PORTAL", label: "School Admin Portal" },
+];
+const openTargetLabel = (v?: string | null) => OPEN_TARGETS.find((o) => o.value === v)?.label.replace(/ \(.*\)$/, "") || "";
+
 const inputCls =
   "w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm";
 
@@ -101,6 +120,8 @@ export function AdminBroadcastsTab() {
   // 0 = no limit. NEW_INDEPENDENTS always uses a limit.
   const [newWithinDays, setNewWithinDays] = useState<number>(0);
   const [channels, setChannels] = useState<string[]>(["IN_APP", "PUSH"]);
+  // "" = default: Notifications for users, the Admin Portal for admin-only audiences.
+  const [openTarget, setOpenTarget] = useState("");
   const [sending, setSending] = useState(false);
 
   const isNew = targetScope === "NEW_INDEPENDENTS";
@@ -163,6 +184,7 @@ export function AdminBroadcastsTab() {
         body: body.trim(),
         priority,
         channels,
+        ...(openTarget ? { openTarget } : {}),
         ...audiencePayload,
       });
       toast.success(res.message);
@@ -350,6 +372,26 @@ export function AdminBroadcastsTab() {
             </div>
           </div>
 
+          <div>
+            <label className="block font-semibold mb-1">Open when tapped</label>
+            <select value={openTarget} onChange={(e) => setOpenTarget(e.target.value)} className={inputCls}>
+              <option value="">
+                Default:{" "}
+                {["ALL_ADMINS", "TERTIARY_ADMINS", "NON_TERTIARY_ADMINS", "SPECIFIC_SCHOOLS"].includes(targetScope)
+                  ? "School Admin Portal"
+                  : "Notifications (read the full message)"}
+              </option>
+              {OPEN_TARGETS.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
+            <p className="mt-1 text-[11px] text-slate-500">
+              The screen people land on when they tap the notification. Pick a feature to send them straight to it.
+            </p>
+          </div>
+
           <button
             type="submit"
             disabled={sending || !canPreview}
@@ -402,6 +444,7 @@ export function AdminBroadcastsTab() {
                 <p className="text-[11px] text-slate-400">
                   To: <strong>{audienceLabel(b)}</strong> · Reached <strong>{b.recipientCount}</strong> via{" "}
                   {(b.deliveredChannels || []).map((c) => CHANNEL_LABEL[c] || c).join(", ")}
+                  {b.openTarget ? <> · Opens <strong>{openTargetLabel(b.openTarget)}</strong></> : null}
                 </p>
               </div>
             ))}
@@ -449,6 +492,7 @@ function WelcomeMessageCard() {
         body: String((raw as any).body || ""),
         audience: (raw as any).audience === "ALL" ? "ALL" : "INDEPENDENT",
         channels: Array.isArray((raw as any).channels) ? (raw as any).channels : ["IN_APP", "PUSH"],
+        openTarget: String((raw as any).openTarget || "NOTIFICATIONS"),
       }
     : null;
   if (!data) {
@@ -474,12 +518,13 @@ function WelcomeMessageForm({
   const [body, setBody] = useState(initial.body);
   const [audience, setAudience] = useState<"INDEPENDENT" | "ALL">(initial.audience);
   const [channels, setChannels] = useState<string[]>(initial.channels);
+  const [openTarget, setOpenTarget] = useState(initial.openTarget || "NOTIFICATIONS");
   const [saving, setSaving] = useState(false);
 
   const save = async () => {
     setSaving(true);
     try {
-      await commsApi.updateWelcomeMessage({ enabled, title, body, audience, channels });
+      await commsApi.updateWelcomeMessage({ enabled, title, body, audience, channels, openTarget });
       toast.success(enabled ? "Welcome message is on." : "Welcome message saved (off).");
       onSaved();
     } catch (err) {
@@ -537,6 +582,16 @@ function WelcomeMessageForm({
                 </label>
               ))}
             </div>
+          </div>
+          <div>
+            <label className="block font-semibold mb-1">Open when tapped</label>
+            <select value={openTarget} onChange={(e) => setOpenTarget(e.target.value)} className={inputCls}>
+              {OPEN_TARGETS.filter((o) => o.value !== "ADMIN_PORTAL").map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
           </div>
           <button
             type="button"

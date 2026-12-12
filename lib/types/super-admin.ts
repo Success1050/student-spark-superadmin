@@ -898,6 +898,8 @@ export interface CuratedOpportunityRow {
   sourceName?: string | null;
   sourceDomain?: string | null;
   imageUrl?: string | null;
+  attachmentUrl?: string | null;
+  attachmentName?: string | null;
   deadlineAt?: string | null;
   eventStartAt?: string | null;
   isPinned: boolean;
@@ -945,6 +947,7 @@ export interface AdminBroadcastRow {
   targetSchoolIds: string[];
   targetRoles?: string[];
   newWithinDays?: number | null;
+  openTarget?: string | null;
   recipientCount: number;
   deliveredChannels: string[];
   sender?: { id: string; fullName?: string | null; email: string; avatarUrl?: string | null } | null;

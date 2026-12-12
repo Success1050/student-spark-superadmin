@@ -925,7 +925,7 @@ function OpportunitiesContent() {
               <img
                 src={activeOpp.imageUrl}
                 alt={activeOpp.title}
-                className="max-h-56 w-full rounded-2xl object-cover border border-slate-200 dark:border-slate-800"
+                className="max-h-96 w-full rounded-2xl object-contain bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800"
               />
             )}
 
@@ -1050,6 +1050,33 @@ function OpportunitiesContent() {
                 </div>
               )}
             </div>
+
+            {/* Attached document */}
+            {activeOpp.attachmentName && (
+              activeOpp.attachmentUrl && /^https?:\/\//i.test(activeOpp.attachmentUrl) ? (
+                <a
+                  href={activeOpp.attachmentUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="flex items-center gap-3 rounded-2xl border border-indigo-200 dark:border-indigo-500/30 bg-indigo-50 dark:bg-indigo-500/10 p-3 hover:bg-indigo-100 dark:hover:bg-indigo-500/20"
+                >
+                  <FileText className="h-5 w-5 shrink-0 text-indigo-600" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-bold text-slate-800 dark:text-slate-100">{activeOpp.attachmentName}</span>
+                    <span className="text-[11px] text-slate-500">Attached document · tap to open or download</span>
+                  </span>
+                  <ExternalLink className="h-4 w-4 shrink-0 text-indigo-600" />
+                </a>
+              ) : (
+                <div className="flex items-center gap-3 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 p-3">
+                  <Lock className="h-5 w-5 shrink-0 text-slate-400" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-bold text-slate-700 dark:text-slate-200">{activeOpp.attachmentName}</span>
+                    <span className="text-[11px] text-slate-500">Attached document · opens after you tap Apply</span>
+                  </span>
+                </div>
+              )
+            )}
 
             {/* Tags */}
             {Array.isArray(activeOpp.tags) && activeOpp.tags.length > 0 && (

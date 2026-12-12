@@ -1,5 +1,6 @@
 "use client";
 
+import { PostAttachmentPicker } from "@/components/features/research/PostAttachmentPicker";
 import React, { Suspense, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -79,6 +80,7 @@ function ResearchAndCommsContent() {
   const [mSummary, setMSummary] = useState("");
   const [mApplyUrl, setMApplyUrl] = useState("");
   const [mImageUrl, setMImageUrl] = useState("");
+  const [mAttachment, setMAttachment] = useState<{ url: string; name: string }>({ url: "", name: "" });
   const [mOrg, setMOrg] = useState("");
   const [mBenefit, setMBenefit] = useState("");
   const [mTargetScope, setMTargetScope] = useState("ALL");
@@ -179,6 +181,8 @@ function ResearchAndCommsContent() {
         summary: mSummary.trim(),
         applyUrl: mApplyUrl.trim() || undefined,
         imageUrl: mImageUrl.trim() || undefined,
+        attachmentUrl: mAttachment.url || undefined,
+        attachmentName: mAttachment.name || undefined,
         organizationName: mOrg.trim() || undefined,
         benefitOrSalary: mBenefit.trim() || undefined,
         targetScope: mTargetScope,
@@ -191,6 +195,7 @@ function ResearchAndCommsContent() {
       setMSummary("");
       setMApplyUrl("");
       setMImageUrl("");
+      setMAttachment({ url: "", name: "" });
       void queryClient.invalidateQueries({ queryKey: ["sa", "comms"] });
       void queryClient.invalidateQueries({ queryKey: ["sa", "dashboard"] });
     } catch (err) {
@@ -736,6 +741,16 @@ function ResearchAndCommsContent() {
               onChange={(e) => setMApplyUrl(e.target.value)}
               placeholder="https://..."
               className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2"
+            />
+          </div>
+          <div>
+            <label className="block font-semibold mb-1">Picture or document (optional)</label>
+            <PostAttachmentPicker
+              value={{ imageUrl: mImageUrl, attachmentUrl: mAttachment.url, attachmentName: mAttachment.name }}
+              onChange={(f) => {
+                setMImageUrl(f.imageUrl || "");
+                setMAttachment({ url: f.attachmentUrl || "", name: f.attachmentName || "" });
+              }}
             />
           </div>
           <div>

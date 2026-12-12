@@ -168,6 +168,8 @@ export function mapNotificationDeepLink(
   // Exact mobile screens → web pages (keeps the item id so the right note / quiz / book opens).
   const path = lowerPath.replace(/^\/?\(main\)\//, "/").replace(/\/+$/, "");
   if (path === "/home" || path === "" || path === "/") return getRoleHomeRoute(role);
+  // Web has no notifications page (the bell shows the full message), so open the home page.
+  if (path === "/notifications") return getRoleHomeRoute(role);
   if (path.includes("study-partners")) return "/app/study-partners";
   if (path.includes("quizdetails")) return withQuery(notesBase, { quizId: qp("quizId") || qp("id") });
   if (path.includes("notesdetails")) return withQuery(notesBase, { noteId: qp("id") || qp("noteId") });

@@ -790,6 +790,21 @@ export const commsApi = {
     return data as { success: boolean; sourceName: string | null; drafts: any[] };
   },
 
+  /** Upload a picture or document for a post. Images come back as kind IMAGE. */
+  uploadOpportunityFile: async (file: File) => {
+    const formData = new FormData();
+    formData.append("file", file);
+    const { data } = await apiClient.post<{
+      success: boolean;
+      kind: "IMAGE" | "DOCUMENT";
+      url: string;
+      name: string;
+    }>("/super-admin/opportunities/upload-file", formData, {
+      headers: { "Content-Type": "multipart/form-data" },
+    });
+    return data;
+  },
+
   createOpportunity: async (payload: Record<string, any>) => {
     const { data } = await apiClient.post("/super-admin/opportunities", payload);
     return data;
@@ -957,6 +972,8 @@ export interface AnnouncementPayload extends AnnouncementAudiencePayload {
   body: string;
   priority?: "NORMAL" | "IMPORTANT" | "URGENT";
   channels: string[];
+  /** Screen opened when tapped (server allowlist key). Omit for the default. */
+  openTarget?: string;
 }
 
 export interface WelcomeMessageSettings {
@@ -965,4 +982,5 @@ export interface WelcomeMessageSettings {
   body: string;
   audience: "INDEPENDENT" | "ALL";
   channels: string[];
+  openTarget: string;
 }

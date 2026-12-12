@@ -1,5 +1,6 @@
 "use client";
 
+import { PostAttachmentPicker } from "@/components/features/research/PostAttachmentPicker";
 import React, { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -43,6 +44,7 @@ export function OpportunityReviewDrawer({
   const [eligibilitySummary, setEligibilitySummary] = useState("");
   const [applyUrl, setApplyUrl] = useState("");
   const [imageUrl, setImageUrl] = useState("");
+  const [attachment, setAttachment] = useState<{ url: string; name: string }>({ url: "", name: "" });
   const [deadlineAt, setDeadlineAt] = useState("");
   const [targetScope, setTargetScope] =
     useState<CuratedOpportunityRow["targetScope"]>("ALL");
@@ -63,6 +65,7 @@ export function OpportunityReviewDrawer({
     setEligibilitySummary(decodeHtmlEntities(item.eligibilitySummary || ""));
     setApplyUrl(item.applyUrl || "");
     setImageUrl(decodeHtmlEntities(item.imageUrl || ""));
+    setAttachment({ url: item.attachmentUrl || "", name: item.attachmentName || "" });
     setDeadlineAt(
       item.deadlineAt ? new Date(item.deadlineAt).toISOString().slice(0, 10) : "",
     );
@@ -102,6 +105,8 @@ export function OpportunityReviewDrawer({
         eligibilitySummary: eligibilitySummary.trim() || null,
         applyUrl: applyUrl.trim(),
         imageUrl: imageUrl.trim() || null,
+        attachmentUrl: attachment.url || null,
+        attachmentName: attachment.name || null,
         deadlineAt: deadlineAt || null,
         targetScope,
         targetSchoolIds,
@@ -291,6 +296,15 @@ export function OpportunityReviewDrawer({
                 }}
               />
             )}
+            <div className="mt-2">
+              <PostAttachmentPicker
+                value={{ imageUrl, attachmentUrl: attachment.url, attachmentName: attachment.name }}
+                onChange={(f) => {
+                  setImageUrl(f.imageUrl || "");
+                  setAttachment({ url: f.attachmentUrl || "", name: f.attachmentName || "" });
+                }}
+              />
+            </div>
           </div>
         </div>
 
