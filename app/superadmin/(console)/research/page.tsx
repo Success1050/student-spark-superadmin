@@ -169,14 +169,15 @@ function ResearchAndCommsContent() {
 
   const handleCreateManual = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!mTitle.trim() || !mSummary.trim() || !mApplyUrl.trim()) return;
+    // News is for reading, so the link is optional there.
+    if (!mTitle.trim() || !mSummary.trim() || (mCategory !== "NEWS" && !mApplyUrl.trim())) return;
     setSavingManual(true);
     try {
       await commsApi.createOpportunity({
         category: mCategory,
         title: mTitle.trim(),
         summary: mSummary.trim(),
-        applyUrl: mApplyUrl.trim(),
+        applyUrl: mApplyUrl.trim() || undefined,
         imageUrl: mImageUrl.trim() || undefined,
         organizationName: mOrg.trim() || undefined,
         benefitOrSalary: mBenefit.trim() || undefined,
@@ -725,9 +726,11 @@ function ResearchAndCommsContent() {
             </div>
           </div>
           <div>
-            <label className="block font-semibold mb-1">Apply / Official URL *</label>
+            <label className="block font-semibold mb-1">
+              {mCategory === "NEWS" ? "Source / Read-more link (optional)" : "Apply / Official URL *"}
+            </label>
             <input
-              required
+              required={mCategory !== "NEWS"}
               type="url"
               value={mApplyUrl}
               onChange={(e) => setMApplyUrl(e.target.value)}

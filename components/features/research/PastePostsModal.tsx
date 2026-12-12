@@ -49,6 +49,8 @@ export function PastePostsModal({ open, onClose }: { open: boolean; onClose: () 
   const queryClient = useQueryClient();
   const [text, setText] = useState("");
   const [sourceName, setSourceName] = useState("");
+  // OPPORTUNITIES: split into separate jobs/scholarships. NEWS: keep the whole paste as one news post.
+  const [mode, setMode] = useState<"OPPORTUNITIES" | "NEWS">("OPPORTUNITIES");
   const [parsing, setParsing] = useState(false);
   const [drafts, setDrafts] = useState<DraftRow[]>([]);
 
@@ -64,11 +66,19 @@ export function PastePostsModal({ open, onClose }: { open: boolean; onClose: () 
     }
     setParsing(true);
     try {
-      const res = await commsApi.parseOpportunityText({ text, sourceName: sourceName.trim() || undefined });
+      const res = await commsApi.parseOpportunityText({
+        text,
+        sourceName: sourceName.trim() || undefined,
+        mode,
+      });
       setDrafts(
         (res.drafts || []).map((d: PastedDraft, i: number) => ({ ...d, key: `${Date.now()}-${i}`, state: "draft" as const }))
       );
-      toast.success(`Found ${res.drafts.length} post${res.drafts.length === 1 ? "" : "s"}. Check them, then publish.`);
+      toast.success(
+        mode === "NEWS"
+          ? "News post ready. Check it, then publish."
+          : `Found ${res.drafts.length} post${res.drafts.length === 1 ? "" : "s"}. Check them, then publish.`,
+      );
     } catch (err) {
       toast.error(extractApiError(err));
     } finally {
@@ -93,7 +103,8 @@ export function PastePostsModal({ open, onClose }: { open: boolean; onClose: () 
     } else if (!/^(https?:\/\/|mailto:)/i.test(applyUrl) && /^[\w.-]+\.[a-z]{2,}(\/\S*)?$/i.test(applyUrl)) {
       applyUrl = `https://${applyUrl}`;
     }
-    if (!applyUrl) {
+    // News is for reading only, so it doesn't need a link.
+    if (!applyUrl && row.category !== "NEWS") {
       toast.error("Add an application link or email (mailto:...) first.");
       return;
     }
@@ -112,7 +123,7 @@ export function PastePostsModal({ open, onClose }: { open: boolean; onClose: () 
         benefitOrSalary: row.benefitOrSalary || undefined,
         eligibilitySummary: row.eligibilitySummary || undefined,
         tags: row.tags,
-        applyUrl,
+        applyUrl: applyUrl || undefined,
         sourceName: sourceName.trim() || undefined,
         deadlineAt: row.deadlineAt || undefined,
         publishImmediately: publishNow,
@@ -137,16 +148,50 @@ export function PastePostsModal({ open, onClose }: { open: boolean; onClose: () 
         if (!remaining) reset();
       }}
       title="Paste posts"
-      subtitle="Copy job posts from a WhatsApp/Telegram channel or email, paste them here, and the AI fills in each opportunity for you to check."
+      subtitle="Paste posts copied from WhatsApp, Telegram or email. Choose what you are pasting, and the AI fills in the post for you to check."
       maxWidthClass="max-w-3xl"
     >
       {drafts.length === 0 ? (
         <div className="space-y-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            {(
+              [
+                {
+                  key: "OPPORTUNITIES",
+                  title: "Jobs & opportunities",
+                  hint: "Jobs, scholarships, grants, events. Each post becomes its own item.",
+                },
+                {
+                  key: "NEWS",
+                  title: "News / headlines",
+                  hint: "School news or a headlines list. Everything stays as ONE news post. No apply link needed.",
+                },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.key}
+                type="button"
+                onClick={() => setMode(opt.key)}
+                className={`rounded-xl border p-3 text-left transition ${
+                  mode === opt.key
+                    ? "border-indigo-500 bg-indigo-50 dark:bg-indigo-500/10 ring-2 ring-indigo-500/30"
+                    : "border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800/60"
+                }`}
+              >
+                <div className="text-sm font-bold">{opt.title}</div>
+                <div className="text-[11px] text-slate-500 mt-0.5">{opt.hint}</div>
+              </button>
+            ))}
+          </div>
           <textarea
             value={text}
             onChange={(e) => setText(e.target.value)}
             rows={12}
-            placeholder={"Paste one or more posts here.\n\nExample:\nGraduate Trainee – Zenith Bank\nRequirements: B.Sc 2:1, NYSC...\nApply: https://...\nDeadline: 20 Dec 2026"}
+            placeholder={
+              mode === "NEWS"
+                ? "Paste the news or headlines here.\n\nExample:\nLATEST SCHOOL HEADLINES, 6 Dec 2026\n1. JAMB registration begins tomorrow\n2. UNILORIN promotes 51 academics..."
+                : "Paste one or more posts here.\n\nExample:\nGraduate Trainee – Zenith Bank\nRequirements: B.Sc 2:1, NYSC...\nApply: https://...\nDeadline: 20 Dec 2026"
+            }
             className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-3 text-sm outline-none focus:ring-2 focus:ring-indigo-500/40"
           />
           <div className="flex flex-wrap items-center gap-2">
@@ -182,7 +227,9 @@ export function PastePostsModal({ open, onClose }: { open: boolean; onClose: () 
             </button>
           </div>
           <p className="text-[11px] text-slate-500">
-            Several posts at once is fine: they are split automatically. Nothing is published until you click Publish.
+            {mode === "NEWS"
+              ? "The whole paste becomes one news post. Nothing is published until you click Publish."
+              : "Several posts at once is fine: they are split automatically. Nothing is published until you click Publish."}
           </p>
         </div>
       ) : (
@@ -268,7 +315,7 @@ export function PastePostsModal({ open, onClose }: { open: boolean; onClose: () 
                         />
                       </label>
                       <label className="text-[11px] font-semibold text-slate-500">
-                        Apply link or mailto:
+                        {d.category === "NEWS" ? "Read-more link (optional)" : "Apply link or mailto:"}
                         <input className={inputCls} value={d.applyUrl} onChange={(e) => update(d.key, { applyUrl: e.target.value })} />
                       </label>
                       <label className="text-[11px] font-semibold text-slate-500">

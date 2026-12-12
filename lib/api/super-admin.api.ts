@@ -779,7 +779,13 @@ export const commsApi = {
   },
 
   /** "Paste posts": AI turns pasted channel/email posts into opportunity drafts (nothing saved). */
-  parseOpportunityText: async (payload: { text: string; sourceName?: string; defaultCategory?: string }) => {
+  parseOpportunityText: async (payload: {
+    text: string;
+    sourceName?: string;
+    defaultCategory?: string;
+    /** "NEWS" keeps the whole paste as one news post (e.g. a headlines digest). */
+    mode?: "OPPORTUNITIES" | "NEWS";
+  }) => {
     const { data } = await apiClient.post("/super-admin/opportunities/parse-text", payload);
     return data as { success: boolean; sourceName: string | null; drafts: any[] };
   },

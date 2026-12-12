@@ -81,8 +81,9 @@ export function OpportunityReviewDrawer({
   };
 
   const handleSaveAndApprove = async () => {
-    if (!title.trim() || !summary.trim() || !applyUrl.trim()) {
-      toast.error("Title, summary, and apply URL are required.");
+    const isNews = String(item?.category || "").toUpperCase() === "NEWS";
+    if (!title.trim() || !summary.trim() || (!isNews && !applyUrl.trim())) {
+      toast.error(isNews ? "Title and summary are required." : "Title, summary, and apply URL are required.");
       return;
     }
     if (targetScope === "SPECIFIC_SCHOOLS" && targetSchoolIds.length === 0) {

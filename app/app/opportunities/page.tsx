@@ -1082,6 +1082,13 @@ function OpportunitiesContent() {
                   </button>
                 </div>
               )}
+              {detailApplyTarget.kind === "none" && (
+                <div className="flex-1 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-3 py-2.5 text-xs font-semibold text-slate-500">
+                  {activeOpp?.category === "NEWS"
+                    ? "This is a news update. Everything is in the post above."
+                    : "No application link was given. Read the details above for how to apply."}
+                </div>
+              )}
               {detailApplyTarget.kind !== "none" && !isApplyDisabled(activeOpp) && (
                 <>
                   <button
