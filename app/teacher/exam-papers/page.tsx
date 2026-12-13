@@ -85,6 +85,11 @@ export default function TeacherExamPapersPage() {
     queryFn: () =>
       teacherPortalApi.examPapers({ status: statusFilter || undefined, classId: classFilter || undefined }),
     enabled: !openId && !creating,
+    // While a paper waits for the admin, check again every 15s so an approval shows without reloading.
+    refetchOnWindowFocus: "always",
+    refetchOnMount: "always",
+    refetchInterval: (query) =>
+      (query.state.data || []).some((p) => p.status === "PENDING_REVIEW") ? 15_000 : false,
   });
 
   const refreshList = () => queryClient.invalidateQueries({ queryKey: ["web", "teacher", "exam-papers", "list"] });
@@ -247,6 +252,9 @@ function TeacherPaperScreen({
   const { data: paper, isLoading, error, refetch } = useQuery({
     queryKey,
     queryFn: () => teacherPortalApi.examPaper(id),
+    refetchOnWindowFocus: "always",
+    refetchOnMount: "always",
+    refetchInterval: (query) => (query.state.data?.status === "PENDING_REVIEW" ? 15_000 : false),
   });
   const [showAnswers, setShowAnswers] = useState(false);
   const [busy, setBusy] = useState("");

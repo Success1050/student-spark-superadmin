@@ -146,6 +146,10 @@ export default function SchoolAdminExamPapersPage() {
     queryKey: ["web", "school-admin", "exam-papers", schoolId, filters],
     queryFn: () => schoolAdminPortalApi.examPapers(schoolId, filters),
     enabled: Boolean(schoolId) && !openId,
+    // New papers from teachers show up without reloading.
+    refetchOnWindowFocus: "always",
+    refetchOnMount: "always",
+    refetchInterval: 30_000,
   });
   const items = listRes?.items || [];
   const total = listRes?.total || 0;
