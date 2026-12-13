@@ -29,6 +29,7 @@ import { ModalDialog } from "@/components/ui/ModalDialog";
 const MODULE_LABELS: Record<string, string> = {
   CLASS_NOTES: "Class & Lecture Notes",
   CBT_ASSESSMENTS: "CBT & Quizzes",
+  EXAM_PAPER_GENERATOR: "AI Exam Paper Generator",
   ATTENDANCE: "Attendance & PINs",
   AUTO_GRADING_REPORT_CARDS: "Grading & Report Cards",
   PARENT_TERMINAL_REPORTS: "Parent Portal & Reports",

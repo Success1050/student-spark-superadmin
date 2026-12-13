@@ -12,6 +12,7 @@ import {
   CalendarDays,
   Compass,
   FileSpreadsheet,
+  FileText,
   GraduationCap,
   KeyRound,
   Layers,
@@ -149,6 +150,14 @@ export default function TeacherOverviewPage() {
       desc: "Author timed CBT tests, AI-generate MCQs from notes & view submissions.",
       icon: GraduationCap,
       color: "bg-violet-50 text-violet-600 dark:bg-violet-500/15 dark:text-violet-300",
+    },
+    {
+      href: "/teacher/exam-papers",
+      moduleKey: "EXAM_PAPER_GENERATOR",
+      title: "Exam Papers",
+      desc: "Let AI write exam or test questions from your notes, then send to your school admin for approval.",
+      icon: FileText,
+      color: "bg-orange-50 text-orange-600 dark:bg-orange-500/15 dark:text-orange-300",
     },
     {
       href: "/teacher/notes",

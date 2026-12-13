@@ -1,5 +1,107 @@
 import { webApiClient } from "./web-client";
 
+// ───────────── Exam paper generator ─────────────
+export type ExamPaperStatus = "DRAFT" | "PENDING_REVIEW" | "CHANGES_REQUESTED" | "APPROVED";
+export type ExamPaperDifficulty = "EASY" | "MEDIUM" | "HARD" | "MIXED";
+export type ExamPaperMode = "OBJECTIVES" | "THEORY" | "BOTH";
+
+export interface ExamObjectiveQuestion {
+  question: string;
+  options: string[];
+  /** Letter of the right option: A to E ("" when none is picked yet). */
+  answer: string;
+}
+
+export interface ExamTheoryQuestion {
+  question: string;
+  marks: number | null;
+  guide: string;
+}
+
+export interface ExamPaperSections {
+  objectives: { title: string; instruction: string; questions: ExamObjectiveQuestion[] };
+  theory: { title: string; instruction: string; answerCount: number | null; questions: ExamTheoryQuestion[] };
+}
+
+export interface ExamPaperListItem {
+  id: string;
+  title: string;
+  teacherId: string;
+  teacherName: string;
+  classId: string;
+  className: string;
+  subjectId: string;
+  subjectName: string;
+  sessionName: string | null;
+  termName: string | null;
+  difficulty: ExamPaperDifficulty | string;
+  objectiveCount: number;
+  theoryCount: number;
+  status: ExamPaperStatus;
+  reviewNote: string | null;
+  submittedAt: string | null;
+  reviewedAt: string | null;
+  updatedAt: string;
+}
+
+export interface ExamPaperView extends ExamPaperListItem {
+  schoolId: string;
+  sessionId: string | null;
+  termId: string | null;
+  durationText: string | null;
+  instructions: string | null;
+  settings: Record<string, unknown>;
+  sections: ExamPaperSections;
+  reviewedByName: string | null;
+  createdAt: string;
+  school?: { name?: string | null; logoUrl?: string | null; address?: string | null; institutionType?: string | null } | null;
+}
+
+export interface ExamPaperSessionOption {
+  id: string;
+  name: string;
+  isCurrent: boolean;
+  terms: Array<{ id: string; name: string; isCurrent: boolean }>;
+}
+
+export interface ExamPaperOptions {
+  classes: Array<{ id: string; name: string; subjects: Array<{ id: string; name: string; courseCode: string }> }>;
+  sessions: ExamPaperSessionOption[];
+}
+
+export interface GenerateExamPaperBody {
+  subjectId: string;
+  classId: string;
+  sessionId?: string;
+  termId?: string;
+  title?: string;
+  durationText?: string;
+  instructions?: string;
+  mode: ExamPaperMode;
+  difficulty: ExamPaperDifficulty;
+  objectiveCount?: number;
+  theoryCount?: number;
+  totalQuestions?: number;
+  objectivePercent?: number;
+  optionsPerQuestion?: number;
+  theoryAnswerCount?: number;
+  includeMarkingGuide?: boolean;
+  noteIds?: string[];
+  noteText?: string;
+  fileBase64?: string;
+  fileName?: string;
+  mimeType?: string;
+}
+
+export interface UpdateExamPaperBody {
+  title?: string;
+  durationText?: string;
+  instructions?: string;
+  sessionId?: string | null;
+  termId?: string | null;
+  sections?: ExamPaperSections;
+}
+
 export const teacherPortalApi = {
   dashboard: () => webApiClient.get<any>("/teacher/dashboard"),
   profile: () => webApiClient.get<any>("/teacher/profile"),
@@ -278,6 +380,31 @@ export const teacherPortalApi = {
     venue?: string;
     validMinutes?: number;
   }) => webApiClient.post<any>("/course-rep/attendance-slip", body),
+
+  // AI Exam Paper Generator (approval flow with the school admin)
+  examPaperOptions: () => webApiClient.get<ExamPaperOptions>("/teacher/exam-papers/options"),
+  examPapers: (filters?: { status?: string; subjectId?: string; classId?: string }) => {
+    const q = new URLSearchParams();
+    Object.entries(filters || {}).forEach(([k, v]) => {
+      if (v) q.set(k, String(v));
+    });
+    return webApiClient.get<ExamPaperListItem[]>(`/teacher/exam-papers${q.toString() ? `?${q.toString()}` : ""}`);
+  },
+  /** Writing the questions can take up to 2 minutes. */
+  generateExamPaper: (body: GenerateExamPaperBody) =>
+    webApiClient.post<ExamPaperView>("/teacher/exam-papers/generate", body, { timeoutMs: 200_000 }),
+  examPaper: (id: string) =>
+    webApiClient.get<ExamPaperView>(`/teacher/exam-papers/${encodeURIComponent(id)}`),
+  updateExamPaper: (id: string, body: UpdateExamPaperBody) =>
+    webApiClient.patch<ExamPaperView>(`/teacher/exam-papers/${encodeURIComponent(id)}`, body),
+  submitExamPaper: (id: string) =>
+    webApiClient.post<ExamPaperView>(`/teacher/exam-papers/${encodeURIComponent(id)}/submit`, {}),
+  withdrawExamPaper: (id: string) =>
+    webApiClient.post<ExamPaperView>(`/teacher/exam-papers/${encodeURIComponent(id)}/withdraw`, {}),
+  duplicateExamPaper: (id: string) =>
+    webApiClient.post<ExamPaperView>(`/teacher/exam-papers/${encodeURIComponent(id)}/duplicate`, {}),
+  deleteExamPaper: (id: string) =>
+    webApiClient.delete<unknown>(`/teacher/exam-papers/${encodeURIComponent(id)}`),
 
   // Tertiary Departmental Past Question Verification
   verifyDeptPq: (pqId: string) =>

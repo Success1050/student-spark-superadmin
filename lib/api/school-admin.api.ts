@@ -1,4 +1,5 @@
 import { webApiClient } from "./web-client";
+import type { ExamPaperListItem, ExamPaperView, UpdateExamPaperBody } from "./teacher-portal.api";
 
 export interface SchoolSeatBucket {
   used: number;
@@ -203,6 +204,48 @@ export const schoolAdminPortalApi = {
   },
   lessonNote: (schoolId: string, noteId: string) =>
     webApiClient.get<any>(`/schools/${encodeURIComponent(schoolId)}/lesson-notes/${encodeURIComponent(noteId)}`),
+
+  // Exam papers sent by teachers for approval
+  examPapers: (
+    schoolId: string,
+    filters: {
+      status?: "PENDING_REVIEW" | "CHANGES_REQUESTED" | "APPROVED" | "ALL";
+      classId?: string;
+      subjectId?: string;
+      teacherId?: string;
+      sessionId?: string;
+      termId?: string;
+      search?: string;
+      take?: number;
+      skip?: number;
+    },
+  ) => {
+    const q = new URLSearchParams();
+    Object.entries(filters).forEach(([k, v]) => {
+      if (v !== undefined && v !== null && String(v) !== "") q.set(k, String(v));
+    });
+    return webApiClient.get<{
+      items: ExamPaperListItem[];
+      total: number;
+      take: number;
+      skip: number;
+      statusCounts: { PENDING_REVIEW: number; CHANGES_REQUESTED: number; APPROVED: number };
+    }>(`/schools/${encodeURIComponent(schoolId)}/exam-papers${q.toString() ? `?${q.toString()}` : ""}`);
+  },
+  examPaper: (schoolId: string, id: string) =>
+    webApiClient.get<ExamPaperView>(`/schools/${encodeURIComponent(schoolId)}/exam-papers/${encodeURIComponent(id)}`),
+  updateExamPaper: (schoolId: string, id: string, body: UpdateExamPaperBody) =>
+    webApiClient.patch<ExamPaperView>(`/schools/${encodeURIComponent(schoolId)}/exam-papers/${encodeURIComponent(id)}`, body),
+  approveExamPaper: (schoolId: string, id: string, note?: string) =>
+    webApiClient.post<ExamPaperView>(
+      `/schools/${encodeURIComponent(schoolId)}/exam-papers/${encodeURIComponent(id)}/approve`,
+      note ? { note } : {},
+    ),
+  requestExamPaperChanges: (schoolId: string, id: string, note: string) =>
+    webApiClient.post<ExamPaperView>(
+      `/schools/${encodeURIComponent(schoolId)}/exam-papers/${encodeURIComponent(id)}/request-changes`,
+      { note },
+    ),
 
   // Sessions, Terms, Analytics, Broadsheet, Grading Settings, Calendar, Rankings
   terms: (schoolId: string) =>

@@ -142,6 +142,14 @@ export function mapNotificationDeepLink(
   if (rawLink.startsWith("/app/tournaments")) {
     return isAdmin || isTeacher ? rawLink.replace("/app/tournaments", tourneyBase) : rawLink;
   }
+  // Mobile exam paper screens → web pages (keeps ?id= so the right paper opens).
+  {
+    const qIdx = rawLink.indexOf("?");
+    const examPath = (qIdx >= 0 ? rawLink.slice(0, qIdx) : rawLink).toLowerCase().replace(/\/+$/, "");
+    const examQuery = qIdx >= 0 ? rawLink.slice(qIdx) : "";
+    if (examPath === "/teacher/exampapers") return `/teacher/exam-papers${examQuery}`;
+    if (examPath === "/schooladmin/exampapers") return `/school-admin/exam-papers${examQuery}`;
+  }
   if (
     rawLink.startsWith("/app") ||
     rawLink.startsWith("/teacher") ||
