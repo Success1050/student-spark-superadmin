@@ -742,6 +742,17 @@ export const jobsApi = {
   },
 };
 
+/**
+ * The server wraps any reply that has no `success` field as { success, data, timestamp }.
+ * Returns the inner payload for those, or the reply as-is otherwise.
+ */
+function unwrapPayload<T>(body: unknown): T {
+  if (body && typeof body === "object" && "data" in body && "timestamp" in body) {
+    return (body as { data: T }).data;
+  }
+  return body as T;
+}
+
 export const commsApi = {
   triggerResearch: async (payload: {
     categories?: string[];
@@ -849,7 +860,11 @@ export const commsApi = {
 
   getPostScheduleSettings: async () => {
     const { data } = await apiClient.get(`/super-admin/opportunities/schedule-settings`);
-    return data as { slots: string[]; perSlot: number };
+    const s = unwrapPayload<{ slots?: string[]; perSlot?: number }>(data);
+    return {
+      slots: Array.isArray(s?.slots) && s.slots.length ? s.slots : ["08:00", "12:00", "18:00"],
+      perSlot: Number(s?.perSlot) > 0 ? Number(s.perSlot) : 1,
+    };
   },
 
   updatePostScheduleSettings: async (payload: { slots?: string[]; perSlot?: number }) => {
@@ -898,7 +913,7 @@ export const commsApi = {
   },
   getWelcomeMessage: async () => {
     const { data } = await apiClient.get("/super-admin/welcome-message");
-    return data as WelcomeMessageSettings;
+    return unwrapPayload<WelcomeMessageSettings>(data);
   },
   updateWelcomeMessage: async (payload: Partial<WelcomeMessageSettings>) => {
     const { data } = await apiClient.put("/super-admin/welcome-message", payload);
