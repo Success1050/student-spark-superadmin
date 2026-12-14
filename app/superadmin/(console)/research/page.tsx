@@ -17,6 +17,10 @@ import {
   Sparkles,
   Trash2,
   ClipboardPaste,
+  CalendarClock,
+  Clock,
+  Rocket,
+  XCircle,
 } from "lucide-react";
 import { commsApi } from "@/lib/api/super-admin.api";
 import { extractApiError } from "@/lib/api/client";
@@ -41,6 +45,11 @@ import { OpportunityReviewDrawer } from "@/components/features/research/Opportun
 import { PastePostsModal } from "@/components/features/research/PastePostsModal";
 import { AdminBroadcastsTab } from "@/components/features/research/AdminBroadcastsTab";
 import { ParentAdmissionsHubTab } from "@/components/features/research/ParentAdmissionsHubTab";
+import {
+  PostingTimesModal,
+  SchedulePostDialog,
+  formatScheduleTime,
+} from "@/components/features/research/PostSchedule";
 
 function ResearchAndCommsContent() {
   const queryClient = useQueryClient();
@@ -84,7 +93,11 @@ function ResearchAndCommsContent() {
   const [mOrg, setMOrg] = useState("");
   const [mBenefit, setMBenefit] = useState("");
   const [mTargetScope, setMTargetScope] = useState("ALL");
-  const [mPublishNow, setMPublishNow] = useState(true);
+  /** PUBLISH now, SCHEDULE into the next free posting time, or QUEUE for review. */
+  const [mWhen, setMWhen] = useState<"PUBLISH" | "SCHEDULE" | "QUEUE">("PUBLISH");
+  const [scheduleTarget, setScheduleTarget] = useState<CuratedOpportunityRow | null>(null);
+  const [timesOpen, setTimesOpen] = useState(false);
+  const [schedulingPage, setSchedulingPage] = useState(false);
   const [mNotifyUsers, setMNotifyUsers] = useState(true);
   const [savingManual, setSavingManual] = useState(false);
   const [backfilling, setBackfilling] = useState(false);
@@ -135,6 +148,7 @@ function ResearchAndCommsContent() {
 
   const statusCounts = oppData?.statusCounts || {
     PENDING_REVIEW: 0,
+    SCHEDULED: 0,
     APPROVED: 0,
     REJECTED: 0,
     ARCHIVED: 0,
@@ -175,7 +189,7 @@ function ResearchAndCommsContent() {
     if (!mTitle.trim() || !mSummary.trim() || (mCategory !== "NEWS" && !mApplyUrl.trim())) return;
     setSavingManual(true);
     try {
-      await commsApi.createOpportunity({
+      const res = await commsApi.createOpportunity({
         category: mCategory,
         title: mTitle.trim(),
         summary: mSummary.trim(),
@@ -186,10 +200,17 @@ function ResearchAndCommsContent() {
         organizationName: mOrg.trim() || undefined,
         benefitOrSalary: mBenefit.trim() || undefined,
         targetScope: mTargetScope,
-        publishImmediately: mPublishNow,
+        publishImmediately: mWhen === "PUBLISH",
         notifyUsers: mNotifyUsers,
+        ...(mWhen === "SCHEDULE" ? { scheduleAt: "AUTO" } : {}),
       });
-      toast.success("Opportunity saved.");
+      toast.success(
+        mWhen === "SCHEDULE"
+          ? `Scheduled for ${formatScheduleTime(res?.scheduledFor)}.`
+          : mWhen === "PUBLISH"
+            ? "Published."
+            : "Saved for review.",
+      );
       setManualModalOpen(false);
       setMTitle("");
       setMSummary("");
@@ -215,6 +236,56 @@ function ResearchAndCommsContent() {
       toast.error(extractApiError(err));
     } finally {
       setBackfilling(false);
+    }
+  };
+
+  const publishScheduledNow = async (item: CuratedOpportunityRow) => {
+    const ok = await confirmDialog({
+      title: "Publish now?",
+      message: `"${decodeHtmlEntities(item.title)}" will go live straight away instead of at its scheduled time.`,
+      confirmLabel: "Publish now",
+    });
+    if (!ok) return;
+    try {
+      await commsApi.approveOpportunity(item.id, { notifyUsers: item.scheduledNotify !== false });
+      toast.success("Published.");
+      void queryClient.invalidateQueries({ queryKey: ["sa", "comms"] });
+    } catch (err) {
+      toast.error(extractApiError(err));
+    }
+  };
+
+  const unschedule = async (item: CuratedOpportunityRow) => {
+    try {
+      await commsApi.unscheduleOpportunity(item.id);
+      toast.success("Taken off the schedule. It is back in Pending Review.");
+      void queryClient.invalidateQueries({ queryKey: ["sa", "comms"] });
+    } catch (err) {
+      toast.error(extractApiError(err));
+    }
+  };
+
+  // Puts every post on this page of Pending Review into the next free posting times, in order.
+  const scheduleThisPage = async () => {
+    const ids = (oppData?.data || []).map((i: CuratedOpportunityRow) => i.id);
+    if (!ids.length) return;
+    const ok = await confirmDialog({
+      title: `Schedule ${ids.length} post${ids.length === 1 ? "" : "s"}?`,
+      message: "They go into your next free posting times, in the order shown, and users are notified when each goes live.",
+      confirmLabel: "Schedule",
+    });
+    if (!ok) return;
+    setSchedulingPage(true);
+    try {
+      const res = await commsApi.scheduleManyOpportunities(ids, true);
+      const done = res.results.filter((r) => r.scheduledFor).length;
+      const failed = res.results.length - done;
+      toast.success(`${done} scheduled${failed ? `, ${failed} could not be scheduled` : ""}.`);
+      void queryClient.invalidateQueries({ queryKey: ["sa", "comms"] });
+    } catch (err) {
+      toast.error(extractApiError(err));
+    } finally {
+      setSchedulingPage(false);
     }
   };
 
@@ -339,6 +410,7 @@ function ResearchAndCommsContent() {
             <div className="flex flex-wrap gap-1.5">
               {[
                 { key: "PENDING_REVIEW", label: `Pending Review (${statusCounts.PENDING_REVIEW})` },
+                { key: "SCHEDULED", label: `Scheduled (${statusCounts.SCHEDULED ?? 0})` },
                 { key: "APPROVED", label: `Approved / Live (${statusCounts.APPROVED})` },
                 { key: "REJECTED", label: `Rejected (${statusCounts.REJECTED})` },
                 { key: "ARCHIVED", label: `Archived (${statusCounts.ARCHIVED})` },
@@ -362,6 +434,25 @@ function ResearchAndCommsContent() {
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setTimesOpen(true)}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 px-3 py-2 font-bold cursor-pointer"
+                title="Set the daily times scheduled posts go live"
+              >
+                <Clock className="h-3.5 w-3.5 text-indigo-500" /> Posting times
+              </button>
+              {status === "PENDING_REVIEW" && (oppData?.data?.length || 0) > 0 && (
+                <button
+                  type="button"
+                  disabled={schedulingPage}
+                  onClick={scheduleThisPage}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3 py-2 font-bold text-white disabled:opacity-60 cursor-pointer"
+                >
+                  <CalendarClock className="h-3.5 w-3.5" />
+                  {schedulingPage ? "Scheduling..." : "Schedule all on this page"}
+                </button>
+              )}
               <select
                 value={category}
                 onChange={(e) => {
@@ -406,7 +497,11 @@ function ResearchAndCommsContent() {
             <EmptyState
               icon={Sparkles}
               title={`No items in ${status.replace(/_/g, " ")}`}
-              description="Click Run AI Web Research above to scrape & verify fresh scholarships, news, jobs, and events from legitimate sources."
+              description={
+                status === "SCHEDULED"
+                  ? "Nothing scheduled. Use Add to schedule in Paste posts, or Schedule on a post in Pending Review."
+                  : "Click Run AI Web Research above to scrape & verify fresh scholarships, news, jobs, and events from legitimate sources."
+              }
             />
           ) : (
             <div className="space-y-4">
@@ -454,6 +549,13 @@ function ResearchAndCommsContent() {
                         {decodeHtmlEntities(item.summary)}
                       </p>
 
+                      {item.scheduledFor && item.status === "PENDING_REVIEW" && (
+                        <div className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-50 dark:bg-indigo-500/10 px-2 py-1 text-[11px] font-bold text-indigo-700 dark:text-indigo-300">
+                          <CalendarClock className="h-3.5 w-3.5" />
+                          Goes live {formatScheduleTime(item.scheduledFor)}
+                          {item.scheduledNotify === false ? " · no notification" : ""}
+                        </div>
+                      )}
                       <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-slate-500">
                         <span>Source: {item.sourceDomain || item.sourceName}</span>
                         {item.deadlineAt && (
@@ -483,15 +585,61 @@ function ResearchAndCommsContent() {
                         </button>
                       </div>
 
-                      <button
-                        type="button"
-                        onClick={() => setReviewItem(item)}
-                        className="rounded-xl bg-indigo-600 px-3.5 py-1.5 font-bold text-white hover:bg-indigo-500 cursor-pointer"
-                      >
-                        {item.status === "PENDING_REVIEW"
-                          ? "Review & Approve →"
-                          : "Edit / Retarget →"}
-                      </button>
+                      {item.status === "PENDING_REVIEW" && item.scheduledFor ? (
+                        <div className="flex flex-wrap items-center justify-end gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => unschedule(item)}
+                            className="inline-flex items-center gap-1 rounded-lg p-1.5 text-slate-500 hover:text-rose-600 cursor-pointer"
+                            title="Take off the schedule"
+                          >
+                            <XCircle className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setScheduleTarget(item)}
+                            className="rounded-xl border border-slate-200 dark:border-slate-700 px-2.5 py-1.5 font-bold cursor-pointer"
+                          >
+                            Change time
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setReviewItem(item)}
+                            className="rounded-xl border border-slate-200 dark:border-slate-700 px-2.5 py-1.5 font-bold cursor-pointer"
+                          >
+                            Edit
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => publishScheduledNow(item)}
+                            className="inline-flex items-center gap-1 rounded-xl bg-emerald-600 px-2.5 py-1.5 font-bold text-white hover:bg-emerald-500 cursor-pointer"
+                          >
+                            <Rocket className="h-3.5 w-3.5" /> Now
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="flex items-center gap-1.5">
+                          {item.status === "PENDING_REVIEW" && (
+                            <button
+                              type="button"
+                              onClick={() => setScheduleTarget(item)}
+                              className="inline-flex items-center gap-1 rounded-xl border border-indigo-200 dark:border-indigo-800 px-2.5 py-1.5 font-bold text-indigo-700 dark:text-indigo-300 cursor-pointer"
+                              title="Add to schedule"
+                            >
+                              <CalendarClock className="h-3.5 w-3.5" /> Schedule
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => setReviewItem(item)}
+                            className="rounded-xl bg-indigo-600 px-3.5 py-1.5 font-bold text-white hover:bg-indigo-500 cursor-pointer"
+                          >
+                            {item.status === "PENDING_REVIEW"
+                              ? "Review & Approve →"
+                              : "Edit / Retarget →"}
+                          </button>
+                        </div>
+                      )}
                     </div>
                   </div>
                 ))}
@@ -560,6 +708,15 @@ function ResearchAndCommsContent() {
 
       {/* Opportunity Review Drawer */}
       <PastePostsModal open={pasteModalOpen} onClose={() => setPasteModalOpen(false)} />
+      <SchedulePostDialog
+        open={Boolean(scheduleTarget)}
+        onClose={() => setScheduleTarget(null)}
+        postId={scheduleTarget?.id || null}
+        postTitle={scheduleTarget ? decodeHtmlEntities(scheduleTarget.title) : undefined}
+        currentTime={scheduleTarget?.scheduledFor || null}
+        defaultNotify={scheduleTarget?.scheduledNotify !== false}
+      />
+      <PostingTimesModal open={timesOpen} onClose={() => setTimesOpen(false)} />
       <OpportunityReviewDrawer
         item={reviewItem}
         onClose={() => setReviewItem(null)}
@@ -766,13 +923,17 @@ function ResearchAndCommsContent() {
             />
           </div>
           <div className="flex gap-4 pt-1">
-            <label className="inline-flex items-center gap-2 font-semibold cursor-pointer">
-              <input
-                type="checkbox"
-                checked={mPublishNow}
-                onChange={(e) => setMPublishNow(e.target.checked)}
-              />
-              Publish Immediately
+            <label className="inline-flex items-center gap-2 font-semibold">
+              When
+              <select
+                value={mWhen}
+                onChange={(e) => setMWhen(e.target.value as "PUBLISH" | "SCHEDULE" | "QUEUE")}
+                className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-2 py-1.5"
+              >
+                <option value="PUBLISH">Publish now</option>
+                <option value="SCHEDULE">Add to schedule (next free time)</option>
+                <option value="QUEUE">Save for review</option>
+              </select>
             </label>
             <label className="inline-flex items-center gap-2 font-semibold cursor-pointer">
               <input

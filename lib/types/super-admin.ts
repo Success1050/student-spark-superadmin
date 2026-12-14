@@ -917,6 +917,9 @@ export interface CuratedOpportunityRow {
   viewsCount: number;
   applyClicksCount: number;
   publishedAt?: string | null;
+  /** Set while the post waits in the schedule (status stays PENDING_REVIEW). */
+  scheduledFor?: string | null;
+  scheduledNotify?: boolean;
   createdAt: string;
 }
 

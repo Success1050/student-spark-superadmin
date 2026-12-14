@@ -831,6 +831,32 @@ export const commsApi = {
     return data;
   },
 
+  /** at: ISO time, or omit / "AUTO" for the next free posting time. */
+  scheduleOpportunity: async (id: string, payload: { at?: string; notifyUsers?: boolean }) => {
+    const { data } = await apiClient.post(`/super-admin/opportunities/${id}/schedule`, payload);
+    return data as { success: boolean; scheduledFor: string };
+  },
+
+  unscheduleOpportunity: async (id: string) => {
+    const { data } = await apiClient.post(`/super-admin/opportunities/${id}/unschedule`, {});
+    return data;
+  },
+
+  scheduleManyOpportunities: async (ids: string[], notifyUsers = true) => {
+    const { data } = await apiClient.post(`/super-admin/opportunities/schedule-many`, { ids, notifyUsers });
+    return data as { success: boolean; results: Array<{ id: string; scheduledFor?: string; error?: string }> };
+  },
+
+  getPostScheduleSettings: async () => {
+    const { data } = await apiClient.get(`/super-admin/opportunities/schedule-settings`);
+    return data as { slots: string[]; perSlot: number };
+  },
+
+  updatePostScheduleSettings: async (payload: { slots?: string[]; perSlot?: number }) => {
+    const { data } = await apiClient.patch(`/super-admin/opportunities/schedule-settings`, payload);
+    return data as { success: boolean; settings: { slots: string[]; perSlot: number } };
+  },
+
   rejectOpportunity: async (id: string, reason?: string) => {
     const { data } = await apiClient.post(
       `/super-admin/opportunities/${id}/reject`,

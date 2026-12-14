@@ -3,11 +3,12 @@
 import React, { useState } from "react";
 import { toast } from "sonner";
 import { useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, ClipboardPaste, Copy, Loader2, Sparkles, Trash2 } from "lucide-react";
+import { AlertTriangle, CalendarClock, ClipboardPaste, Copy, Loader2, Sparkles, Trash2 } from "lucide-react";
 import { ModalDialog } from "@/components/ui/ModalDialog";
 import { commsApi } from "@/lib/api/super-admin.api";
 import { extractApiError } from "@/lib/api/client";
 import { PostAttachmentPicker, type PostFiles } from "./PostAttachmentPicker";
+import { PostingTimesModal, PostingTimesSummary, formatScheduleTime } from "./PostSchedule";
 
 type Category = "JOB_VACANCY" | "SCHOLARSHIP" | "GRANT_HACKATHON" | "ACADEMIC_EVENT" | "NEWS";
 
@@ -29,7 +30,13 @@ export interface PastedDraft {
   possibleDuplicate: { id: string; title: string; status: string } | null;
 }
 
-type DraftRow = PastedDraft & PostFiles & { key: string; state: "draft" | "saving" | "published" | "queued" | "discarded" };
+type DraftRow = PastedDraft &
+  PostFiles & {
+    key: string;
+    state: "draft" | "saving" | "published" | "queued" | "scheduled" | "discarded";
+    scheduledFor?: string;
+  };
+type SaveAction = "PUBLISH" | "QUEUE" | "SCHEDULE";
 
 const CATEGORY_LABEL: Record<Category, string> = {
   JOB_VACANCY: "Job / internship",
@@ -101,10 +108,12 @@ export function PastePostsModal({ open, onClose }: { open: boolean; onClose: () 
   const update = (key: string, patch: Partial<DraftRow>) =>
     setDrafts((rows) => rows.map((r) => (r.key === key ? { ...r, ...patch } : r)));
 
-  const save = async (row: DraftRow, publishNow: boolean) => {
+  /** Returns true when the post was saved. SCHEDULE puts it in the next free posting time. */
+  const save = async (row: DraftRow, action: SaveAction, quiet = false): Promise<boolean> => {
+    const publishNow = action === "PUBLISH";
     if (!row.title.trim() || !row.summary.trim()) {
-      toast.error("Title and summary are required.");
-      return;
+      toast.error(`"${row.title || "A post"}": title and summary are required.`);
+      return false;
     }
     let applyUrl = row.applyUrl.trim();
     if (!applyUrl) {
@@ -117,15 +126,15 @@ export function PastePostsModal({ open, onClose }: { open: boolean; onClose: () 
     }
     // News is for reading only, so it doesn't need a link.
     if (!applyUrl && row.category !== "NEWS") {
-      toast.error("Add an application link or email (mailto:...) first.");
-      return;
+      toast.error(`"${row.title}": add an application link or email (mailto:...) first.`);
+      return false;
     }
     update(row.key, { state: "saving", applyUrl });
     try {
       const fullContent = row.howToApply && !row.fullContent.includes(row.howToApply)
         ? `${row.fullContent}\n\nHow to apply: ${row.howToApply}`
         : row.fullContent;
-      await commsApi.createOpportunity({
+      const res = await commsApi.createOpportunity({
         category: row.category,
         title: row.title.trim(),
         summary: row.summary.trim(),
@@ -142,18 +151,43 @@ export function PastePostsModal({ open, onClose }: { open: boolean; onClose: () 
         attachmentUrl: row.attachmentUrl || undefined,
         attachmentName: row.attachmentName || undefined,
         publishImmediately: publishNow,
-        notifyUsers: publishNow,
+        notifyUsers: action !== "QUEUE",
+        ...(action === "SCHEDULE" ? { scheduleAt: "AUTO" } : {}),
       });
-      update(row.key, { state: publishNow ? "published" : "queued" });
+      if (action === "SCHEDULE") {
+        update(row.key, { state: "scheduled", scheduledFor: res?.scheduledFor });
+        if (!quiet) toast.success(`Scheduled for ${formatScheduleTime(res?.scheduledFor)}.`);
+      } else {
+        update(row.key, { state: publishNow ? "published" : "queued" });
+        if (!quiet) toast.success(publishNow ? "Published to the app." : "Saved to the review queue.");
+      }
       void queryClient.invalidateQueries({ queryKey: ["sa", "comms"] });
-      toast.success(publishNow ? "Published to the app." : "Saved to the review queue.");
+      return true;
     } catch (err) {
       update(row.key, { state: "draft" });
       toast.error(extractApiError(err));
+      return false;
     }
   };
 
+  // Schedules every post still waiting here, in order, into the next free posting times.
+  // Posts flagged as possible scams are skipped: save those for review instead.
+  const [schedulingAll, setSchedulingAll] = useState(false);
+  const [timesOpen, setTimesOpen] = useState(false);
+  const scheduleAll = async () => {
+    const rows = drafts.filter((d) => d.state === "draft" && !d.scamFlags.length);
+    if (!rows.length) return;
+    setSchedulingAll(true);
+    let ok = 0;
+    for (const row of rows) {
+      if (await save(row, "SCHEDULE", true)) ok += 1;
+    }
+    setSchedulingAll(false);
+    if (ok) toast.success(`${ok} post${ok === 1 ? "" : "s"} added to the schedule.`);
+  };
+
   const remaining = drafts.filter((d) => d.state === "draft" || d.state === "saving").length;
+  const schedulable = drafts.filter((d) => d.state === "draft" && !d.scamFlags.length).length;
 
   return (
     <ModalDialog
@@ -255,13 +289,29 @@ export function PastePostsModal({ open, onClose }: { open: boolean; onClose: () 
             <span className="font-semibold text-slate-600 dark:text-slate-300">
               {drafts.length} post{drafts.length === 1 ? "" : "s"} found · {remaining} left to review
             </span>
-            <button type="button" onClick={reset} className="font-bold text-indigo-600 hover:underline">
-              Paste more
-            </button>
+            <div className="flex items-center gap-3">
+              {schedulable > 1 && (
+                <button
+                  type="button"
+                  disabled={schedulingAll}
+                  onClick={scheduleAll}
+                  className="inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-2.5 py-1.5 font-bold text-white disabled:opacity-60"
+                >
+                  {schedulingAll ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CalendarClock className="h-3.5 w-3.5" />}
+                  Schedule all ({schedulable})
+                </button>
+              )}
+              <button type="button" onClick={reset} className="font-bold text-indigo-600 hover:underline">
+                Paste more
+              </button>
+            </div>
           </div>
+          <PostingTimesSummary onEdit={() => setTimesOpen(true)} />
+          <PostingTimesModal open={timesOpen} onClose={() => setTimesOpen(false)} />
 
           {drafts.map((d) => {
-            const done = d.state === "published" || d.state === "queued" || d.state === "discarded";
+            const done =
+              d.state === "published" || d.state === "queued" || d.state === "scheduled" || d.state === "discarded";
             return (
               <div
                 key={d.key}
@@ -275,7 +325,13 @@ export function PastePostsModal({ open, onClose }: { open: boolean; onClose: () 
                   <div className="flex items-center justify-between text-sm">
                     <span className="font-bold">{d.title}</span>
                     <span className="text-xs font-bold text-slate-500">
-                      {d.state === "published" ? "Published" : d.state === "queued" ? "In review queue" : "Discarded"}
+                      {d.state === "published"
+                        ? "Published"
+                        : d.state === "queued"
+                          ? "In review queue"
+                          : d.state === "scheduled"
+                            ? `Scheduled · ${formatScheduleTime(d.scheduledFor)}`
+                            : "Discarded"}
                     </span>
                   </div>
                 ) : (
@@ -412,7 +468,7 @@ export function PastePostsModal({ open, onClose }: { open: boolean; onClose: () 
                       <button
                         type="button"
                         disabled={d.state === "saving"}
-                        onClick={() => save(d, false)}
+                        onClick={() => save(d, "QUEUE")}
                         className="rounded-lg border border-slate-200 dark:border-slate-700 px-3 py-1.5 text-xs font-bold hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-60"
                       >
                         Save for review
@@ -420,8 +476,21 @@ export function PastePostsModal({ open, onClose }: { open: boolean; onClose: () 
                       <button
                         type="button"
                         disabled={d.state === "saving" || d.scamFlags.length > 0}
+                        title={
+                          d.scamFlags.length
+                            ? "Looks like a scam: save for review instead if you're sure"
+                            : "Goes live at the next free posting time"
+                        }
+                        onClick={() => save(d, "SCHEDULE")}
+                        className="inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-indigo-700 disabled:opacity-50"
+                      >
+                        <CalendarClock className="h-3.5 w-3.5" /> Add to schedule
+                      </button>
+                      <button
+                        type="button"
+                        disabled={d.state === "saving" || d.scamFlags.length > 0}
                         title={d.scamFlags.length ? "Looks like a scam: save for review instead if you're sure" : undefined}
-                        onClick={() => save(d, true)}
+                        onClick={() => save(d, "PUBLISH")}
                         className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
                       >
                         {d.state === "saving" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
