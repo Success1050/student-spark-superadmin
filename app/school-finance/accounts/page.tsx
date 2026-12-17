@@ -18,6 +18,7 @@ import { extractWebApiError } from "@/lib/api/web-client";
 import { PortalPageHeader } from "@/components/ui/PortalPageHeader";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { ModalDialog } from "@/components/ui/ModalDialog";
+import { STATIC_STALE_MS } from "@/lib/constants/query";
 
 const ACCOUNT_TYPES = [
   "CENTRAL_BURSARY",
@@ -53,6 +54,7 @@ export default function SchoolFinanceAccountsPage() {
   const { data: banks = [] } = useQuery({
     queryKey: ["web", "finance", "banks"],
     queryFn: () => schoolFinanceApi.banks(),
+    staleTime: STATIC_STALE_MS,
   });
 
   const filteredBanks = useMemo(() => {

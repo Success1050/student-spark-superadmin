@@ -19,6 +19,7 @@ import { StatusBadge } from "@/components/ui/StatusBadge";
 import { ModalDialog } from "@/components/ui/ModalDialog";
 import { DataTableSkeleton, EmptyState } from "@/components/ui/DataState";
 import { isTertiaryInstitution } from "@/lib/auth/role-routing";
+import { STATIC_STALE_MS } from "@/lib/constants/query";
 
 export default function SchoolAdminHierarchyPage() {
   const user = useWebAuthStore((s) => s.user);
@@ -44,6 +45,7 @@ export default function SchoolAdminHierarchyPage() {
   const { data: hierarchy, isLoading, refetch } = useQuery({
     queryKey: ["web", "school-admin", "hierarchy", schoolId],
     queryFn: () => schoolAdminPortalApi.hierarchy(schoolId),
+    staleTime: STATIC_STALE_MS,
     enabled: Boolean(schoolId),
   });
 

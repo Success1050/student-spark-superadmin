@@ -33,6 +33,7 @@ import {
   StudentCredentialSlipModal,
 } from "@/components/school-admin/StudentCredentialSlipModal";
 import { EnrollStudentModal } from "@/components/school-admin/EnrollStudentModal";
+import { STATIC_STALE_MS } from "@/lib/constants/query";
 
 type DossierTab = "OVERVIEW" | "SUBJECTS" | "ATTENDANCE" | "TRAITS" | "FEES";
 
@@ -92,12 +93,14 @@ export default function SchoolAdminStudentDetailPage() {
   const { data: hierarchy } = useQuery({
     queryKey: ["web", "school-admin", "hierarchy", schoolId],
     queryFn: () => schoolAdminPortalApi.hierarchy(schoolId),
+    staleTime: STATIC_STALE_MS,
     enabled: Boolean(schoolId),
   });
 
   const { data: termRes } = useQuery({
     queryKey: ["web", "school-admin", "terminology", schoolId],
     queryFn: () => schoolAdminPortalApi.terminology(schoolId),
+    staleTime: STATIC_STALE_MS,
     enabled: Boolean(schoolId),
   });
 

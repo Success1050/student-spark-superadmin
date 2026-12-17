@@ -2,7 +2,6 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import * as XLSX from "xlsx";
 import { toast } from "sonner";
 import {
   AlertTriangle,
@@ -280,7 +279,7 @@ export default function TeacherAttendancePage() {
     }
   };
 
-  const handleExportCurrentXlsx = () => {
+  const handleExportCurrentXlsx = async () => {
     const label = byClass
       ? activeClass?.name || "class"
       : activeCourse?.courseCode || "subject";
@@ -296,6 +295,7 @@ export default function TeacherAttendancePage() {
       TermAttendancePercent: `${r.attendancePercent ?? 0}%`,
       ExamEligible: r.examEligible ? "Yes" : "No",
     }));
+    const XLSX = await import("xlsx");
     const ws = XLSX.utils.json_to_sheet(rows);
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, "Attendance");
@@ -327,6 +327,7 @@ export default function TeacherAttendancePage() {
         base["Term %"] = `${st.attendancePercent ?? 0}%`;
         return base;
       });
+      const XLSX = await import("xlsx");
       const ws = XLSX.utils.json_to_sheet(rows);
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, ws, "Term Register");
@@ -364,7 +365,7 @@ export default function TeacherAttendancePage() {
             </button>
             <button
               type="button"
-              onClick={handleExportCurrentXlsx}
+              onClick={() => void handleExportCurrentXlsx()}
               className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 px-3.5 py-2 text-xs font-bold cursor-pointer"
             >
               <Download className="h-3.5 w-3.5" /> Export Date (.xlsx)

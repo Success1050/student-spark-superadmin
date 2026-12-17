@@ -3,7 +3,6 @@
 import React, { useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
-import * as XLSX from "xlsx";
 import { toast } from "sonner";
 import {
   CheckCircle2,
@@ -28,6 +27,7 @@ import { DataTableSkeleton, EmptyState } from "@/components/ui/DataState";
 import { ReportCardPreviewModal } from "@/components/grading/ReportCardPreviewModal";
 import { printReportCardHtml } from "@/lib/utils/report-card-html";
 import { broadsheetPeriodLabel, buildBroadsheetHtml } from "@/lib/utils/broadsheet-html";
+import { STATIC_STALE_MS } from "@/lib/constants/query";
 
 export default function SchoolAdminBroadsheetPage() {
   const searchParams = useSearchParams();
@@ -58,12 +58,14 @@ export default function SchoolAdminBroadsheetPage() {
   const { data: hierarchy } = useQuery({
     queryKey: ["web", "school-admin", "hierarchy", schoolId],
     queryFn: () => schoolAdminPortalApi.hierarchy(schoolId),
+    staleTime: STATIC_STALE_MS,
     enabled: Boolean(schoolId),
   });
 
   const { data: termsRes } = useQuery({
     queryKey: ["web", "school-admin", "terms", schoolId],
     queryFn: () => schoolAdminPortalApi.terms(schoolId),
+    staleTime: STATIC_STALE_MS,
     enabled: Boolean(schoolId),
   });
 
@@ -172,7 +174,7 @@ export default function SchoolAdminBroadsheetPage() {
     );
   };
 
-  const handleExportXlsx = () => {
+  const handleExportXlsx = async () => {
     const rows = students.map((st: any) => {
       const row: Record<string, any> = {
         Pos: st.overallOrdinal || st.overallPosition || "—",
@@ -190,6 +192,7 @@ export default function SchoolAdminBroadsheetPage() {
       return row;
     });
     // Title rows: school, class, and the session/term the results are for.
+    const XLSX = await import("xlsx");
     const ws = XLSX.utils.aoa_to_sheet([
       [sheet?.school?.name || "School"],
       [`Class: ${sheet?.schoolClass?.name || ""}`],
@@ -230,7 +233,7 @@ export default function SchoolAdminBroadsheetPage() {
             </button>
             <button
               type="button"
-              onClick={handleExportXlsx}
+              onClick={() => void handleExportXlsx()}
               className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 px-3.5 py-2 text-xs font-bold cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/60 active:scale-[0.98] transition"
             >
               <Download className="h-3.5 w-3.5" />

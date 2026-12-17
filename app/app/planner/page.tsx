@@ -4,7 +4,6 @@ import React, { Suspense, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { toPng } from "html-to-image";
 import { toast } from "sonner";
 import {
   ArrowLeft,
@@ -677,6 +676,7 @@ function PlannerAndDrillsContent() {
   const handleDownloadWeeklyImage = async () => {
     if (!reportCardRef.current) return;
     try {
+      const { toPng } = await import("html-to-image");
       const url = await toPng(reportCardRef.current, { pixelRatio: 2 });
       const a = document.createElement("a");
       a.href = url;

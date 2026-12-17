@@ -2,7 +2,6 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import confetti from "canvas-confetti";
 import { io, type Socket } from "socket.io-client";
 import { toast } from "sonner";
 import {
@@ -243,7 +242,7 @@ export function GroupBattleArena({
       setQuestionData(null);
       setRoundResult(null);
       setCountdown(null);
-      void confetti({ particleCount: 75, spread: 65 });
+      void import("canvas-confetti").then(({ default: confetti }) => confetti({ particleCount: 75, spread: 65 }));
       void queryClient.invalidateQueries({ queryKey: ["web", "arcade"] });
       void queryClient.invalidateQueries({ queryKey: ["web", "games"] });
     });

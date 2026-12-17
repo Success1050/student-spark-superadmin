@@ -407,8 +407,10 @@ export function WebPortalShell({ children }: { children: React.ReactNode }) {
     (i) => i.href !== "/school-admin/admins" || adminAccess.canManageAdmins,
   );
 
+  const userId = user?.id;
+  const userRole = user?.role;
   useEffect(() => {
-    if (!accessToken || !user || user.role === "SUPER_ADMIN") return;
+    if (!accessToken || !userId || userRole === "SUPER_ADMIN") return;
 
     const refreshNotifications = () => {
       webApiClient
@@ -452,7 +454,7 @@ export function WebPortalShell({ children }: { children: React.ReactNode }) {
         void queryClient.invalidateQueries({ queryKey: ["web", "study-hub", "partners"] });
       }
 
-      const targetUrl = mapNotificationDeepLink(payload, user?.role);
+      const targetUrl = mapNotificationDeepLink(payload, userRole);
       // Focus timer "Deep focus": keep the notification, skip the toast.
       if (!useFocusModeStore.getState().deepFocus) toast(payload?.title || "New StudentSpark Notification", {
         description: payload?.body,
@@ -460,14 +462,14 @@ export function WebPortalShell({ children }: { children: React.ReactNode }) {
         action: {
           label: "View",
           onClick: () => {
-            if (payload?.id && !payload?.isRead && user?.id) {
+            if (payload?.id && !payload?.isRead && userId) {
               setUnreadCount((c) => Math.max(0, c - 1));
               setRecentNotifications((prev) =>
                 prev.map((x) => (x.id === payload.id ? { ...x, isRead: true } : x)),
               );
               void webApiClient
                 .patch(`/notifications/${encodeURIComponent(payload.id)}/read`, {
-                  userId: user.id,
+                  userId,
                 })
                 .catch(() => undefined);
             }
@@ -476,11 +478,39 @@ export function WebPortalShell({ children }: { children: React.ReactNode }) {
         },
       });
 
-      // Immediately refresh relevant cached views (e.g. Opportunities, Vacancies, Olympiads, Circulars)
-      void queryClient.invalidateQueries({ queryKey: ["web", "opportunities"] });
-      void queryClient.invalidateQueries({ queryKey: ["web", "tournaments"] });
+      // Refresh only the cached views this notification is about; the bell list always refreshes.
       void queryClient.invalidateQueries({ queryKey: ["web", "notifications"] });
-      void queryClient.invalidateQueries({ queryKey: ["web", "school-admin"] });
+      const notifCategory = String(payload?.category || "").toUpperCase();
+      const targetPath = targetUrl.toLowerCase().split(/[?#]/)[0];
+      if (
+        targetPath.endsWith("/opportunities") ||
+        ["OPPORTUNITY", "SCHOLARSHIP", "GRANT_HACKATHON", "JOB_VACANCY"].includes(notifCategory)
+      ) {
+        void queryClient.invalidateQueries({ queryKey: ["web", "opportunities"] });
+      }
+      if (targetPath.endsWith("/tournaments") || ["TOURNAMENT", "OLYMPIAD"].includes(notifCategory)) {
+        void queryClient.invalidateQueries({ queryKey: ["web", "tournaments"] });
+      }
+      if (targetPath === "/teacher/exam-papers") {
+        void queryClient.invalidateQueries({ queryKey: ["web", "teacher", "exam-papers"] });
+      }
+      if (targetPath.startsWith("/school-admin/")) {
+        const adminKeys: Record<string, string[]> = {
+          "exam-papers": ["exam-papers", "exam-paper"],
+          students: ["students", "students-all"],
+          broadsheet: ["broadsheet"],
+          "lesson-notes": ["lesson-notes", "lesson-note"],
+          "parent-circulars": ["circulars", "applications"],
+          broadcasts: ["broadcasts", "applications"],
+          promotions: ["promotions", "promotion-batches"],
+          vacancies: ["vacancies"],
+        };
+        for (const key of adminKeys[targetPath.split("/")[2]] || []) {
+          void queryClient.invalidateQueries({ queryKey: ["web", "school-admin", key] });
+        }
+      } else if (targetPath === "/school-admin") {
+        void queryClient.invalidateQueries({ queryKey: ["web", "school-admin", "dashboard"] });
+      }
 
       // "Find a paper online" finished in the background: refresh past-question views.
       const pqData = payload?.dataJson || payload?.data || {};
@@ -520,8 +550,8 @@ export function WebPortalShell({ children }: { children: React.ReactNode }) {
     socket.on("note:progress", (payload: any) => {
       const targetId = payload?.noteId || payload?.id;
       const nextStatus = String(payload?.status || "").toUpperCase();
-      if (targetId && user?.id) {
-        queryClient.setQueryData(["web", "notes", user.id], (prev: any) => {
+      if (targetId && userId) {
+        queryClient.setQueryData(["web", "notes", userId], (prev: any) => {
           if (!Array.isArray(prev)) return prev;
           return prev.map((n: any) => {
             if (n?.id !== targetId) return n;
@@ -549,14 +579,14 @@ export function WebPortalShell({ children }: { children: React.ReactNode }) {
           });
         });
         if (nextStatus === "READY") {
-          void queryClient.invalidateQueries({ queryKey: ["web", "notes", user.id], refetchType: "all" });
+          void queryClient.invalidateQueries({ queryKey: ["web", "notes", userId], refetchType: "all" });
           toast.success(
             payload?.title
               ? `"${payload.title}" AI summary is ready!`
               : "Your note AI summary is ready!",
           );
         } else if (nextStatus === "FAILED") {
-          void queryClient.invalidateQueries({ queryKey: ["web", "notes", user.id], refetchType: "all" });
+          void queryClient.invalidateQueries({ queryKey: ["web", "notes", userId], refetchType: "all" });
           if (payload?.error) toast.error(payload.error);
         }
       }
@@ -577,7 +607,7 @@ export function WebPortalShell({ children }: { children: React.ReactNode }) {
     return () => {
       socket.disconnect();
     };
-  }, [accessToken, user, logout, router, queryClient]);
+  }, [accessToken, userId, userRole, logout, router, queryClient]);
 
   useEffect(() => {
     return subscribeCreditSync((info) => {

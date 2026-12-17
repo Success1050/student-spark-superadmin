@@ -176,7 +176,11 @@ export function ConsoleShell({ children }: { children: React.ReactNode }) {
   }, []);
 
   const isAuthed = Boolean(hydrated && accessToken && user?.role === "SUPER_ADMIN");
-  const { data: dashData } = useDashboardAnalytics("30d");
+  // Only feeds the nav badge counts, so don't refetch on every console navigation.
+  const { data: dashData } = useDashboardAnalytics("30d", {
+    staleTime: 5 * 60_000,
+    refetchOnWindowFocus: false,
+  });
   const { data: settingsData } = usePlatformSettings(isAuthed);
   useBackgroundJobNotifications({
     enabled: isAuthed,

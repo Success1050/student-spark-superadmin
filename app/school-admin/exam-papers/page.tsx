@@ -20,6 +20,7 @@ import {
   printExamPaper,
   questionCountText,
 } from "@/components/features/exam-papers/exam-paper-shared";
+import { STATIC_STALE_MS } from "@/lib/constants/query";
 
 const PAGE_SIZE = 20;
 
@@ -89,11 +90,13 @@ export default function SchoolAdminExamPapersPage() {
   const { data: hierarchy } = useQuery({
     queryKey: ["web", "school-admin", "hierarchy", schoolId],
     queryFn: () => schoolAdminPortalApi.hierarchy(schoolId),
+    staleTime: STATIC_STALE_MS,
     enabled: Boolean(schoolId),
   });
   const { data: termsRes } = useQuery({
     queryKey: ["web", "school-admin", "terms", schoolId],
     queryFn: () => schoolAdminPortalApi.terms(schoolId),
+    staleTime: STATIC_STALE_MS,
     enabled: Boolean(schoolId),
   });
   const { data: staffRes } = useQuery({
@@ -146,10 +149,9 @@ export default function SchoolAdminExamPapersPage() {
     queryKey: ["web", "school-admin", "exam-papers", schoolId, filters],
     queryFn: () => schoolAdminPortalApi.examPapers(schoolId, filters),
     enabled: Boolean(schoolId) && !openId,
-    // New papers from teachers show up without reloading.
+    // New papers from teachers show up without reloading (the notification socket also refreshes this).
     refetchOnWindowFocus: "always",
-    refetchOnMount: "always",
-    refetchInterval: 30_000,
+    refetchInterval: 60_000,
   });
   const items = listRes?.items || [];
   const total = listRes?.total || 0;

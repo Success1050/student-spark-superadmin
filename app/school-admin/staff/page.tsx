@@ -50,6 +50,7 @@ import {
   TERTIARY_DEGREE_OPTIONS,
   TERTIARY_TITLE_OPTIONS,
 } from "@/lib/utils/staff-constants";
+import { STATIC_STALE_MS } from "@/lib/constants/query";
 
 export default function SchoolAdminStaffPage() {
   const queryClient = useQueryClient();
@@ -120,12 +121,14 @@ export default function SchoolAdminStaffPage() {
   const { data: termRes } = useQuery({
     queryKey: ["web", "school-admin", "terminology", schoolId],
     queryFn: () => schoolAdminPortalApi.terminology(schoolId),
+    staleTime: STATIC_STALE_MS,
     enabled: Boolean(schoolId),
   });
 
   const { data: hierarchy, refetch: refetchHierarchy } = useQuery({
     queryKey: ["web", "school-admin", "hierarchy", schoolId],
     queryFn: () => schoolAdminPortalApi.hierarchy(schoolId),
+    staleTime: STATIC_STALE_MS,
     enabled: Boolean(schoolId),
   });
 

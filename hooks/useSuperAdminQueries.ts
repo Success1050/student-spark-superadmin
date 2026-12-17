@@ -16,6 +16,7 @@ import type {
   AnalyticsRange,
   InstitutionBillingCycle,
 } from "@/lib/types/super-admin";
+import { STATIC_STALE_MS } from "@/lib/constants/query";
 
 export const saKeys = {
   dashboard: (range: AnalyticsRange) => ["sa", "dashboard", range] as const,
@@ -62,24 +63,28 @@ export const saKeys = {
 
 /**
  * Background tasks for the header indicator. Polls every 4 s while something is
- * running, every 30 s otherwise, and on window focus.
+ * running, every 60 s otherwise, and on window focus.
  */
 export function useAdminJobs(enabled = true) {
   return useQuery({
     queryKey: saKeys.jobs(),
     queryFn: () => jobsApi.listAdminJobs(),
-    refetchInterval: (query) => ((query.state.data?.running ?? 0) > 0 ? 4_000 : 30_000),
+    refetchInterval: (query) => ((query.state.data?.running ?? 0) > 0 ? 4_000 : 60_000),
     refetchOnWindowFocus: true,
     enabled,
   });
 }
 
-export function useDashboardAnalytics(range: AnalyticsRange) {
+export function useDashboardAnalytics(
+  range: AnalyticsRange,
+  options?: { staleTime?: number; refetchOnWindowFocus?: boolean },
+) {
   return useQuery({
     queryKey: saKeys.dashboard(range),
     queryFn: () => analyticsApi.getDashboard(range),
     placeholderData: keepPreviousData,
     staleTime: 30_000,
+    ...options,
   });
 }
 
@@ -142,6 +147,7 @@ export function useSubscriptionTiers(institutionCategory?: string) {
   return useQuery({
     queryKey: saKeys.tiers(institutionCategory),
     queryFn: () => subscriptionsApi.listTiers(institutionCategory),
+    staleTime: STATIC_STALE_MS,
   });
 }
 

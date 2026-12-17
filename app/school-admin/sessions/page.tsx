@@ -12,6 +12,7 @@ import { PortalPageHeader } from "@/components/ui/PortalPageHeader";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { ModalDialog } from "@/components/ui/ModalDialog";
 import { DataTableSkeleton } from "@/components/ui/DataState";
+import { STATIC_STALE_MS } from "@/lib/constants/query";
 
 export default function SchoolAdminSessionsPage() {
   const user = useWebAuthStore((s) => s.user);
@@ -28,6 +29,7 @@ export default function SchoolAdminSessionsPage() {
   const { data: termsRes, isLoading, refetch } = useQuery({
     queryKey: ["web", "school-admin", "terms", schoolId],
     queryFn: () => schoolAdminPortalApi.terms(schoolId),
+    staleTime: STATIC_STALE_MS,
     enabled: Boolean(schoolId),
   });
 
