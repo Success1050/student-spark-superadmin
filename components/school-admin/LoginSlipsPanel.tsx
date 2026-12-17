@@ -130,7 +130,14 @@ export function LoginSlipsPanel({
                   <tr key={`${s.loginId}-${i}`}>
                     <td className="p-2 font-semibold">{s.fullName}</td>
                     <td className="p-2 font-mono">{s.loginId || "—"}</td>
-                    {showPwd && <td className="p-2 font-mono">{s.temporaryPassword || "—"}</td>}
+                    {showPwd &&
+                      (s.alreadyExisted ? (
+                        <td className="p-2 text-[11px] font-semibold text-amber-700 dark:text-amber-300">
+                          {s.notice}
+                        </td>
+                      ) : (
+                        <td className="p-2 font-mono">{s.temporaryPassword || "—"}</td>
+                      ))}
                     {slips.some((x) => x.parentLinkCode) && (
                       <td className="p-2 font-mono">{formatParentCode(s.parentLinkCode) || "—"}</td>
                     )}

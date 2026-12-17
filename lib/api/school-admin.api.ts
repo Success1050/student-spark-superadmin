@@ -21,12 +21,26 @@ export interface BulkImportJobSummary {
 }
 
 export interface BulkImportFailedRow {
+  /** Spreadsheet row number (the row's `sourceRow`), used as the key when retrying. */
   row: number;
   label: string;
   identifier?: string;
   error: string;
   retryable: boolean;
+  /** The full row as submitted (incl. `sourceRow`); null for legacy jobs. */
+  data?: Record<string, unknown> | null;
+  /** Alias of `data`. */
+  rowData?: Record<string, unknown> | null;
 }
+
+export interface ImportPreviewUnknown {
+  name: string;
+  count: number;
+  suggestions: Array<{ id: string; name: string }>;
+}
+
+/** Raw name as typed in the sheet -> existing id, or "CREATE" to create it. */
+export type ImportNameMappings = Record<string, string>;
 import type { ExamPaperListItem, ExamPaperView, UpdateExamPaperBody } from "./teacher-portal.api";
 
 export interface SchoolSeatBucket {
@@ -177,8 +191,27 @@ export const schoolAdminPortalApi = {
     webApiClient.patch(`/schools/${encodeURIComponent(schoolId)}/students/${encodeURIComponent(studentProfileId)}/assignment`, body),
   parseImportFile: (schoolId: string, body: { fileBase64: string; fileName: string; mimeType?: string }) =>
     webApiClient.post<any>(`/schools/${encodeURIComponent(schoolId)}/students/parse-import-file`, body),
-  bulkImportStudents: (schoolId: string, students: any[]) =>
-    webApiClient.post<any>(`/schools/${encodeURIComponent(schoolId)}/students/bulk-import`, { students }),
+  /** Rows that already exist are skipped server-side; returns a background job. */
+  bulkImportStudents: (
+    schoolId: string,
+    students: any[],
+    mappings?: { classMappings?: ImportNameMappings; departmentMappings?: ImportNameMappings },
+  ) =>
+    webApiClient.post<any>(`/schools/${encodeURIComponent(schoolId)}/students/bulk-import`, {
+      students,
+      background: true,
+      ...(mappings?.classMappings ? { classMappings: mappings.classMappings } : {}),
+      ...(mappings?.departmentMappings ? { departmentMappings: mappings.departmentMappings } : {}),
+    }),
+  /** Lists class / department names in the rows that don't exist in the school yet. */
+  previewStudentImport: (
+    schoolId: string,
+    rows: Array<{ className?: string; departmentName?: string }>,
+  ) =>
+    webApiClient.post<{
+      unknownClasses: ImportPreviewUnknown[];
+      unknownDepartments: ImportPreviewUnknown[];
+    }>(`/schools/${encodeURIComponent(schoolId)}/students/import-preview`, { rows }),
   regenerateParentCode: (schoolId: string, studentProfileId: string) =>
     webApiClient.post<{ parentLinkCode: string }>(
       `/schools/${encodeURIComponent(schoolId)}/students/${encodeURIComponent(studentProfileId)}/parent-code/regenerate`,
@@ -191,7 +224,7 @@ export const schoolAdminPortalApi = {
     webApiClient.getRaw<any>(`/schools/${encodeURIComponent(schoolId)}/staff/${encodeURIComponent(staffProfileId)}`),
   createStaff: (schoolId: string, body: any) =>
     webApiClient.post<any>(`/schools/${encodeURIComponent(schoolId)}/staff`, body),
-  /** Max 500 rows. Returns `{ created, slips, errors: [{ row, fullName?, error }] }`. */
+  /** Queues a background job; returns `{ success, queued, jobId, job }`. */
   bulkImportStaff: (
     schoolId: string,
     teachers: Array<{
@@ -202,9 +235,13 @@ export const schoolAdminPortalApi = {
       title?: string;
       gender?: string;
       employmentType?: string;
+      sourceRow?: number;
     }>,
   ) =>
-    webApiClient.post<any>(`/schools/${encodeURIComponent(schoolId)}/staff/bulk-import`, { teachers }),
+    webApiClient.post<any>(`/schools/${encodeURIComponent(schoolId)}/staff/bulk-import`, {
+      teachers,
+      background: true,
+    }),
   bulkImportJobs: (schoolId: string, kind?: "STUDENTS" | "STAFF") =>
     webApiClient.getRaw<{
       success: boolean;
@@ -220,6 +257,8 @@ export const schoolAdminPortalApi = {
       failedRows: BulkImportFailedRow[];
       slips: any[];
       slipsExpired: boolean;
+      /** Set once these failed rows have been retried in another job. */
+      retryJobId?: string | null;
     }>(
       `/schools/${encodeURIComponent(schoolId)}/bulk-imports/${encodeURIComponent(jobId)}`,
     ),
@@ -227,6 +266,8 @@ export const schoolAdminPortalApi = {
     schoolId: string,
     jobId: string,
     mode: "RETRYABLE" | "ALL" = "RETRYABLE",
+    /** Corrected rows, keyed by the failed row's reported row number; retried in either mode. */
+    rows?: Array<{ row: number; data: Record<string, unknown> }>,
   ) =>
     webApiClient.post<{
       success: boolean;
@@ -235,7 +276,7 @@ export const schoolAdminPortalApi = {
       job: BulkImportJobSummary;
     }>(
       `/schools/${encodeURIComponent(schoolId)}/bulk-imports/${encodeURIComponent(jobId)}/retry`,
-      { mode },
+      rows?.length ? { mode, rows } : { mode },
     ),
   updateStaff: (schoolId: string, staffProfileId: string, body: any) =>
     webApiClient.patch(`/schools/${encodeURIComponent(schoolId)}/staff/${encodeURIComponent(staffProfileId)}`, body),
@@ -412,14 +453,69 @@ export const schoolAdminPortalApi = {
   },
 
   // Promotions
-  promotionsOverview: (schoolId?: string) =>
-    webApiClient.get<any>(`/promotions/overview${schoolId ? `?schoolId=${encodeURIComponent(schoolId)}` : ""}`),
-  promotionPreview: (classId: string) =>
-    webApiClient.get<any>(`/promotions/classes/${encodeURIComponent(classId)}/preview`),
-  executeClassPromotion: (body: { classId: string; targetClassId?: string; targetClassName?: string; sessionId?: string; overrides?: any[] }) =>
-    webApiClient.post<any>("/promotions/execute-class", body),
-  executeSchoolRollover: (body: { sessionId?: string }) =>
-    webApiClient.post<any>("/promotions/execute-school-rollover", body),
+  promotionsOverview: (
+    schoolId?: string,
+    params?: { sessionId?: string; passMarkPercent?: number; trialMarkPercent?: number },
+  ) => {
+    const q = new URLSearchParams();
+    if (schoolId) q.set("schoolId", schoolId);
+    if (params?.sessionId) q.set("sessionId", params.sessionId);
+    if (params?.passMarkPercent !== undefined) q.set("passMarkPercent", String(params.passMarkPercent));
+    if (params?.trialMarkPercent !== undefined) q.set("trialMarkPercent", String(params.trialMarkPercent));
+    const qs = q.toString() ? `?${q.toString()}` : "";
+    return webApiClient.get<any>(`/promotions/overview${qs}`);
+  },
+  promotionPreview: (
+    classId: string,
+    params?: { schoolId?: string; sessionId?: string; passMarkPercent?: number; trialMarkPercent?: number },
+  ) => {
+    const q = new URLSearchParams();
+    if (params?.schoolId) q.set("schoolId", params.schoolId);
+    if (params?.sessionId) q.set("sessionId", params.sessionId);
+    if (params?.passMarkPercent !== undefined) q.set("passMarkPercent", String(params.passMarkPercent));
+    if (params?.trialMarkPercent !== undefined) q.set("trialMarkPercent", String(params.trialMarkPercent));
+    const qs = q.toString() ? `?${q.toString()}` : "";
+    return webApiClient.get<any>(`/promotions/classes/${encodeURIComponent(classId)}/preview${qs}`);
+  },
+  executeClassPromotion: (body: {
+    classId: string;
+    targetClassId?: string;
+    targetClassName?: string;
+    sessionId?: string;
+    passMarkPercent?: number;
+    trialMarkPercent?: number;
+    autoCreateTargetClass?: boolean;
+    cloneSourceSubjects?: boolean;
+    autoIssueNewClassFees?: boolean;
+    markAsGraduating?: boolean;
+    toSessionName?: string;
+    notes?: string;
+    overrides?: Array<{
+      studentId: string;
+      decision: "PROMOTED" | "ON_TRIAL" | "REPEATED" | "GRADUATED";
+      targetClassId?: string;
+      targetClassName?: string;
+      note?: string;
+    }>;
+  }) => webApiClient.post<any>("/promotions/execute-class", body),
+  executeSchoolRollover: (body: {
+    sessionId?: string;
+    passMarkPercent?: number;
+    trialMarkPercent?: number;
+    autoCreateMissingClasses?: boolean;
+    cloneSourceSubjects?: boolean;
+    autoIssueNewClassFees?: boolean;
+    createNextSessionName?: string;
+    classIds?: string[];
+    notes?: string;
+    overrides?: Array<{
+      studentId: string;
+      decision: "PROMOTED" | "ON_TRIAL" | "REPEATED" | "GRADUATED";
+      targetClassId?: string;
+      targetClassName?: string;
+      note?: string;
+    }>;
+  }) => webApiClient.post<any>("/promotions/execute-school-rollover", body),
   promotionBatches: () =>
     webApiClient.get<any[]>("/promotions/batches"),
   undoPromotionBatch: (batchId: string) =>

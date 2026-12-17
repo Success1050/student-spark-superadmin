@@ -117,7 +117,8 @@ export function BulkImportTeachersModal({
       );
       const errors: ImportRowError[] = (res?.errors || []).map((er: any) => ({
         ...er,
-        fullName: er.fullName || rows[(er.row ?? 0) - 1]?.fullName,
+        // Errors report the sheet row (sourceRow), not the array position.
+        fullName: er.fullName || rows.find((r) => r.sourceRow === er.row)?.fullName,
       }));
       const created = res?.created ?? res?.createdCount ?? slips.length;
       setResult({ created, slips, errors });
@@ -184,7 +185,7 @@ export function BulkImportTeachersModal({
               </label>
               <button
                 type="button"
-                onClick={downloadTeacherSample}
+                onClick={() => void downloadTeacherSample()}
                 className="inline-flex items-center justify-center gap-1.5 rounded-2xl border border-slate-200 dark:border-slate-700 px-4 py-3 font-bold hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
               >
                 <Download className="h-4 w-4" />

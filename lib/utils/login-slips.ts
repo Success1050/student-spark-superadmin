@@ -18,14 +18,21 @@ export interface LoginSlip {
   parentLinkCode?: string | null;
   className?: string | null;
   kind: "student" | "staff";
+  /** Import skipped this row because the account already exists: no password to show. */
+  alreadyExisted?: boolean;
+  /** Server note shown instead of a password (e.g. for `alreadyExisted` slips). */
+  notice?: string | null;
 }
+
+export const ALREADY_EXISTED_NOTICE =
+  "Account already exists. Use Reset Password to issue a new one.";
 
 const STAFF_ROLES = /TEACHER|LECTURER|STAFF|ADMIN|FINANCE|BURSAR|EDUCATOR/i;
 
 /** Passwords the server returns for linked accounts aren't real passwords. */
 function cleanPassword(raw: unknown): string | null {
   const pwd = typeof raw === "string" ? raw.trim() : "";
-  if (!pwd || /existing/i.test(pwd)) return null;
+  if (!pwd || /existing|already exists/i.test(pwd)) return null;
   return pwd;
 }
 
@@ -41,14 +48,16 @@ export function normalizeLoginSlip(
       ? "staff"
       : "student");
   const email = realEmail(r.email) || null;
+  const alreadyExisted = r.alreadyExisted === true;
   return {
     userId: r.userId ?? defaults.userId ?? null,
     fullName: String(r.fullName || defaults.fullName || "").trim(),
     loginId: String(
       r.loginId || r.matricOrAdmissionNo || r.staffId || defaults.loginId || "",
     ).trim(),
-    temporaryPassword:
-      cleanPassword(r.temporaryPassword) ?? cleanPassword(r.initialPassword) ?? null,
+    temporaryPassword: alreadyExisted
+      ? null
+      : cleanPassword(r.temporaryPassword) ?? cleanPassword(r.initialPassword) ?? null,
     schoolName: r.schoolName ?? defaults.schoolName ?? null,
     schoolCode: r.schoolCode ?? defaults.schoolCode ?? null,
     role,
@@ -58,6 +67,10 @@ export function normalizeLoginSlip(
     parentLinkCode: r.parentLinkCode ?? defaults.parentLinkCode ?? null,
     className: r.className ?? r.level ?? defaults.className ?? null,
     kind,
+    alreadyExisted,
+    notice: alreadyExisted
+      ? String(r.message || r.initialPassword || ALREADY_EXISTED_NOTICE)
+      : null,
   };
 }
 
@@ -212,7 +225,7 @@ export function downloadLoginSlipsCsv(
   const rows = slips.map((s) => [
     s.fullName,
     s.loginId,
-    ...(withPwd ? [s.temporaryPassword || ""] : []),
+    ...(withPwd ? [s.temporaryPassword || s.notice || ""] : []),
     s.className || "",
     s.schoolCode || "",
     ...(anyParentCode ? [formatParentCode(s.parentLinkCode)] : []),

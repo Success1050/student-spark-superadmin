@@ -149,6 +149,9 @@ export function mapNotificationDeepLink(
     const examQuery = qIdx >= 0 ? rawLink.slice(qIdx) : "";
     if (examPath === "/teacher/exampapers") return `/teacher/exam-papers${examQuery}`;
     if (examPath === "/schooladmin/exampapers") return `/school-admin/exam-papers${examQuery}`;
+    // Bulk import finished: keeps ?importJob= so the job's status modal opens.
+    if (examPath === "/schooladmin/students") return `/school-admin/students${examQuery}`;
+    if (examPath === "/schooladmin/staff") return `/school-admin/staff${examQuery}`;
   }
   if (
     rawLink.startsWith("/app") ||

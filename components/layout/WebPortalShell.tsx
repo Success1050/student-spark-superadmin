@@ -505,6 +505,7 @@ export function WebPortalShell({ children }: { children: React.ReactNode }) {
         const adminKeys: Record<string, string[]> = {
           "exam-papers": ["exam-papers", "exam-paper"],
           students: ["students", "students-all"],
+          staff: ["staff"],
           broadsheet: ["broadsheet"],
           "lesson-notes": ["lesson-notes", "lesson-note"],
           "parent-circulars": ["circulars", "applications"],

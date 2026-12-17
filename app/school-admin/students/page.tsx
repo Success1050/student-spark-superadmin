@@ -19,7 +19,11 @@ import {
   Users,
 } from "lucide-react";
 import { useWebAuthStore } from "@/store/web-auth.store";
-import { schoolAdminPortalApi } from "@/lib/api/school-admin.api";
+import {
+  type ImportNameMappings,
+  type ImportPreviewUnknown,
+  schoolAdminPortalApi,
+} from "@/lib/api/school-admin.api";
 import { emitEnforcementEvent } from "@/lib/api/enforcement-events";
 import { extractWebApiError } from "@/lib/api/web-client";
 import { PortalPageHeader } from "@/components/ui/PortalPageHeader";
@@ -93,6 +97,13 @@ export default function SchoolAdminStudentsPage() {
   // Bulk import preview state
   const [importPreview, setImportPreview] = useState<any[]>([]);
   const [importing, setImporting] = useState(false);
+  // Classes / departments named in the sheet that don't exist yet; admin maps each before import.
+  const [unknownNames, setUnknownNames] = useState<{
+    classes: ImportPreviewUnknown[];
+    departments: ImportPreviewUnknown[];
+  } | null>(null);
+  const [classChoices, setClassChoices] = useState<ImportNameMappings>({});
+  const [deptChoices, setDeptChoices] = useState<ImportNameMappings>({});
   const [importResult, setImportResult] = useState<{
     created: number;
     slips: LoginSlip[];
@@ -292,15 +303,57 @@ export default function SchoolAdminStudentsPage() {
       importPreview.length > studentSeatsLeft,
   );
 
+  /** Step 1: check the sheet's class / department names before anything is created. */
   const handleConfirmImport = async () => {
-    if (!importPreview.length || !schoolId) return;
+    if (!importPreview.length || !schoolId || importing) return;
     if (bulkExceedsSeats) {
       openStudentSeatLimitModal(importPreview.length);
       return;
     }
     setImporting(true);
     try {
-      const res = await schoolAdminPortalApi.bulkImportStudents(schoolId, importPreview);
+      const preview = await schoolAdminPortalApi.previewStudentImport(
+        schoolId,
+        importPreview.map((r) => ({
+          className: r.className || undefined,
+          departmentName: r.departmentName || r.departmentCode || undefined,
+        })),
+      );
+      const unknownClasses = preview?.unknownClasses || [];
+      const unknownDepartments = preview?.unknownDepartments || [];
+      if (unknownClasses.length || unknownDepartments.length) {
+        setClassChoices(Object.fromEntries(unknownClasses.map((u) => [u.name, "CREATE"])));
+        setDeptChoices(Object.fromEntries(unknownDepartments.map((u) => [u.name, "CREATE"])));
+        setUnknownNames({ classes: unknownClasses, departments: unknownDepartments });
+        setImporting(false);
+        return;
+      }
+    } catch (err) {
+      toast.error(extractWebApiError(err));
+      setImporting(false);
+      return;
+    }
+    await submitImport({}, {});
+  };
+
+  /** Step 2: queue the import with a mapping for every unknown name (known names need none). */
+  const submitImport = async (
+    classMappings: ImportNameMappings,
+    departmentMappings: ImportNameMappings,
+  ) => {
+    if (!importPreview.length || !schoolId) return;
+    setImporting(true);
+    try {
+      const rows = importPreview.map((r) => {
+        const { departmentCode, ...rest } = r;
+        const departmentName = r.departmentName || departmentCode || undefined;
+        return { ...rest, departmentName };
+      });
+      const res = await schoolAdminPortalApi.bulkImportStudents(schoolId, rows, {
+        classMappings,
+        departmentMappings,
+      });
+      setUnknownNames(null);
       if (res?.queued && res?.jobId) {
         const submittedCount = importPreview.length;
         setImportPreview([]);
@@ -323,7 +376,11 @@ export default function SchoolAdminStudentsPage() {
       );
       const errors: ImportRowError[] = (res?.errors || []).map((er: any) => ({
         ...er,
-        fullName: er.fullName || importPreview[(er.row ?? 0) - 1]?.fullName,
+        // Errors report the sheet row (sourceRow) when one was sent, else the 1-based position.
+        fullName:
+          er.fullName ||
+          (importPreview.find((r) => r.sourceRow === er.row) ?? importPreview[(er.row ?? 0) - 1])
+            ?.fullName,
       }));
       const created = res?.created ?? res?.createdCount ?? res?.importedCount ?? slips.length;
       if (errors.length) {
@@ -407,9 +464,14 @@ export default function SchoolAdminStudentsPage() {
           <div className="flex flex-wrap gap-2">
           <button
             type="button"
-            onClick={downloadStudentSample}
+            onClick={() =>
+              void downloadStudentSample({
+                classes: classes.map((c: any) => String(c?.name || "")).filter(Boolean),
+                departments: depts.map((d: any) => String(d?.name || "")).filter(Boolean),
+              })
+            }
             className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2 text-xs font-bold hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
-            title="Download a sample CSV to fill in and import"
+            title="Download a sample Excel file to fill in and import"
           >
             <Download className="h-4 w-4" />
             Download sample
@@ -663,6 +725,131 @@ export default function SchoolAdminStudentsPage() {
           </div>
         </div>
       )}
+
+      {/* Unknown classes / departments: create or map each before importing */}
+      <ModalDialog
+        open={Boolean(unknownNames)}
+        onClose={() => {
+          if (!importing) setUnknownNames(null);
+        }}
+        title={
+          unknownNames?.classes.length && unknownNames.departments.length
+            ? "These classes and departments don't exist yet"
+            : unknownNames?.classes.length
+              ? "These classes don't exist yet"
+              : "These departments don't exist yet"
+        }
+        subtitle="Choose what to do with each one. Nothing is imported until you confirm."
+        maxWidthClass="max-w-2xl"
+      >
+        {unknownNames && (
+          <div className="space-y-5 text-xs">
+            {(
+              [
+                {
+                  key: "classes",
+                  heading: "Classes",
+                  items: unknownNames.classes,
+                  existing: classes,
+                  choices: classChoices,
+                  setChoices: setClassChoices,
+                },
+                {
+                  key: "departments",
+                  heading: "Departments",
+                  items: unknownNames.departments,
+                  existing: depts,
+                  choices: deptChoices,
+                  setChoices: setDeptChoices,
+                },
+              ] as const
+            ).map(({ key, heading, items, existing, choices, setChoices }) =>
+              items.length ? (
+                <div key={key} className="space-y-2">
+                  <p className="font-bold text-slate-700 dark:text-slate-200">{heading}</p>
+                  <div className="divide-y divide-slate-100 dark:divide-slate-800 rounded-xl border border-slate-200 dark:border-slate-800">
+                    {items.map((u) => {
+                      const suggestedIds = new Set(u.suggestions.map((sg) => sg.id));
+                      const others = (existing as Array<{ id?: string; name?: string }>).filter(
+                        (opt) => opt?.id && !suggestedIds.has(opt.id),
+                      );
+                      return (
+                        <div
+                          key={u.name}
+                          className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3"
+                        >
+                          <div className="min-w-0">
+                            <p className="font-semibold text-slate-900 dark:text-white truncate">
+                              &ldquo;{u.name}&rdquo;
+                            </p>
+                            <p className="text-[11px] text-slate-500">
+                              {u.count} row{u.count === 1 ? "" : "s"}
+                            </p>
+                          </div>
+                          <select
+                            value={choices[u.name] ?? "CREATE"}
+                            onChange={(e) =>
+                              setChoices((prev) => ({ ...prev, [u.name]: e.target.value }))
+                            }
+                            className="w-full sm:w-64 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-2 text-xs"
+                          >
+                            <option value="CREATE">Create &ldquo;{u.name}&rdquo;</option>
+                            {u.suggestions.length > 0 && (
+                              <optgroup label="Did you mean">
+                                {u.suggestions.map((sg) => (
+                                  <option key={sg.id} value={sg.id}>
+                                    {sg.name}
+                                  </option>
+                                ))}
+                              </optgroup>
+                            )}
+                            {others.length > 0 && (
+                              <optgroup label={`All existing ${heading.toLowerCase()}`}>
+                                {others.map((opt) => (
+                                  <option key={opt.id} value={opt.id}>
+                                    {opt.name}
+                                  </option>
+                                ))}
+                              </optgroup>
+                            )}
+                          </select>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              ) : null,
+            )}
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                disabled={importing}
+                onClick={() => setUnknownNames(null)}
+                className="rounded-xl border border-slate-200 dark:border-slate-700 px-3 py-1.5 font-bold cursor-pointer disabled:opacity-50"
+              >
+                Back
+              </button>
+              <button
+                type="button"
+                disabled={importing}
+                onClick={() =>
+                  void submitImport(
+                    Object.fromEntries(
+                      unknownNames.classes.map((u) => [u.name, classChoices[u.name] || "CREATE"]),
+                    ),
+                    Object.fromEntries(
+                      unknownNames.departments.map((u) => [u.name, deptChoices[u.name] || "CREATE"]),
+                    ),
+                  )
+                }
+                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-1.5 font-bold text-white cursor-pointer disabled:opacity-50"
+              >
+                {importing ? "Importing..." : `Continue import (${importPreview.length})`}
+              </button>
+            </div>
+          </div>
+        )}
+      </ModalDialog>
 
       {/* Bulk import results: created count, per-row errors, printable slips */}
       <ModalDialog

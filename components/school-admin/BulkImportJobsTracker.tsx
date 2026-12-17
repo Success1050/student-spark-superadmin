@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useEffect, useMemo, useRef, useState } from "react";
-import { usePathname } from "next/navigation";
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
@@ -11,10 +11,12 @@ import {
   Clock,
   FileSpreadsheet,
   Loader2,
+  Pencil,
   RefreshCw,
   XCircle,
 } from "lucide-react";
 import {
+  type BulkImportFailedRow,
   type BulkImportJobSummary,
   schoolAdminPortalApi,
 } from "@/lib/api/school-admin.api";
@@ -55,9 +57,42 @@ function progressPct(job: BulkImportJobSummary) {
 }
 
 /**
+ * Refreshes the Students / Staff list (and seat usage) once a polled job moves from
+ * QUEUED/RUNNING to a final status, so new accounts appear without a manual reload.
+ */
+function useRefreshListsOnFinish(schoolId: string, jobs: BulkImportJobSummary[]) {
+  const queryClient = useQueryClient();
+  const lastStatus = useRef<Map<string, BulkImportJobSummary["status"]>>(new Map());
+  useEffect(() => {
+    for (const job of jobs) {
+      const prev = lastStatus.current.get(job.id);
+      lastStatus.current.set(job.id, job.status);
+      if (!prev || isJobActive(job) || (prev !== "QUEUED" && prev !== "RUNNING")) continue;
+      const listKey = job.kind === "STAFF" ? "staff" : "students";
+      void queryClient.invalidateQueries({ queryKey: ["web", "school-admin", listKey, schoolId] });
+      void queryClient.invalidateQueries({ queryKey: seatUsageQueryKey(schoolId) });
+    }
+  }, [jobs, queryClient, schoolId]);
+}
+
+/**
+ * Opens the job named by `?importJob=` (notification deep links). Reads it with
+ * useSearchParams so a same-page navigation still opens it; isolated so the Suspense
+ * boundary useSearchParams needs doesn't wrap the whole header.
+ */
+function ImportJobUrlWatcher({ onJob }: { onJob: (jobId: string) => void }) {
+  const searchParams = useSearchParams();
+  const jobFromUrl = searchParams.get("importJob");
+  useEffect(() => {
+    if (jobFromUrl) onJob(jobFromUrl);
+  }, [jobFromUrl, onJob]);
+  return null;
+}
+
+/**
  * Header pill + dropdown + live job detail/retry modal for School Admins.
  * Lets admins see background student/staff import progress across all pages,
- * open 24h login slips, and retry failed rows.
+ * open login slips (kept 7 days), and retry failed rows.
  */
 export function BulkImportJobsTracker({
   schoolId,
@@ -69,6 +104,7 @@ export function BulkImportJobsTracker({
   schoolName?: string;
 }) {
   const pathname = usePathname();
+  const router = useRouter();
   const queryClient = useQueryClient();
   const [menuOpen, setMenuOpen] = useState(false);
   const [openJobId, setOpenJobId] = useState<string | null>(null);
@@ -96,13 +132,21 @@ export function BulkImportJobsTracker({
     };
   }, [queryClient, schoolId]);
 
-  useEffect(() => {
+  const openFromUrl = useCallback((id: string) => {
+    setMenuOpen(false);
+    setOpenJobId(id);
+  }, []);
+
+  /** Closes the modal and drops `?importJob=` so a refresh doesn't reopen it. */
+  const closeJob = () => {
+    setOpenJobId(null);
     if (typeof window === "undefined") return;
-    const jobFromUrl = new URLSearchParams(window.location.search).get("importJob");
-    if (jobFromUrl) {
-      setOpenJobId(jobFromUrl);
-    }
-  }, [pathname]);
+    const params = new URLSearchParams(window.location.search);
+    if (!params.has("importJob")) return;
+    params.delete("importJob");
+    const qs = params.toString();
+    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+  };
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -115,17 +159,25 @@ export function BulkImportJobsTracker({
     return () => document.removeEventListener("mousedown", onDocClick);
   }, [menuOpen]);
 
-  const jobs = data?.jobs ?? [];
+  const jobs = useMemo(() => data?.jobs ?? [], [data?.jobs]);
+  useRefreshListsOnFinish(schoolId, jobs);
   const activeJobs = jobs.filter(isJobActive);
   const activeLead = activeJobs[0] ?? null;
   const recentWithFailures = jobs.filter(
     (j) => !isJobActive(j) && j.failedCount > 0,
   ).length;
 
-  if (!jobs.length && !openJobId) return null;
+  const urlWatcher = (
+    <Suspense fallback={null}>
+      <ImportJobUrlWatcher onJob={openFromUrl} />
+    </Suspense>
+  );
+
+  if (!jobs.length && !openJobId) return urlWatcher;
 
   return (
     <>
+      {urlWatcher}
       {jobs.length > 0 && (
         <div ref={menuRef} className="relative">
           <button
@@ -260,7 +312,7 @@ export function BulkImportJobsTracker({
         schoolCode={schoolCode}
         schoolName={schoolName}
         jobId={openJobId}
-        onClose={() => setOpenJobId(null)}
+        onClose={closeJob}
         onSelectJob={(id) => setOpenJobId(id)}
       />
     </>
@@ -367,6 +419,107 @@ export function BulkImportInlineBanner({
   );
 }
 
+const FIELD_LABELS: Record<string, string> = {
+  fullName: "Full name",
+  matricOrAdmissionNo: "Admission no.",
+  staffId: "Staff ID",
+  className: "Class",
+  departmentName: "Department",
+  departmentCode: "Department",
+  email: "Email",
+  phoneNumber: "Phone",
+  title: "Title",
+  gender: "Gender",
+  employmentType: "Employment type",
+  guardianName: "Guardian name",
+  guardianRelationship: "Relationship",
+  guardianPhone: "Guardian phone",
+  guardianEmail: "Guardian email",
+  age: "Age",
+};
+
+/** Keys never shown as inputs: bookkeeping or mirrored from another field. */
+const HIDDEN_FIELDS = new Set(["sourceRow", "level", "classId", "departmentId"]);
+
+function editableFields(data: Record<string, unknown>): string[] {
+  return Object.keys(data).filter(
+    (k) =>
+      !HIDDEN_FIELDS.has(k) &&
+      (data[k] === null || data[k] === undefined || ["string", "number"].includes(typeof data[k])),
+  );
+}
+
+/** The row as submitted, or null for legacy jobs that didn't store it. */
+function submittedRow(f: BulkImportFailedRow): Record<string, unknown> | null {
+  const d = f.data ?? f.rowData;
+  return d && typeof d === "object" ? d : null;
+}
+
+/** Base object for editing: the submitted row, or just name + ID for legacy jobs. */
+function editBase(f: BulkImportFailedRow, kind: BulkImportJobSummary["kind"]): Record<string, unknown> {
+  const d = submittedRow(f);
+  if (d) return d;
+  return kind === "STAFF"
+    ? { fullName: f.label || "", staffId: f.identifier || "" }
+    : { fullName: f.label || "", matricOrAdmissionNo: f.identifier || "" };
+}
+
+/** Inline editor for one failed row; `value` holds only the fields the admin changed. */
+function FailedRowEditor({
+  failed,
+  kind,
+  value,
+  onChange,
+}: {
+  failed: BulkImportFailedRow;
+  kind: BulkImportJobSummary["kind"];
+  value: Record<string, string> | undefined;
+  onChange: (next: Record<string, string> | undefined) => void;
+}) {
+  const legacy = !submittedRow(failed);
+  const data = editBase(failed, kind);
+  const fields = editableFields(data);
+  return (
+    <div className="space-y-2 p-3">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <p className="font-semibold text-slate-900 dark:text-white">
+          Row {failed.row} · {failed.label}
+        </p>
+        {value && (
+          <button
+            type="button"
+            onClick={() => onChange(undefined)}
+            className="text-[11px] font-semibold text-slate-500 hover:underline cursor-pointer"
+          >
+            Undo changes
+          </button>
+        )}
+      </div>
+      <p className="text-[11px] text-rose-700 dark:text-rose-300">{failed.error}</p>
+      {legacy && (
+        <p className="text-[11px] text-amber-700 dark:text-amber-300">
+          This older import didn&apos;t keep the full row, so only name and ID can be corrected here. Other
+          columns will be empty on retry.
+        </p>
+      )}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+        {fields.map((key) => (
+          <label key={key} className="space-y-0.5">
+            <span className="text-[10px] font-bold uppercase text-slate-500">
+              {FIELD_LABELS[key] || key}
+            </span>
+            <input
+              value={value?.[key] ?? String(data[key] ?? "")}
+              onChange={(e) => onChange({ ...(value || {}), [key]: e.target.value })}
+              className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1.5 text-xs"
+            />
+          </label>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function BulkImportJobDetailModal({
   schoolId,
   schoolCode,
@@ -383,7 +536,18 @@ function BulkImportJobDetailModal({
   onSelectJob: (nextJobId: string) => void;
 }) {
   const queryClient = useQueryClient();
-  const [retryingMode, setRetryingMode] = useState<"RETRYABLE" | "ALL" | null>(null);
+  const [retryingMode, setRetryingMode] = useState<"RETRYABLE" | "ALL" | "EDITED" | null>(null);
+  const [editing, setEditing] = useState(false);
+  /** Changed fields per failed row number. */
+  const [edits, setEdits] = useState<Record<number, Record<string, string>>>({});
+
+  // Reset the editor when another job is opened (state adjusted during render, not in an effect).
+  const [editorJobId, setEditorJobId] = useState(jobId);
+  if (editorJobId !== jobId) {
+    setEditorJobId(jobId);
+    setEditing(false);
+    setEdits({});
+  }
 
   const { data, isLoading } = useQuery({
     queryKey: bulkImportJobDetailQueryKey(schoolId, jobId || ""),
@@ -396,8 +560,13 @@ function BulkImportJobDetailModal({
   });
 
   const job = data?.job;
-  const failedRows = data?.failedRows ?? [];
+  const failedRows = useMemo(() => data?.failedRows ?? [], [data?.failedRows]);
   const active = job ? isJobActive(job) : false;
+  const retryJobId = data?.retryJobId || null;
+  const editableRows = failedRows;
+  const editedCount = Object.keys(edits).length;
+  const jobAsList = useMemo(() => (job ? [job] : []), [job]);
+  useRefreshListsOnFinish(schoolId, jobAsList);
 
   const slips = useMemo(() => {
     if (!data?.slips?.length || !job) return [];
@@ -407,11 +576,30 @@ function BulkImportJobDetailModal({
     );
   }, [data?.slips, job, schoolCode, schoolName]);
 
-  const handleRetry = async (mode: "RETRYABLE" | "ALL") => {
+  const handleRetry = async (mode: "RETRYABLE" | "ALL" | "EDITED") => {
     if (!job || retryingMode) return;
     setRetryingMode(mode);
     try {
-      const res = await schoolAdminPortalApi.retryBulkImportJob(schoolId, job.id, mode);
+      const corrected =
+        mode === "EDITED"
+          ? failedRows
+              .filter((f) => edits[f.row])
+              .map((f) => {
+                // Send the whole edited row back; the server replaces that row's data with it.
+                const next: Record<string, unknown> = { ...editBase(f, job.kind), ...edits[f.row] };
+                // `level` mirrors the class name on student rows.
+                if ("className" in edits[f.row] && "level" in next) next.level = next.className;
+                return { row: f.row, data: next };
+              })
+          : undefined;
+      const res = await schoolAdminPortalApi.retryBulkImportJob(
+        schoolId,
+        job.id,
+        mode === "ALL" ? "ALL" : "RETRYABLE",
+        corrected,
+      );
+      setEditing(false);
+      setEdits({});
       toast.success("Retry started in the background.");
       await queryClient.invalidateQueries({ queryKey: bulkImportJobsQueryKey(schoolId) });
       await queryClient.invalidateQueries({ queryKey: seatUsageQueryKey(schoolId) });
@@ -420,6 +608,8 @@ function BulkImportJobDetailModal({
       }
     } catch (err) {
       toast.error(extractWebApiError(err));
+      // A 409 means it was already retried elsewhere: refetch so "view retry job" shows.
+      void queryClient.invalidateQueries({ queryKey: bulkImportJobDetailQueryKey(schoolId, job.id) });
     } finally {
       setRetryingMode(null);
     }
@@ -498,8 +688,25 @@ function BulkImportJobDetailModal({
             )}
           </div>
 
+          {/* Already retried: the failed rows live on in the retry job */}
+          {!active && retryJobId && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-indigo-200 dark:border-indigo-800/60 bg-indigo-50/60 dark:bg-indigo-950/25 p-3">
+              <p className="font-semibold text-slate-800 dark:text-slate-100">
+                These failed rows were already retried.
+              </p>
+              <button
+                type="button"
+                onClick={() => onSelectJob(retryJobId)}
+                className="inline-flex items-center gap-1 rounded-xl bg-indigo-600 hover:bg-indigo-700 px-3 py-1.5 font-bold text-white cursor-pointer"
+              >
+                Retried → view retry job
+                <ChevronRight className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )}
+
           {/* Retry controls */}
-          {!active && failedRows.length > 0 && (
+          {!active && !retryJobId && failedRows.length > 0 && (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-200 dark:border-amber-800/60 bg-amber-50/60 dark:bg-amber-950/25 p-3">
               <div>
                 <p className="font-bold text-slate-900 dark:text-white">
@@ -508,10 +715,38 @@ function BulkImportJobDetailModal({
                     : `${failedRows.length} row(s) failed validation or already exist`}
                 </p>
                 <p className="text-[11px] text-slate-600 dark:text-slate-300">
-                  Only the failed rows are re-queued — already created records won&apos;t be duplicated.
+                  Only failed rows are re-queued. If an account already exists, it&apos;s skipped instead of
+                  created again. Rows can be retried once.
                 </p>
               </div>
               <div className="flex flex-wrap gap-2">
+                {editableRows.length > 0 && (
+                  <button
+                    type="button"
+                    disabled={retryingMode !== null}
+                    onClick={() => setEditing((v) => !v)}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50 cursor-pointer"
+                  >
+                    <Pencil className="h-3.5 w-3.5" />
+                    {editing ? "Hide editor" : "Edit failed rows"}
+                  </button>
+                )}
+                {editedCount > 0 && (
+                  <button
+                    type="button"
+                    disabled={retryingMode !== null}
+                    onClick={() => void handleRetry("EDITED")}
+                    title={
+                      job.retryableCount > 0
+                        ? "Retries your corrected rows, plus rows that failed from temporary errors."
+                        : "Retries your corrected rows."
+                    }
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 px-3.5 py-2 font-bold text-white disabled:opacity-50 cursor-pointer"
+                  >
+                    <RefreshCw className={`h-3.5 w-3.5 ${retryingMode === "EDITED" ? "animate-spin" : ""}`} />
+                    Retry edited ({editedCount})
+                  </button>
+                )}
                 {job.retryableCount > 0 && (
                   <button
                     type="button"
@@ -538,6 +773,28 @@ function BulkImportJobDetailModal({
             </div>
           )}
 
+          {/* Inline correction of failed rows */}
+          {!active && !retryJobId && editing && editableRows.length > 0 && (
+            <div className="max-h-96 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800 rounded-2xl border border-slate-200 dark:border-slate-800">
+              {editableRows.map((f) => (
+                <FailedRowEditor
+                  key={f.row}
+                  failed={f}
+                  kind={job.kind}
+                  value={edits[f.row]}
+                  onChange={(next) =>
+                    setEdits((prev) => {
+                      const copy = { ...prev };
+                      if (next) copy[f.row] = next;
+                      else delete copy[f.row];
+                      return copy;
+                    })
+                  }
+                />
+              ))}
+            </div>
+          )}
+
           {/* Slips & detailed row error table */}
           <LoginSlipsPanel
             slips={slips}
@@ -554,7 +811,7 @@ function BulkImportJobDetailModal({
 
           {data?.slipsExpired && job.createdCount > 0 && (
             <p className="text-[11px] text-slate-500">
-              Temporary password slips expired after 24 hours. Use Reset Password on any member&apos;s row to issue a fresh slip.
+              Temporary password slips expired after 7 days. Use Reset Password on any member&apos;s row to issue a fresh slip.
             </p>
           )}
         </div>
