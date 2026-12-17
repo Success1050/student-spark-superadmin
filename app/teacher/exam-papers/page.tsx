@@ -18,6 +18,7 @@ import {
 import {
   teacherPortalApi,
   type ExamPaperListItem,
+  type ExamPaperSessionOption,
   type ExamPaperStatus,
   type ExamPaperView,
   type UpdateExamPaperBody,
@@ -27,6 +28,7 @@ import { confirmDialog } from "@/lib/utils/confirm";
 import { PortalPageHeader } from "@/components/ui/PortalPageHeader";
 import { DataTableSkeleton, EmptyState, ErrorState } from "@/components/ui/DataState";
 import { ExamPaperEditor } from "@/components/features/exam-papers/ExamPaperEditor";
+import { ClosedTermBanner } from "@/components/ui/ClosedTermBanner";
 import { NewExamPaperForm } from "@/components/features/exam-papers/NewExamPaperForm";
 import {
   DIFFICULTY_LABELS,
@@ -226,6 +228,7 @@ function PaperCard({ paper, onOpen }: { paper: ExamPaperListItem; onOpen: () => 
         </p>
       ) : null}
       <p className="text-[10px] text-slate-400">
+        {(paper.termIsClosed || paper.isTermClosed) ? <span className="mr-1 font-bold text-amber-600 dark:text-amber-400">Term closed ·</span> : null}
         {[paper.termName, paper.sessionName].filter(Boolean).join(" · ")}
         {paper.updatedAt ? ` · Updated ${formatExamDate(paper.updatedAt)}` : ""}
       </p>
@@ -241,7 +244,7 @@ function TeacherPaperScreen({
   onChanged,
 }: {
   id: string;
-  sessions: Array<{ id: string; name: string; isCurrent: boolean; terms: Array<{ id: string; name: string; isCurrent: boolean }> }>;
+  sessions: ExamPaperSessionOption[];
   onBack: () => void;
   onOpen: (id: string) => void;
   onChanged: () => void;
@@ -296,7 +299,13 @@ function TeacherPaperScreen({
     );
   }
 
-  const editable = paper.status === "DRAFT" || paper.status === "CHANGES_REQUESTED";
+  // A closed term makes the paper read-only (approved papers can still be printed).
+  const termClosed = Boolean(
+    (paper.termIsClosed || paper.isTermClosed) ||
+      (paper.termId && sessions.some((s) => s.terms.some((t) => t.id === paper.termId && t.isClosed))) ||
+      (!paper.termId && paper.sessionId && sessions.some((s) => s.id === paper.sessionId && s.isClosed)),
+  );
+  const editable = (paper.status === "DRAFT" || paper.status === "CHANGES_REQUESTED") && !termClosed;
 
   const save = async (body: UpdateExamPaperBody) => {
     try {
@@ -391,7 +400,7 @@ function TeacherPaperScreen({
                 </button>
               </>
             ) : null}
-            {paper.status === "PENDING_REVIEW" ? (
+            {paper.status === "PENDING_REVIEW" && !termClosed ? (
               <button type="button" onClick={() => void withdraw()} disabled={Boolean(busy)} className={btn}>
                 {busy === "withdraw" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Undo2 className="h-3.5 w-3.5" />}
                 Take back to edit
@@ -403,7 +412,7 @@ function TeacherPaperScreen({
                 Make a copy
               </button>
             ) : null}
-            {paper.status !== "APPROVED" ? (
+            {paper.status !== "APPROVED" && !termClosed ? (
               <button
                 type="button"
                 onClick={() => void remove()}
@@ -417,6 +426,7 @@ function TeacherPaperScreen({
           </div>
         </div>
 
+        {termClosed ? <ClosedTermBanner termName={paper.termName} sessionName={paper.sessionName} /> : null}
         {paper.status === "CHANGES_REQUESTED" && paper.reviewNote ? (
           <div className="rounded-xl border border-rose-200 dark:border-rose-900 bg-rose-50 dark:bg-rose-950/40 px-3 py-2 text-xs text-rose-800 dark:text-rose-200">
             <p className="font-bold">
@@ -439,7 +449,7 @@ function TeacherPaperScreen({
             {paper.reviewNote ? <span className="mt-1 block font-normal">Note: {paper.reviewNote}</span> : null}
           </p>
         ) : null}
-        {paper.status === "DRAFT" ? (
+        {paper.status === "DRAFT" && !termClosed ? (
           <p className="rounded-xl bg-indigo-50 dark:bg-indigo-950/40 px-3 py-2 text-xs font-semibold text-indigo-800 dark:text-indigo-300">
             Read every question. Fix anything wrong, then click &ldquo;Send for approval&rdquo;.
           </p>

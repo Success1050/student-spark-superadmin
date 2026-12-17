@@ -50,6 +50,7 @@ import {
   TERTIARY_DEGREE_OPTIONS,
 } from "@/lib/utils/staff-constants";
 import { STATIC_STALE_MS } from "@/lib/constants/query";
+import { realEmail } from "@/lib/utils/display-email";
 
 export default function SchoolAdminTeacherDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -131,7 +132,7 @@ export default function SchoolAdminTeacherDetailPage() {
     if (!staff) return;
     setFullName(staff.user?.fullName || "");
     setTitle(staff.title || "");
-    setEmail(staff.user?.email || "");
+    setEmail(realEmail(staff.user?.email));
     setPhoneNumber(staff.phoneNumber || "");
     setGender(staff.gender || "");
     setAddress(staff.address || "");

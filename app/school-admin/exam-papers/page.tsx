@@ -13,6 +13,7 @@ import { promptDialog } from "@/lib/utils/confirm";
 import { PortalPageHeader } from "@/components/ui/PortalPageHeader";
 import { DataTableSkeleton, EmptyState, ErrorState, PaginationBar } from "@/components/ui/DataState";
 import { ExamPaperEditor } from "@/components/features/exam-papers/ExamPaperEditor";
+import { ClosedTermBanner } from "@/components/ui/ClosedTermBanner";
 import {
   ExamPaperPreview,
   ExamStatusChip,
@@ -26,7 +27,13 @@ const PAGE_SIZE = 20;
 
 type NamedRow = { id: string; name: string; classId?: string | null; courseCode?: string | null };
 type StaffRow = { userId?: string | null; user?: { fullName?: string | null; email?: string | null } | null };
-type TermsSession = { id: string; name: string; isCurrent?: boolean; terms?: Array<{ id: string; name: string; isCurrent?: boolean }> };
+type TermsSession = {
+  id: string;
+  name: string;
+  isCurrent?: boolean;
+  isClosed?: boolean;
+  terms?: Array<{ id: string; name: string; isCurrent?: boolean; isClosed?: boolean }>;
+};
 
 type AdminStatusTab = "PENDING_REVIEW" | "CHANGES_REQUESTED" | "APPROVED" | "ALL";
 
@@ -123,7 +130,13 @@ export default function SchoolAdminExamPapersPage() {
         id: s.id,
         name: s.name,
         isCurrent: Boolean(s.isCurrent),
-        terms: (s.terms || []).map((t) => ({ id: t.id, name: t.name, isCurrent: Boolean(t.isCurrent) })),
+        isClosed: Boolean(s.isClosed) || (Boolean(s.terms?.length) && (s.terms || []).every((t) => t.isClosed)),
+        terms: (s.terms || []).map((t) => ({
+          id: t.id,
+          name: t.name,
+          isCurrent: Boolean(t.isCurrent),
+          isClosed: Boolean(t.isClosed),
+        })),
       })),
     [termsRes],
   );
@@ -234,12 +247,13 @@ export default function SchoolAdminExamPapersPage() {
         <select value={termKey} onChange={(e) => withPageReset(setTermKey)(e.target.value)} className={selectClass} aria-label="Session and term">
           <option value="">All terms</option>
           {sessions.map((sess) => (
-            <optgroup key={sess.id} label={sess.name}>
+            <optgroup key={sess.id} label={`${sess.name}${sess.isClosed ? " (Closed)" : ""}`}>
               <option value={`session:${sess.id}`}>{sess.name} · Whole session</option>
               {sess.terms.map((t) => (
                 <option key={t.id} value={`term:${t.id}`}>
                   {sess.name} · {t.name}
                   {t.isCurrent ? " (current)" : ""}
+                  {t.isClosed ? " (Closed)" : ""}
                 </option>
               ))}
             </optgroup>
@@ -319,7 +333,12 @@ export default function SchoolAdminExamPapersPage() {
                   >
                     <td className="px-4 py-3 font-bold text-slate-900 dark:text-white">
                       {p.title}
-                      {p.termName ? <span className="block text-[10px] font-semibold text-slate-400">{[p.termName, p.sessionName].filter(Boolean).join(" · ")}</span> : null}
+                      {p.termName ? (
+                        <span className="block text-[10px] font-semibold text-slate-400">
+                          {[p.termName, p.sessionName].filter(Boolean).join(" · ")}
+                          {(p.termIsClosed || p.isTermClosed) ? <span className="text-amber-600 dark:text-amber-400"> · Term closed</span> : null}
+                        </span>
+                      ) : null}
                     </td>
                     <td className="px-4 py-3">{p.className}</td>
                     <td className="px-4 py-3">{p.subjectName}</td>
@@ -392,8 +411,14 @@ function AdminPaperScreen({
     );
   }
 
-  const canApprove = paper.status === "PENDING_REVIEW" || paper.status === "CHANGES_REQUESTED";
-  const canAskChanges = paper.status !== "CHANGES_REQUESTED";
+  // Closed term: admins are locked too (reopen from Sessions & Terms). Printing stays available.
+  const termClosed = Boolean(
+    (paper.termIsClosed || paper.isTermClosed) ||
+      (paper.termId && sessions.some((s) => s.terms.some((t) => t.id === paper.termId && t.isClosed))) ||
+      (!paper.termId && paper.sessionId && sessions.some((s) => s.id === paper.sessionId && s.isClosed)),
+  );
+  const canApprove = !termClosed && (paper.status === "PENDING_REVIEW" || paper.status === "CHANGES_REQUESTED");
+  const canAskChanges = !termClosed && paper.status !== "CHANGES_REQUESTED";
 
   const save = async (body: UpdateExamPaperBody) => {
     try {
@@ -497,9 +522,11 @@ function AdminPaperScreen({
                   Ask for changes
                 </button>
               ) : null}
-              <button type="button" onClick={() => setEditing(true)} disabled={Boolean(busy)} className={btn}>
-                <Pencil className="h-3.5 w-3.5" /> Edit
-              </button>
+              {!termClosed ? (
+                <button type="button" onClick={() => setEditing(true)} disabled={Boolean(busy)} className={btn}>
+                  <Pencil className="h-3.5 w-3.5" /> Edit
+                </button>
+              ) : null}
               <button type="button" onClick={() => printExamPaper(paper, "QUESTIONS")} className={btn}>
                 <Printer className="h-3.5 w-3.5" /> Print question paper
               </button>
@@ -509,6 +536,7 @@ function AdminPaperScreen({
             </div>
           ) : null}
         </div>
+        {termClosed ? <ClosedTermBanner termName={paper.termName} sessionName={paper.sessionName} isAdmin /> : null}
         {paper.reviewNote && paper.status !== "PENDING_REVIEW" ? (
           <div
             className={`rounded-xl px-3 py-2 text-xs ${
@@ -533,7 +561,7 @@ function AdminPaperScreen({
         ) : null}
       </div>
 
-      {editing ? (
+      {editing && !termClosed ? (
         <ExamPaperEditor
           key={`${paper.id}-${paper.updatedAt}`}
           paper={paper}

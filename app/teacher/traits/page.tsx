@@ -19,6 +19,7 @@ import { PortalPageHeader } from "@/components/ui/PortalPageHeader";
 import { UserAvatar } from "@/components/ui/Avatars";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { DataTableSkeleton, EmptyState } from "@/components/ui/DataState";
+import { ClosedTermBanner } from "@/components/ui/ClosedTermBanner";
 
 export default function TeacherTraitsPage() {
   const user = useWebAuthStore((s) => s.user);
@@ -108,12 +109,11 @@ export default function TeacherTraitsPage() {
     [students, totalTraitsCount],
   );
 
+  // A closed term is final for everyone (admins reopen it from Sessions & Terms).
+  const isTermClosed = Boolean(activeTerm?.isClosed);
   const isTermReadOnly =
-    !isAdmin &&
-    Boolean(
-      activeTerm &&
-        (activeTerm.isClosed || (!activeTerm.isEnabled && !activeTerm.isCurrent)),
-    );
+    isTermClosed ||
+    (!isAdmin && Boolean(activeTerm && !activeTerm.isEnabled && !activeTerm.isCurrent));
 
   // Sync draft form whenever class, term, or selected student changes
   useEffect(() => {
@@ -326,7 +326,10 @@ export default function TeacherTraitsPage() {
 
           {/* Right Panel: Selected Student Qualities & 4-Box Attendance Breakdown */}
           <div className="lg:col-span-8 space-y-4">
-            {isTermReadOnly && (
+            {isTermClosed && (
+              <ClosedTermBanner termName={activeTerm?.name} sessionName={activeTerm?.sessionName} isAdmin={isAdmin} />
+            )}
+            {isTermReadOnly && !isTermClosed && (
               <div className="rounded-2xl border border-rose-200 dark:border-rose-900 bg-rose-50 dark:bg-rose-950/40 p-4 flex items-start gap-3">
                 <Lock className="h-4 w-4 text-rose-600 shrink-0 mt-0.5" />
                 <div>

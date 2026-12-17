@@ -8,6 +8,7 @@ import {
   ArrowRight,
   BookOpen,
   Calendar,
+  FileSpreadsheet,
   GitBranch,
   GraduationCap,
   KeyRound,
@@ -39,8 +40,11 @@ import {
   MemberCredentialSlipModal,
 } from "@/components/school-admin/MemberCredentialSlipModal";
 import { StaffAssignmentFields } from "@/components/school-admin/StaffAssignmentFields";
+import { BulkImportTeachersModal } from "@/components/school-admin/BulkImportTeachersModal";
+import { BulkImportInlineBanner } from "@/components/school-admin/BulkImportJobsTracker";
 import { getTodayIsoDate } from "@/lib/utils/format";
-import { REAL_EMAIL_HINT, validateRealEmail } from "@/lib/utils/email-validation";
+import { validateRealEmail } from "@/lib/utils/email-validation";
+import { displayEmail, realEmail } from "@/lib/utils/display-email";
 import {
   EDUCATION_LEVEL_OPTIONS,
   EMPLOYMENT_TYPE_OPTIONS,
@@ -73,6 +77,7 @@ export default function SchoolAdminStaffPage() {
 
   // Credential slip modal
   const [slip, setSlip] = useState<MemberCredentialSlipData | null>(null);
+  const [bulkOpen, setBulkOpen] = useState(false);
 
   // Create Staff Modal state
   const [modalOpen, setModalOpen] = useState(false);
@@ -255,7 +260,8 @@ export default function SchoolAdminStaffPage() {
       return;
     }
 
-    const emailErr = validateRealEmail(email, "Staff email");
+    // Email is optional: staff without one sign in with their staff ID + slip password.
+    const emailErr = email.trim() ? validateRealEmail(email, "Staff email") : null;
     if (emailErr) {
       toast.error(emailErr);
       return;
@@ -308,7 +314,7 @@ export default function SchoolAdminStaffPage() {
           (role === "SCHOOL_FINANCE"
             ? "Bursar"
             : terminology.educatorLabel || "Teacher"),
-        email: email.trim(),
+        email: email.trim() || undefined,
         departmentId: departmentId || undefined,
         specialization: specialization.trim() || undefined,
         educationLevel: educationLevel.trim() || undefined,
@@ -355,7 +361,7 @@ export default function SchoolAdminStaffPage() {
       setSlip({
         ...nextSlip,
         schoolCode: nextSlip.schoolCode || schoolCode,
-        email: nextSlip.email || email.trim(),
+        email: nextSlip.email || email.trim() || undefined,
         title: title.trim() || role,
         userId: newUserId || undefined,
         avatarUrl: uploadedAvatarUrl,
@@ -511,6 +517,15 @@ export default function SchoolAdminStaffPage() {
             : "Onboard teachers & bursars, inspect credentials, assign classes/subjects & set form teachers."
         }
         actions={
+          <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => setBulkOpen(true)}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-4 py-2 text-xs font-bold hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+          >
+            <FileSpreadsheet className="h-4 w-4" />
+            Bulk import
+          </button>
           <button
             type="button"
             onClick={() => {
@@ -543,10 +558,28 @@ export default function SchoolAdminStaffPage() {
             <Plus className="h-4 w-4" />
             {staffSeatsFull ? "Staff Limit Reached" : "Onboard Staff"}
           </button>
+          </div>
         }
       />
 
+      <BulkImportTeachersModal
+        open={bulkOpen}
+        onClose={() => setBulkOpen(false)}
+        schoolId={schoolId}
+        schoolCode={schoolCode}
+        schoolName={dashboard?.school?.name || undefined}
+        seatsLeft={seatUsage?.enforced ? (staffBucket?.left ?? null) : null}
+        onImported={async () => {
+          await Promise.all([
+            queryClient.invalidateQueries({ queryKey: ["web", "school-admin", "staff", schoolId] }),
+            queryClient.invalidateQueries({ queryKey: seatUsageQueryKey(schoolId) }),
+          ]);
+        }}
+      />
+
       <SeatUsageBanner schoolId={schoolId} kind="staff" />
+
+      <BulkImportInlineBanner schoolId={schoolId} kind="STAFF" />
 
       {/* Search & Filter Strip */}
       <div className="space-y-3 rounded-2xl border border-slate-200/80 dark:border-slate-800/80 bg-white dark:bg-slate-900/80 p-4 shadow-xs text-xs">
@@ -740,17 +773,19 @@ export default function SchoolAdminStaffPage() {
           {/* 4. Email */}
           <div>
             <label className="font-bold text-slate-700 dark:text-slate-200">
-              4. Email Address *
+              4. Email Address (Optional)
             </label>
             <input
-              required
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="e.g. teacher@gmail.com"
               className="mt-1 w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2"
             />
-            <p className="mt-1 text-[11px] text-slate-500">{REAL_EMAIL_HINT}</p>
+            <p className="mt-1 text-[11px] text-slate-500">
+              No email? Leave it blank. They&rsquo;ll sign in with their staff ID and the password
+              on their login slip.
+            </p>
           </div>
 
           {/* 5. Faculty & Department */}
@@ -1065,7 +1100,9 @@ export default function SchoolAdminStaffPage() {
                             {st.title ? `${st.title} ` : ""}
                             {st.user?.fullName}
                           </p>
-                          <p className="text-[11px] text-slate-400 truncate">{st.user?.email}</p>
+                          <p className="text-[11px] text-slate-400 truncate">
+                            {realEmail(st.user?.email) || st.user?.loginId || st.staffId || displayEmail(null)}
+                          </p>
                           <p className="text-[10px] text-slate-400 flex items-center gap-1 mt-0.5">
                             <Calendar className="h-3 w-3" /> Reg {formatShortDate(st.createdAt || st.user?.createdAt)}
                           </p>

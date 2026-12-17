@@ -22,6 +22,8 @@ export default function ParentOverviewPage() {
   const [schoolCode, setSchoolCode] = useState("");
   const [matricNo, setMatricNo] = useState("");
   const [linking, setLinking] = useState(false);
+  const [linkMethod, setLinkMethod] = useState<"CODE" | "ADMISSION">("CODE");
+  const [parentCode, setParentCode] = useState("");
 
   const { data, refetch } = useQuery({
     queryKey: ["web", "parent", "dashboard"],
@@ -33,6 +35,23 @@ export default function ParentOverviewPage() {
     (sum: number, c: any) => sum + Number(c.outstandingBalanceNaira ?? 0),
     0,
   );
+
+  const handleLinkByCode = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!parentCode.trim()) return;
+    setLinking(true);
+    try {
+      const res = await parentPortalApi.linkChildByCode(parentCode.trim().toUpperCase());
+      toast.success(res?.message || "Child linked!");
+      setLinkOpen(false);
+      setParentCode("");
+      await refetch();
+    } catch (err) {
+      toast.error(extractWebApiError(err));
+    } finally {
+      setLinking(false);
+    }
+  };
 
   const handleLinkChild = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -67,7 +86,7 @@ export default function ParentOverviewPage() {
               <Bell className="h-3.5 w-3.5 text-amber-500" /> Circulars & Notices
             </Link>
             <button type="button" onClick={() => setLinkOpen(true)} className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white cursor-pointer">
-              <Plus className="h-4 w-4" /> Link Child / Ward
+              <Plus className="h-4 w-4" /> {childrenList.length > 0 ? "Link another child" : "Link Child / Ward"}
             </button>
           </div>
         }
@@ -83,7 +102,7 @@ export default function ParentOverviewPage() {
         <EmptyState
           icon={Link2}
           title="No wards linked yet"
-          description="Click Link Child / Ward and enter your child's School Code and Matric/Admission Number."
+          description="Click Link Child / Ward and enter the parent code printed on your child's login slip."
         />
       ) : (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3 text-xs">
@@ -130,14 +149,53 @@ export default function ParentOverviewPage() {
 
       {childrenList.length > 0 && <ParentStudyFocusPanel />}
 
-      <ModalDialog open={linkOpen} onClose={() => setLinkOpen(false)} title="Link a Child / Ward">
+      <ModalDialog
+        open={linkOpen}
+        onClose={() => setLinkOpen(false)}
+        title={childrenList.length > 0 ? "Link another child" : "Link a Child / Ward"}
+        subtitle={
+          linkMethod === "CODE"
+            ? "Enter the parent code printed on your child's login slip."
+            : "Enter your child's school code and admission number."
+        }
+      >
+        {linkMethod === "CODE" ? (
+          <form onSubmit={handleLinkByCode} className="space-y-3 text-xs">
+            <input
+              required
+              autoFocus
+              value={parentCode}
+              onChange={(e) => setParentCode(e.target.value.toUpperCase())}
+              placeholder="Parent code (e.g. AB12-CD34)"
+              className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2.5 font-mono text-sm uppercase tracking-widest"
+            />
+            <button type="submit" disabled={linking} className="w-full rounded-xl bg-indigo-600 py-2.5 font-bold text-white cursor-pointer disabled:opacity-60">
+              {linking ? "Linking..." : "Link child"}
+            </button>
+            <button
+              type="button"
+              onClick={() => setLinkMethod("ADMISSION")}
+              className="w-full text-center font-semibold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
+            >
+              No code? Use school code + admission number
+            </button>
+          </form>
+        ) : (
         <form onSubmit={handleLinkChild} className="space-y-3 text-xs">
           <input required value={schoolCode} onChange={(e) => setSchoolCode(e.target.value.toUpperCase())} placeholder="School Code (e.g. UNILAG-01)" className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 font-mono uppercase" />
           <input required value={matricNo} onChange={(e) => setMatricNo(e.target.value)} placeholder="Student Matric / Admission No" className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2" />
           <button type="submit" disabled={linking} className="w-full rounded-xl bg-indigo-600 py-2.5 font-bold text-white cursor-pointer">
             {linking ? "Linking..." : "Link Child Account"}
           </button>
+          <button
+            type="button"
+            onClick={() => setLinkMethod("CODE")}
+            className="w-full text-center font-semibold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
+          >
+            Have a parent code? Use it instead
+          </button>
         </form>
+        )}
       </ModalDialog>
     </div>
   );

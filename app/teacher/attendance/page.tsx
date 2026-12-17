@@ -24,6 +24,7 @@ import { extractWebApiError } from "@/lib/api/web-client";
 import { PortalPageHeader } from "@/components/ui/PortalPageHeader";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { ModalDialog } from "@/components/ui/ModalDialog";
+import { ClosedTermBanner } from "@/components/ui/ClosedTermBanner";
 
 type AttendanceStatus = "PRESENT" | "LATE" | "EXCUSED" | "ABSENT";
 type TabMode = "ROLL_CALL" | "ELIGIBILITY" | "HISTORY";
@@ -192,7 +193,9 @@ export default function TeacherAttendancePage() {
   const activeCourse = courses.find((c: any) => c.id === activeTargetId);
 
   const canEdit = summary ? summary.canEdit !== false : true;
-  const termLocked = Boolean(summary?.isTermClosed || summary?.isTermDisabled);
+  const termClosed = Boolean(summary?.isTermClosed || activeTerm?.isClosed);
+  const termLocked = Boolean(termClosed || summary?.isTermDisabled);
+  const isAdminUser = ["SCHOOL_ADMIN", "SUPER_ADMIN"].includes(String(user?.role || "").toUpperCase());
   const isEditable = canEdit && !termLocked;
 
   const weekDays = useMemo(() => getMonToFriDays(weekMonday), [weekMonday]);
@@ -557,7 +560,11 @@ export default function TeacherAttendancePage() {
       </div>
 
       {/* Locks / Permissions Alerts */}
-      {termLocked && (
+      {termClosed && (
+        <ClosedTermBanner termName={activeTerm?.name} sessionName={activeTerm?.sessionName} isAdmin={isAdminUser} />
+      )}
+
+      {termLocked && !termClosed && (
         <div className="flex items-center gap-2.5 rounded-2xl border border-amber-500/40 bg-amber-500/10 p-3.5 text-xs text-amber-800 dark:text-amber-200">
           <Lock className="h-4 w-4 shrink-0 text-amber-500" />
           <span>

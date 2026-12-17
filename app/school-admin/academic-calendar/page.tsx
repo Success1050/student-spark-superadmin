@@ -11,6 +11,7 @@ import { PortalPageHeader } from "@/components/ui/PortalPageHeader";
 import { KpiCard } from "@/components/ui/KpiCard";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { ModalDialog } from "@/components/ui/ModalDialog";
+import { ClosedTermBanner } from "@/components/ui/ClosedTermBanner";
 import { getTodayIsoDate } from "@/lib/utils/format";
 
 export default function SchoolAdminCalendarPage() {
@@ -44,12 +45,14 @@ export default function SchoolAdminCalendarPage() {
 
   const metrics = cal?.metrics;
   const activeTermId = selectedTermId || cal?.selectedTerm?.id || "";
+  // Closed term: dates and breaks are final until an admin reopens it.
+  const termClosed = Boolean(cal?.selectedTerm?.isClosed);
 
   const todayIso = getTodayIsoDate();
 
   const handleSaveDates = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!activeTermId) return;
+    if (!activeTermId || termClosed) return;
     if (startDate && endDate && endDate < startDate) {
       toast.error("School vacates date cannot be earlier than term begins date.");
       return;
@@ -77,7 +80,7 @@ export default function SchoolAdminCalendarPage() {
 
   const handleAddEvent = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!activeTermId || !evTitle.trim() || !evStart) return;
+    if (!activeTermId || termClosed || !evTitle.trim() || !evStart) return;
     if (evStart < todayIso) {
       toast.error("Event start date cannot be in the past.");
       return;
@@ -115,12 +118,17 @@ export default function SchoolAdminCalendarPage() {
           <button
             type="button"
             onClick={() => setEventModalOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white cursor-pointer"
+            disabled={termClosed}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
           >
             <Plus className="h-4 w-4" /> Add Holiday / Break
           </button>
         }
       />
+
+      {termClosed && (
+        <ClosedTermBanner termName={cal?.selectedTerm?.name} sessionName={cal?.selectedTerm?.sessionName} isAdmin />
+      )}
 
       <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
         <KpiCard title="Days School Opened" value={metrics?.daysSchoolOpened ?? 0} icon={CalendarDays} accent="indigo" />
@@ -144,7 +152,11 @@ export default function SchoolAdminCalendarPage() {
             <label className="font-bold">Next Term Resumes</label>
             <input type="date" min={endDate || startDate || undefined} value={resumptionDate} onChange={(e) => setResumptionDate(e.target.value)} className="mt-1 w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2" />
           </div>
-          <button type="submit" className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2.5 font-bold text-white cursor-pointer">
+          <button
+            type="submit"
+            disabled={termClosed}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2.5 font-bold text-white cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
+          >
             <Save className="h-4 w-4" /> Save Term Dates
           </button>
         </form>
@@ -163,17 +175,23 @@ export default function SchoolAdminCalendarPage() {
                     {ev.startDate?.slice(0, 10)} → {ev.endDate?.slice(0, 10)}
                   </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={async () => {
-                    await schoolAdminPortalApi.deleteCalendarEvent(schoolId, ev.id);
-                    toast.success("Event deleted");
-                    await refetch();
-                  }}
-                  className="text-slate-400 hover:text-rose-500 cursor-pointer"
-                >
-                  <Trash2 className="h-4 w-4" />
-                </button>
+                {!termClosed && (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      try {
+                        await schoolAdminPortalApi.deleteCalendarEvent(schoolId, ev.id);
+                        toast.success("Event deleted");
+                        await refetch();
+                      } catch (err) {
+                        toast.error(extractWebApiError(err));
+                      }
+                    }}
+                    className="text-slate-400 hover:text-rose-500 cursor-pointer"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                )}
               </div>
             ))
           )}

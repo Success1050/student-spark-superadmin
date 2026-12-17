@@ -25,6 +25,7 @@ import { extractWebApiError } from "@/lib/api/web-client";
 import { PortalPageHeader } from "@/components/ui/PortalPageHeader";
 import { KpiCard } from "@/components/ui/KpiCard";
 import { ModalDialog } from "@/components/ui/ModalDialog";
+import { ClosedTermBanner } from "@/components/ui/ClosedTermBanner";
 
 interface AssessmentComponentConfig {
   key: string;
@@ -324,12 +325,12 @@ export default function TeacherGradebookPage() {
   const cbts: any[] = gb?.availableCbts || [];
   const terms: any[] = gb?.terms || [];
 
+  // A closed term is final for everyone (admins reopen it from Sessions & Terms).
+  const isTermClosed = Boolean(gb?.term?.isClosed);
   const isTermReadOnly = Boolean(
     gb &&
-      !isAdmin &&
-      (gb.canEdit === false ||
-        gb.term?.isClosed ||
-        (!gb.term?.isEnabled && !gb.term?.isCurrent)),
+      (isTermClosed ||
+        (!isAdmin && (gb.canEdit === false || (!gb.term?.isEnabled && !gb.term?.isCurrent)))),
   );
 
   const activeSlotKeys = useMemo(() => {
@@ -586,7 +587,11 @@ export default function TeacherGradebookPage() {
         </div>
       </PortalPageHeader>
 
-      {isTermReadOnly && (
+      {isTermClosed && (
+        <ClosedTermBanner termName={gb?.term?.name} sessionName={gb?.term?.sessionName} isAdmin={isAdmin} />
+      )}
+
+      {isTermReadOnly && !isTermClosed && (
         <div className="flex items-center gap-2 rounded-2xl border border-amber-500/40 bg-amber-500/10 p-3.5 text-xs text-amber-800 dark:text-amber-200">
           <Lock className="h-4 w-4 shrink-0 text-amber-500" />
           <span>

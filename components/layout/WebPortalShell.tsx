@@ -73,6 +73,12 @@ import { startGlobalNavigation } from "@/components/ui/GlobalLoader";
 import { walletAndPlansApi } from "@/lib/api/student-social-campus.api";
 import { useFocusModeStore } from "@/store/focus-mode.store";
 import { NO_ADMIN_ACCESS_MESSAGE, useAdminAccess } from "@/lib/auth/admin-access";
+import {
+  BulkImportJobsTracker,
+  bulkImportJobDetailQueryKey,
+  bulkImportJobsQueryKey,
+  openBulkImportJob,
+} from "@/components/school-admin/BulkImportJobsTracker";
 
 const CREDIT_ELIGIBLE_IND_KEYS = new Set([
   "AI_STUDY_TOOLS",
@@ -369,6 +375,7 @@ export function WebPortalShell({ children }: { children: React.ReactNode }) {
   const [unreadCount, setUnreadCount] = useState(0);
   const [notifOpen, setNotifOpen] = useState(false);
   const seenNotifIdsRef = useRef<Set<string>>(new Set());
+  const seenFinishedImportIdsRef = useRef<Set<string>>(new Set());
   const [recentNotifications, setRecentNotifications] = useState<
     Array<{
       id: string;
@@ -518,6 +525,62 @@ export function WebPortalShell({ children }: { children: React.ReactNode }) {
         void queryClient.invalidateQueries({ queryKey: ["web", "pq", "papers"] });
         void queryClient.invalidateQueries({ queryKey: ["web", "pq", "detail"] });
         void queryClient.invalidateQueries({ queryKey: ["web", "pq", "frequency"] });
+      }
+      if (pqData?.type === "BULK_IMPORT" && pqData?.schoolId) {
+        const sid = String(pqData.schoolId);
+        void queryClient.invalidateQueries({ queryKey: bulkImportJobsQueryKey(sid) });
+        if (pqData?.jobId) {
+          void queryClient.invalidateQueries({
+            queryKey: bulkImportJobDetailQueryKey(sid, String(pqData.jobId)),
+          });
+        }
+        void queryClient.invalidateQueries({ queryKey: ["web", "school-admin", "students", sid] });
+        void queryClient.invalidateQueries({ queryKey: ["web", "school-admin", "staff", sid] });
+        void queryClient.invalidateQueries({ queryKey: ["web", "school-admin", "dashboard", sid] });
+      }
+    });
+
+    socket.on("bulk-import:progress", (payload: any) => {
+      const jobId = payload?.id;
+      const sid = payload?.schoolId || useWebAuthStore.getState().user?.schoolId;
+      if (!sid) return;
+      void queryClient.invalidateQueries({ queryKey: bulkImportJobsQueryKey(String(sid)) });
+      if (jobId) {
+        void queryClient.invalidateQueries({
+          queryKey: bulkImportJobDetailQueryKey(String(sid), String(jobId)),
+        });
+      }
+      const st = String(payload?.status || "").toUpperCase();
+      if (
+        jobId &&
+        ["COMPLETED", "PARTIAL", "FAILED"].includes(st) &&
+        !seenFinishedImportIdsRef.current.has(String(jobId))
+      ) {
+        seenFinishedImportIdsRef.current.add(String(jobId));
+        void queryClient.invalidateQueries({ queryKey: ["web", "school-admin", "students", String(sid)] });
+        void queryClient.invalidateQueries({ queryKey: ["web", "school-admin", "staff", String(sid)] });
+        void queryClient.invalidateQueries({ queryKey: ["web", "school-admin", "dashboard", String(sid)] });
+        void queryClient.invalidateQueries({ queryKey: ["web", "school-admin", "seat-usage", String(sid)] });
+        const noun = payload?.kind === "STAFF" ? "teachers" : "students";
+        const created = Number(payload?.createdCount || 0);
+        const failed = Number(payload?.failedCount || 0);
+        const action = {
+          label: failed > 0 ? "Review & retry" : "View slips",
+          onClick: () => openBulkImportJob(String(jobId)),
+        };
+        if (st === "COMPLETED") {
+          toast.success(`Imported ${created} ${noun}!`, { duration: 10_000, action });
+        } else if (st === "PARTIAL") {
+          toast.warning(`Imported ${created} ${noun} · ${failed} failed`, {
+            duration: 12_000,
+            action,
+          });
+        } else {
+          toast.error(payload?.errorMessage || `Bulk import failed (${failed} row error(s))`, {
+            duration: 12_000,
+            action,
+          });
+        }
       }
     });
 
@@ -902,6 +965,13 @@ export function WebPortalShell({ children }: { children: React.ReactNode }) {
                   </span>
                 </Link>
               </>
+            )}
+            {String(user?.role || "").toUpperCase() === "SCHOOL_ADMIN" && user?.schoolId && (
+              <BulkImportJobsTracker
+                schoolId={user.schoolId}
+                schoolCode={user?.schoolCode ?? undefined}
+                schoolName={schoolLabel}
+              />
             )}
             <HelpHeaderButton />
             <div className="relative">

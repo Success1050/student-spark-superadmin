@@ -31,6 +31,7 @@ import { DataTableSkeleton, ErrorState } from "@/components/ui/DataState";
 import { SchoolLogo, UserAvatar } from "@/components/ui/Avatars";
 import { ImageEditControls } from "@/components/ui/ImagePickerField";
 import { CredentialsHandoverCard } from "./CredentialsHandoverCard";
+import { displayEmail } from "@/lib/utils/display-email";
 
 type DossierTab =
   | "TOP_STUDENTS"
@@ -572,7 +573,7 @@ export function InstitutionDossierDrawer({
                               <p className="truncate font-semibold text-slate-900 dark:text-white">
                                 {st.fullName}
                               </p>
-                              <p className="truncate text-[11px] text-slate-400">{st.email}</p>
+                              <p className="truncate text-[11px] text-slate-400">{displayEmail(st.email)}</p>
                             </div>
                           </div>
                         </td>
@@ -646,7 +647,7 @@ export function InstitutionDossierDrawer({
                                 {st.fullName}
                               </p>
                               <p className="truncate text-[11px] text-slate-400">
-                                {st.title || "Educator"} · {st.email}
+                                {st.title || "Educator"} · {displayEmail(st.email)}
                               </p>
                             </div>
                           </div>

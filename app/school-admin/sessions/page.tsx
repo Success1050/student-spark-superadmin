@@ -119,6 +119,10 @@ export default function SchoolAdminSessionsPage() {
                   <Calendar className="h-5 w-5 text-indigo-600" />
                   <h2 className="text-base font-extrabold">{ses.name}</h2>
                   {ses.isCurrent && <StatusBadge status="CURRENT SESSION" variant="emerald" />}
+                  {(ses.isClosed ||
+                    ((ses.terms || []).length > 0 && (ses.terms || []).every((t: { isClosed?: boolean }) => t.isClosed))) && (
+                    <StatusBadge status="CLOSED" variant="rose" />
+                  )}
                 </div>
                 <button
                   type="button"
@@ -134,16 +138,22 @@ export default function SchoolAdminSessionsPage() {
                   <div
                     key={term.id}
                     className={`rounded-xl border p-4 space-y-3 ${
-                      term.isCurrent
-                        ? "border-indigo-400 bg-indigo-50/50 dark:bg-indigo-950/25"
-                        : "border-slate-200 dark:border-slate-800"
+                      term.isClosed
+                        ? "border-rose-300 bg-rose-50/40 dark:border-rose-900 dark:bg-rose-950/20"
+                        : term.isCurrent
+                          ? "border-indigo-400 bg-indigo-50/50 dark:bg-indigo-950/25"
+                          : "border-slate-200 dark:border-slate-800"
                     }`}
                   >
                     <div className="flex items-center justify-between">
                       <span className="font-extrabold text-sm">{term.name}</span>
                       <div className="flex gap-1">
-                        {term.isCurrent && <StatusBadge status="LIVE" variant="indigo" />}
-                        {term.isClosed && <StatusBadge status="CLOSED" variant="rose" />}
+                        {/* A closed term is never shown as LIVE; the current one reads "Current · Closed". */}
+                        {term.isClosed ? (
+                          <StatusBadge status={term.isCurrent ? "CURRENT · CLOSED" : "CLOSED"} variant="rose" />
+                        ) : term.isCurrent ? (
+                          <StatusBadge status="LIVE" variant="indigo" />
+                        ) : null}
                       </div>
                     </div>
                     <p className="text-[11px] text-slate-500">
@@ -174,7 +184,11 @@ export default function SchoolAdminSessionsPage() {
                             await schoolAdminPortalApi.updateTermStatus(schoolId, term.id, {
                               isClosed: !term.isClosed,
                             });
-                            toast.success(term.isClosed ? "Term reopened" : "Term locked for teachers");
+                            toast.success(
+                              term.isClosed
+                                ? `${term.name} reopened. Records can be changed again.`
+                                : `${term.name} closed. Records are now final.`,
+                            );
                             await refetch();
                           } catch (err) {
                             toast.error(extractWebApiError(err));

@@ -1,4 +1,32 @@
 import { webApiClient } from "./web-client";
+
+export interface BulkImportJobSummary {
+  id: string;
+  schoolId: string;
+  actorId: string;
+  kind: "STUDENTS" | "STAFF";
+  status: "QUEUED" | "RUNNING" | "COMPLETED" | "PARTIAL" | "FAILED";
+  totalRows: number;
+  processedRows: number;
+  createdCount: number;
+  failedCount: number;
+  retryableCount: number;
+  hasSlips: boolean;
+  slipsCount: number;
+  parentJobId?: string | null;
+  errorMessage?: string | null;
+  startedAt?: string | null;
+  finishedAt?: string | null;
+  createdAt: string;
+}
+
+export interface BulkImportFailedRow {
+  row: number;
+  label: string;
+  identifier?: string;
+  error: string;
+  retryable: boolean;
+}
 import type { ExamPaperListItem, ExamPaperView, UpdateExamPaperBody } from "./teacher-portal.api";
 
 export interface SchoolSeatBucket {
@@ -151,6 +179,11 @@ export const schoolAdminPortalApi = {
     webApiClient.post<any>(`/schools/${encodeURIComponent(schoolId)}/students/parse-import-file`, body),
   bulkImportStudents: (schoolId: string, students: any[]) =>
     webApiClient.post<any>(`/schools/${encodeURIComponent(schoolId)}/students/bulk-import`, { students }),
+  regenerateParentCode: (schoolId: string, studentProfileId: string) =>
+    webApiClient.post<{ parentLinkCode: string }>(
+      `/schools/${encodeURIComponent(schoolId)}/students/${encodeURIComponent(studentProfileId)}/parent-code/regenerate`,
+      {},
+    ),
 
   staff: (schoolId: string) =>
     webApiClient.getRaw<any>(`/schools/${encodeURIComponent(schoolId)}/staff`),
@@ -158,6 +191,52 @@ export const schoolAdminPortalApi = {
     webApiClient.getRaw<any>(`/schools/${encodeURIComponent(schoolId)}/staff/${encodeURIComponent(staffProfileId)}`),
   createStaff: (schoolId: string, body: any) =>
     webApiClient.post<any>(`/schools/${encodeURIComponent(schoolId)}/staff`, body),
+  /** Max 500 rows. Returns `{ created, slips, errors: [{ row, fullName?, error }] }`. */
+  bulkImportStaff: (
+    schoolId: string,
+    teachers: Array<{
+      fullName: string;
+      email?: string;
+      phoneNumber?: string;
+      staffId?: string;
+      title?: string;
+      gender?: string;
+      employmentType?: string;
+    }>,
+  ) =>
+    webApiClient.post<any>(`/schools/${encodeURIComponent(schoolId)}/staff/bulk-import`, { teachers }),
+  bulkImportJobs: (schoolId: string, kind?: "STUDENTS" | "STAFF") =>
+    webApiClient.getRaw<{
+      success: boolean;
+      jobs: BulkImportJobSummary[];
+      runningCount: number;
+    }>(
+      `/schools/${encodeURIComponent(schoolId)}/bulk-imports${kind ? `?kind=${encodeURIComponent(kind)}` : ""}`,
+    ),
+  bulkImportJobDetail: (schoolId: string, jobId: string) =>
+    webApiClient.getRaw<{
+      success: boolean;
+      job: BulkImportJobSummary;
+      failedRows: BulkImportFailedRow[];
+      slips: any[];
+      slipsExpired: boolean;
+    }>(
+      `/schools/${encodeURIComponent(schoolId)}/bulk-imports/${encodeURIComponent(jobId)}`,
+    ),
+  retryBulkImportJob: (
+    schoolId: string,
+    jobId: string,
+    mode: "RETRYABLE" | "ALL" = "RETRYABLE",
+  ) =>
+    webApiClient.post<{
+      success: boolean;
+      queued: boolean;
+      jobId: string;
+      job: BulkImportJobSummary;
+    }>(
+      `/schools/${encodeURIComponent(schoolId)}/bulk-imports/${encodeURIComponent(jobId)}/retry`,
+      { mode },
+    ),
   updateStaff: (schoolId: string, staffProfileId: string, body: any) =>
     webApiClient.patch(`/schools/${encodeURIComponent(schoolId)}/staff/${encodeURIComponent(staffProfileId)}`, body),
   assignStaffCourses: (schoolId: string, staffProfileId: string, body: { subjectIds?: string[]; classIds?: string[]; formClassIds?: string[]; handlesAllSubjects?: boolean }) =>

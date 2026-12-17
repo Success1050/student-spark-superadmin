@@ -2,9 +2,18 @@
 
 import React, { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { Check, Copy, KeyRound, Loader2, Printer, ShieldAlert } from "lucide-react";
+import { Check, Copy, KeyRound, Loader2, MessageCircle, Printer, ShieldAlert } from "lucide-react";
 import { ModalDialog } from "@/components/ui/ModalDialog";
 import { UserAvatar } from "@/components/ui/Avatars";
+import { realEmail } from "@/lib/utils/display-email";
+import {
+  formatParentCode,
+  loginSlipText,
+  normalizeLoginSlip,
+  PARENT_CODE_HELP,
+  printLoginSlips,
+  whatsappShareUrl,
+} from "@/lib/utils/login-slips";
 
 export interface MemberCredentialSlipData {
   userId?: string;
@@ -18,15 +27,13 @@ export interface MemberCredentialSlipData {
   level?: string | null;
   className?: string | null;
   initialPassword?: string | null;
+  /** New slip shape (same meaning as initialPassword). */
+  temporaryPassword?: string | null;
+  schoolName?: string | null;
+  role?: string | null;
+  hasEmail?: boolean;
+  parentLinkCode?: string | null;
   avatarUrl?: string | null;
-}
-
-function escapeHtml(raw?: string | null): string {
-  return String(raw || "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
 }
 
 export function MemberCredentialSlipModal({
@@ -71,6 +78,13 @@ export function MemberCredentialSlipModal({
     slip.loginId ||
     (variant === "staff" ? slip.staffId : slip.matricOrAdmissionNo) ||
     "—";
+  const password = slip.temporaryPassword || slip.initialPassword || "";
+  const loginEmail = realEmail(slip.email);
+  const parentCode = variant === "student" ? formatParentCode(slip.parentLinkCode) : "";
+  const normalized = normalizeLoginSlip(
+    { ...slip, email: loginEmail, temporaryPassword: password },
+    { kind: variant, loginId: loginId === "—" ? "" : loginId },
+  );
   const levelOrTitleText =
     variant === "staff"
       ? slip.title || "Educator / Staff"
@@ -97,46 +111,11 @@ export function MemberCredentialSlipModal({
   };
 
   const handlePrintSlip = () => {
-    const win = window.open("", "_blank", "width=640,height=720");
-    if (!win) {
-      toast.error("Please allow popups to print the credential slip.");
-      return;
-    }
-    win.document.open();
-    win.document.write(`<!doctype html>
-<html>
-  <head>
-    <meta charset="utf-8" />
-    <title>${escapeHtml(resolvedTitle)} · ${escapeHtml(slip.fullName)}</title>
-    <style>
-      body { font-family: Arial, Helvetica, sans-serif; padding: 32px; color: #0f172a; }
-      .card { max-width: 480px; margin: 0 auto; border: 2px solid #4f46e5; border-radius: 16px; padding: 24px; }
-      h1 { margin: 0 0 6px; font-size: 18px; color: #4f46e5; }
-      .sub { font-size: 12px; color: #64748b; margin-bottom: 14px; }
-      .divider { border-top: 1px dashed #cbd5e1; margin: 12px 0; }
-      .row { display: flex; justify-content: space-between; padding: 8px 0; font-size: 13px; border-bottom: 1px solid #f1f5f9; }
-      .label { color: #64748b; font-weight: bold; font-size: 11px; text-transform: uppercase; }
-      .val { font-weight: bold; font-family: monospace; }
-      .note { margin-top: 14px; font-size: 11px; color: #dc2626; font-weight: 600; }
-    </style>
-  </head>
-  <body>
-    <div class="card">
-      <h1>StudentSpark · ${escapeHtml(resolvedTitle)}</h1>
-      <div class="sub">Official Campus Portal Login Details</div>
-      <div class="divider"></div>
-      <div class="row"><span class="label">Full Name</span><span><strong>${escapeHtml(slip.fullName)}</strong></span></div>
-      ${slip.schoolCode ? `<div class="row"><span class="label">Institution Code</span><span class="val">${escapeHtml(slip.schoolCode)}</span></div>` : ""}
-      <div class="row"><span class="label">${escapeHtml(resolvedIdLabel)}</span><span class="val">${escapeHtml(loginId)}</span></div>
-      ${slip.email ? `<div class="row"><span class="label">Login Email</span><span class="val">${escapeHtml(slip.email)}</span></div>` : ""}
-      <div class="row"><span class="label">${variant === "staff" ? "Role / Title" : "Class / Level"}</span><span>${escapeHtml(levelOrTitleText)}</span></div>
-      ${slip.initialPassword ? `<div class="row"><span class="label">Temporary Password</span><span class="val">${escapeHtml(slip.initialPassword)}</span></div>` : ""}
-      <div class="note">* Password must be changed upon first login. Sign in at StudentSpark using Institution Code + Email or Login ID.</div>
-    </div>
-    <script>window.onload = () => { window.print(); };</script>
-  </body>
-</html>`);
-    win.document.close();
+    const ok = printLoginSlips([{ ...normalized, className: levelOrTitleText }], {
+      mode: normalized.temporaryPassword ? "credentials" : "class",
+      title: `${resolvedTitle} · ${slip.fullName || ""}`,
+    });
+    if (!ok) toast.error("Please allow popups to print the credential slip.");
   };
 
   const handleCopyAll = async () => {
@@ -145,9 +124,10 @@ export function MemberCredentialSlipModal({
       `Full Name: ${slip.fullName || (variant === "staff" ? "Staff Member" : "Student")}`,
       ...(slip.schoolCode ? [`School Code: ${slip.schoolCode}`] : []),
       `${resolvedIdLabel}: ${loginId}`,
-      ...(slip.email ? [`Email: ${slip.email}`] : []),
+      ...(loginEmail ? [`Email: ${loginEmail}`] : []),
       `${variant === "staff" ? "Role / Title" : "Class / Level"}: ${levelOrTitleText}`,
-      ...(slip.initialPassword ? [`Temporary Password: ${slip.initialPassword}`] : []),
+      ...(password ? [`Temporary Password: ${password}`] : []),
+      ...(parentCode ? [`Parent code: ${parentCode}`] : []),
     ];
     await navigator.clipboard.writeText(lines.join("\n"));
     toast.success("Credential slip copied to clipboard!");
@@ -159,7 +139,7 @@ export function MemberCredentialSlipModal({
       ? [{ key: "schoolCode", label: "School Code", value: slip.schoolCode, mono: true }]
       : []),
     { key: "loginId", label: resolvedIdLabel, value: loginId, mono: true },
-    ...(slip.email ? [{ key: "email", label: "Login Email", value: slip.email, mono: true }] : []),
+    ...(loginEmail ? [{ key: "email", label: "Login Email", value: loginEmail, mono: true }] : []),
     {
       key: "meta",
       label: variant === "staff" ? "Role / Designation" : "Class / Level",
@@ -219,9 +199,9 @@ export function MemberCredentialSlipModal({
               <p className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
                 Temporary Password
               </p>
-              {slip.initialPassword ? (
+              {password ? (
                 <span className="mt-1 inline-block rounded-lg bg-indigo-100 dark:bg-indigo-900/60 px-2.5 py-1 font-mono text-sm font-extrabold text-indigo-700 dark:text-indigo-200">
-                  {slip.initialPassword}
+                  {password}
                 </span>
               ) : (
                 <p className="mt-1 text-[11.5px] leading-relaxed text-slate-500 dark:text-slate-400">
@@ -229,10 +209,10 @@ export function MemberCredentialSlipModal({
                 </p>
               )}
             </div>
-            {slip.initialPassword && (
+            {password && (
               <button
                 type="button"
-                onClick={() => copyField("pwd", "Temporary Password", slip.initialPassword)}
+                onClick={() => copyField("pwd", "Temporary Password", password)}
                 className={`inline-flex shrink-0 items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-bold cursor-pointer transition ${
                   copiedKey === "pwd"
                     ? "border-emerald-300 bg-emerald-50 text-emerald-700"
@@ -247,8 +227,30 @@ export function MemberCredentialSlipModal({
         </div>
 
         <p className="text-[11px] font-semibold text-rose-500">
-          * Password must be changed upon first login.
+          * Change your password at first sign-in.
         </p>
+
+        {parentCode && (
+          <div className="flex items-start justify-between gap-3 rounded-xl border border-emerald-300 dark:border-emerald-700/60 bg-emerald-50/70 dark:bg-emerald-950/30 p-3">
+            <div className="min-w-0">
+              <p className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
+                Parent code
+              </p>
+              <p className="mt-0.5 font-mono text-base font-extrabold tracking-widest text-slate-900 dark:text-white">
+                {parentCode}
+              </p>
+              <p className="mt-1 text-[11px] text-emerald-800 dark:text-emerald-200">{PARENT_CODE_HELP}</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => copyField("parentCode", "Parent code", parentCode)}
+              className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-emerald-300 bg-white dark:bg-slate-900 px-2.5 py-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-300 cursor-pointer"
+            >
+              {copiedKey === "parentCode" ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
+              {copiedKey === "parentCode" ? "Copied" : "Copy"}
+            </button>
+          </div>
+        )}
 
         {onResetPassword && slip.userId && (
           <div className="rounded-xl border border-rose-200 dark:border-rose-900/50 bg-rose-50/60 dark:bg-rose-950/20 p-3">
@@ -300,6 +302,18 @@ export function MemberCredentialSlipModal({
             <Copy className="h-4 w-4" />
             Copy Full Slip
           </button>
+          {normalized.temporaryPassword && (
+            <a
+              href={whatsappShareUrl(normalized)}
+              target="_blank"
+              rel="noopener noreferrer"
+              title={loginSlipText(normalized)}
+              className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl border border-emerald-300 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-950/40 py-2.5 font-bold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100"
+            >
+              <MessageCircle className="h-4 w-4" />
+              Share on WhatsApp
+            </a>
+          )}
           <button
             type="button"
             onClick={handlePrintSlip}

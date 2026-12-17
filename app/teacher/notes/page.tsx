@@ -689,6 +689,7 @@ export default function TeacherNotesAndSchemePage() {
                     <option key={t.id} value={`term:${t.id}`}>
                       {sess.name} · {t.name}
                       {t.isCurrent ? " (current)" : ""}
+                      {t.isClosed ? " (Closed)" : ""}
                     </option>
                   ))}
                 </optgroup>

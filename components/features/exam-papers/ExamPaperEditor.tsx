@@ -237,12 +237,18 @@ export function ExamPaperEditor({ paper, sessions, onSave, sendAction, onCancel 
               <select value={periodValue} onChange={(e) => onPeriodChange(e.target.value)} className={inputClass}>
                 {!periodValue ? <option value="">Choose session and term</option> : null}
                 {sessions.map((sess) => (
-                  <optgroup key={sess.id} label={sess.name}>
-                    {sess.terms.length === 0 ? <option value={`session:${sess.id}`}>{sess.name}</option> : null}
+                  <optgroup key={sess.id} label={`${sess.name}${sess.isClosed ? " (Closed)" : ""}`}>
+                    {sess.terms.length === 0 ? (
+                      <option value={`session:${sess.id}`} disabled={Boolean(sess.isClosed)}>
+                        {sess.name}
+                        {sess.isClosed ? " (Closed)" : ""}
+                      </option>
+                    ) : null}
                     {sess.terms.map((t) => (
-                      <option key={t.id} value={`term:${t.id}`}>
+                      <option key={t.id} value={`term:${t.id}`} disabled={Boolean(t.isClosed)}>
                         {sess.name} · {t.name}
                         {t.isCurrent ? " (current)" : ""}
+                        {t.isClosed ? " (Closed)" : ""}
                       </option>
                     ))}
                   </optgroup>

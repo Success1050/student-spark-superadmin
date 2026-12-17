@@ -26,6 +26,7 @@ import { PortalPageHeader } from "@/components/ui/PortalPageHeader";
 import { UserAvatar } from "@/components/ui/Avatars";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { DataTableSkeleton, EmptyState } from "@/components/ui/DataState";
+import { ClosedTermBanner } from "@/components/ui/ClosedTermBanner";
 
 export type LiveRankingScope =
   | "CLASS"
@@ -773,6 +774,7 @@ export function LiveRankingsWebBoard({
                   <option key={t.id} value={t.id}>
                     {t.name} · {t.sessionName}
                     {t.isCurrent ? " (Current)" : ""}
+                    {t.isClosed ? " (Closed)" : ""}
                   </option>
                 ))}
               </select>
@@ -853,6 +855,18 @@ export function LiveRankingsWebBoard({
           </div>
         }
       />
+
+      {!isCgpaMode &&
+        Boolean(
+          data?.term?.isClosed ||
+            termsList.find((t: { id: string }) => t.id === (selectedTermId || data?.term?.id))?.isClosed,
+        ) && (
+          <ClosedTermBanner
+            termName={data?.term?.name}
+            sessionName={data?.term?.sessionName}
+            isAdmin={role === "SCHOOL_ADMIN"}
+          />
+        )}
 
       {/* Live Flash Update Banner (SofaScore ticker) */}
       {liveFlash && (

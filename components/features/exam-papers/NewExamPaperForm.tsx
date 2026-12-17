@@ -13,6 +13,7 @@ import {
   type GenerateExamPaperBody,
 } from "@/lib/api/teacher-portal.api";
 import { extractWebApiError } from "@/lib/api/web-client";
+import { ClosedTermBanner } from "@/components/ui/ClosedTermBanner";
 
 const MAX_OBJECTIVES = 100;
 const MAX_THEORY = 30;
@@ -57,15 +58,27 @@ export function NewExamPaperForm({
   const classes = options.classes;
   const sessions = options.sessions;
 
-  const currentSession = sessions.find((s) => s.isCurrent) || sessions[0];
-  const currentTerm = currentSession?.terms.find((t) => t.isCurrent) || currentSession?.terms[0];
+  // Never default to a closed term: current term if open, else the first open one.
+  const openTerms = sessions.flatMap((s) => s.terms.filter((t) => !t.isClosed).map((t) => ({ ...t, sessionId: s.id })));
+  const currentSession = sessions.find((s) => s.isCurrent && !s.isClosed) || sessions.find((s) => !s.isClosed);
+  const currentTerm =
+    openTerms.find((t) => t.isCurrent) ||
+    openTerms.find((t) => t.sessionId === currentSession?.id) ||
+    openTerms[0];
+  const noOpenTerm =
+    Boolean(options.allTermsClosed) ||
+    (sessions.length > 0 && !currentTerm && !sessions.some((s) => s.terms.length === 0 && !s.isClosed));
 
   const [classId, setClassId] = useState(classes.length === 1 ? classes[0].id : "");
   const [subjectId, setSubjectId] = useState(
     classes.length === 1 && classes[0].subjects.length === 1 ? classes[0].subjects[0].id : "",
   );
   const [periodKey, setPeriodKey] = useState(
-    currentTerm ? `term:${currentTerm.id}` : currentSession ? `session:${currentSession.id}` : "",
+    currentTerm
+      ? `term:${currentTerm.id}`
+      : currentSession && currentSession.terms.length === 0
+        ? `session:${currentSession.id}`
+        : "",
   );
   const [title, setTitle] = useState("");
   const [titleTouched, setTitleTouched] = useState(false);
@@ -178,6 +191,8 @@ export function NewExamPaperForm({
   };
 
   const handleGenerate = async () => {
+    if (noOpenTerm) return void toast.error("No open term. Ask your school admin to open the next term.");
+    if (sessions.length > 0 && !periodKey) return void toast.error("Choose an open session and term.");
     if (!classId) return void toast.error("Choose the class first.");
     if (!subjectId) return void toast.error("Choose the subject.");
     if (!effectiveTitle.trim()) return void toast.error("Give the paper a title.");
@@ -253,6 +268,10 @@ export function NewExamPaperForm({
         </div>
       ) : null}
 
+      {noOpenTerm ? (
+        <ClosedTermBanner message="No open term — ask your school admin to open the next term." />
+      ) : null}
+
       {/* 1. Class and subject */}
       <div className={cardClass}>
         <p className="text-sm font-extrabold text-slate-900 dark:text-white">1. Class and subject</p>
@@ -288,13 +307,20 @@ export function NewExamPaperForm({
             <div className="sm:col-span-2">
               <label className={labelClass}>Session and term</label>
               <select value={periodKey} onChange={(e) => setPeriodKey(e.target.value)} className={inputClass}>
+                {!periodKey ? <option value="">No open term</option> : null}
                 {sessions.map((sess) => (
-                  <optgroup key={sess.id} label={sess.name}>
-                    {sess.terms.length === 0 ? <option value={`session:${sess.id}`}>{sess.name}</option> : null}
+                  <optgroup key={sess.id} label={`${sess.name}${sess.isClosed ? " (Closed)" : ""}`}>
+                    {sess.terms.length === 0 ? (
+                      <option value={`session:${sess.id}`} disabled={Boolean(sess.isClosed)}>
+                        {sess.name}
+                        {sess.isClosed ? " (Closed)" : ""}
+                      </option>
+                    ) : null}
                     {sess.terms.map((t) => (
-                      <option key={t.id} value={`term:${t.id}`}>
+                      <option key={t.id} value={`term:${t.id}`} disabled={Boolean(t.isClosed)}>
                         {sess.name} · {t.name}
                         {t.isCurrent ? " (current)" : ""}
+                        {t.isClosed ? " (Closed)" : ""}
                       </option>
                     ))}
                   </optgroup>
@@ -578,7 +604,8 @@ export function NewExamPaperForm({
         <button
           type="button"
           onClick={() => void handleGenerate()}
-          disabled={generating}
+          disabled={generating || noOpenTerm}
+          title={noOpenTerm ? "No open term — ask your school admin to open the next term" : undefined}
           className="inline-flex items-center gap-1.5 rounded-xl bg-violet-600 hover:bg-violet-500 px-5 py-2.5 text-[13px] font-bold text-white disabled:opacity-60"
         >
           {generating ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}

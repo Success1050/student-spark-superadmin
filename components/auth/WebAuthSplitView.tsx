@@ -22,13 +22,14 @@ import {
   UserCheck,
   Users,
 } from "lucide-react";
-import { webAuthApi } from "@/lib/api/web-auth.api";
+import { webAuthApi, WebSessionResponse } from "@/lib/api/web-auth.api";
+import { ParentJoinWithCodeForm } from "@/components/auth/ParentJoinWithCodeForm";
 import { extractWebApiError, WEB_API_BASE_URL } from "@/lib/api/web-client";
 import { getRoleHomeRoute } from "@/lib/auth/role-routing";
 import { useWebAuthStore } from "@/store/web-auth.store";
 
 type LoginMode = "PERSONAL" | "INSTITUTION" | "PARENT";
-type AuthView = "SIGNIN" | "SIGNUP";
+type AuthView = "SIGNIN" | "SIGNUP" | "PARENT_JOIN";
 
 function GoogleGIcon() {
   return (
@@ -66,7 +67,7 @@ function WebAuthSplitContent({ initialView = "SIGNIN" }: { initialView?: AuthVie
   const updateUser = useWebAuthStore((s) => s.updateUser);
 
   const [authView, setAuthView] = useState<AuthView>(
-    viewParam === "SIGNUP" ? "SIGNUP" : initialView,
+    viewParam === "SIGNUP" ? "SIGNUP" : viewParam === "PARENT_JOIN" ? "PARENT_JOIN" : initialView,
   );
   const [mode, setMode] = useState<LoginMode>(
     initialMode === "INSTITUTION"
@@ -221,13 +222,17 @@ function WebAuthSplitContent({ initialView = "SIGNIN" }: { initialView?: AuthVie
     if (mode === "INSTITUTION") {
       if (!identifier.trim() || !instPassword) {
         setErrorBanner(
-          "Enter your Matric / Admission No / Staff Email and password.",
+          "Enter your email, login ID or phone number and password.",
         );
         return;
       }
     } else {
       if (!email.trim() || !password) {
-        setErrorBanner("Enter your email or Parent ID and password.");
+        setErrorBanner(
+          mode === "PARENT"
+            ? "Enter your email, login ID or phone number and password."
+            : "Enter your email and password.",
+        );
         return;
       }
     }
@@ -269,6 +274,31 @@ function WebAuthSplitContent({ initialView = "SIGNIN" }: { initialView?: AuthVie
     } finally {
       setLoading(false);
     }
+  };
+
+  // Parent joined with phone + code: finish sign-in exactly like a normal login.
+  const handleParentJoined = (res: WebSessionResponse, phone: string) => {
+    if (res.requiresOtp) {
+      setOtpTicket(res.tempTicket || "");
+      setMaskedEmail(res.maskedEmail || phone);
+      setOtpCode("");
+      setResendCooldown(60);
+      setOtpModalOpen(true);
+      return;
+    }
+    if (res.session?.access_token && (res.user || res.session.user)) {
+      finishAuthenticatedSession(
+        res.session.access_token,
+        res.session.refresh_token,
+        res.user || res.session.user,
+        res.mustChangePassword,
+      );
+      return;
+    }
+    // No session returned: drop them on the parent sign-in with their phone filled in.
+    setMode("PARENT");
+    setEmail(phone);
+    setAuthView("SIGNIN");
   };
 
   const handleSubmitSignup = async (e: React.FormEvent) => {
@@ -451,7 +481,7 @@ function WebAuthSplitContent({ initialView = "SIGNIN" }: { initialView?: AuthVie
             {[
               { label: "Personal / Independent", desc: "Email & Google sign-in with AI Study Studio & Exam Tracks" },
               { label: "Institution Member", desc: "School Code + Matric / Admission No / Staff Email" },
-              { label: "Parent / Guardian", desc: "Parent email or PAR-2026 ID to follow every child" },
+              { label: "Parent / Guardian", desc: "Phone number + the parent code on your child's slip" },
             ].map((item) => (
               <div
                 key={item.label}
@@ -491,7 +521,15 @@ function WebAuthSplitContent({ initialView = "SIGNIN" }: { initialView?: AuthVie
           </div>
 
           <div className="rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/90 p-6 sm:p-8 shadow-xl">
-            {authView === "SIGNIN" ? (
+            {authView === "PARENT_JOIN" ? (
+              <ParentJoinWithCodeForm
+                onJoined={handleParentJoined}
+                onBack={() => {
+                  setMode("PARENT");
+                  switchAuthView("SIGNIN");
+                }}
+              />
+            ) : authView === "SIGNIN" ? (
               <>
                 <h2 className="text-2xl font-extrabold text-slate-900 dark:text-white">
                   Sign In to StudentSpark
@@ -576,7 +614,7 @@ function WebAuthSplitContent({ initialView = "SIGNIN" }: { initialView?: AuthVie
 
                       <div>
                         <label className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                          Login ID or Email
+                          Email, login ID or phone number
                         </label>
                         <input
                           required
@@ -626,7 +664,7 @@ function WebAuthSplitContent({ initialView = "SIGNIN" }: { initialView?: AuthVie
                     <>
                       <div>
                         <label className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                          {mode === "PARENT" ? "Email or Parent ID" : "Email Address"}
+                          {mode === "PARENT" ? "Email, login ID or phone number" : "Email Address"}
                         </label>
                         <div className="relative">
                           <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
@@ -637,7 +675,7 @@ function WebAuthSplitContent({ initialView = "SIGNIN" }: { initialView?: AuthVie
                             onChange={(e) => setEmail(e.target.value)}
                             placeholder={
                               mode === "PARENT"
-                                ? "parent@email.com or PAR-2026-..."
+                                ? "0803 123 4567, parent@email.com or PAR-2026-..."
                                 : "you@example.com"
                             }
                             className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 py-2.5 pl-10 pr-4 text-sm focus:border-indigo-500 focus:outline-none"
@@ -688,6 +726,24 @@ function WebAuthSplitContent({ initialView = "SIGNIN" }: { initialView?: AuthVie
                     <ArrowRight className="h-4 w-4" />
                   </button>
                 </form>
+
+                {mode === "PARENT" && (
+                  <button
+                    type="button"
+                    onClick={() => switchAuthView("PARENT_JOIN")}
+                    className="mt-4 flex w-full items-center justify-between gap-2 rounded-xl border border-emerald-300 dark:border-emerald-700/60 bg-emerald-50 dark:bg-emerald-950/30 px-4 py-3 text-left text-xs cursor-pointer hover:bg-emerald-100 dark:hover:bg-emerald-950/50"
+                  >
+                    <span>
+                      <span className="block font-bold text-emerald-800 dark:text-emerald-200">
+                        New parent? Join with a code
+                      </span>
+                      <span className="text-emerald-700 dark:text-emerald-300">
+                        Use your phone number and the parent code on your child&rsquo;s slip.
+                      </span>
+                    </span>
+                    <ArrowRight className="h-4 w-4 shrink-0 text-emerald-700 dark:text-emerald-300" />
+                  </button>
+                )}
 
                 {mode === "PERSONAL" && (
                   <div className="mt-4 space-y-3">
@@ -774,6 +830,24 @@ function WebAuthSplitContent({ initialView = "SIGNIN" }: { initialView?: AuthVie
                     <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
                     <span>{errorBanner}</span>
                   </div>
+                )}
+
+                {signupRole === "PARENT" && (
+                  <button
+                    type="button"
+                    onClick={() => switchAuthView("PARENT_JOIN")}
+                    className="mt-4 flex w-full items-center justify-between gap-2 rounded-xl border border-emerald-300 dark:border-emerald-700/60 bg-emerald-50 dark:bg-emerald-950/30 px-4 py-3 text-left text-xs cursor-pointer hover:bg-emerald-100 dark:hover:bg-emerald-950/50"
+                  >
+                    <span>
+                      <span className="block font-bold text-emerald-800 dark:text-emerald-200">
+                        I&rsquo;m a parent — join with a code
+                      </span>
+                      <span className="text-emerald-700 dark:text-emerald-300">
+                        Got a parent code on your child&rsquo;s login slip? Use your phone number, no email needed.
+                      </span>
+                    </span>
+                    <ArrowRight className="h-4 w-4 shrink-0 text-emerald-700 dark:text-emerald-300" />
+                  </button>
                 )}
 
                 {/* Continue with Google (Independent accounts only) */}

@@ -146,6 +146,9 @@ export const schoolFinanceApi = {
 
 export const parentPortalApi = {
   dashboard: () => webApiClient.getRaw<any>("/portals/parent/dashboard"),
+  /** Link another child using the parent code printed on the child's login slip. */
+  linkChildByCode: (code: string) =>
+    webApiClient.post<any>("/parent/link-child-by-code", { code }),
   linkChild: (body: { schoolCode: string; matricOrAdmissionNo: string }) =>
     webApiClient.post<any>("/portals/parent/link-child", body),
   childReport: (studentId: string, termId?: string) =>

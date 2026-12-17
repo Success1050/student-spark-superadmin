@@ -25,6 +25,7 @@ import { ReportCardPreviewModal } from "@/components/grading/ReportCardPreviewMo
 import type { StudentReportCardPayload } from "@/lib/utils/report-card-html";
 import { StudentFeesWorkspace } from "@/components/finance/StudentFeesWorkspace";
 import { ModalDialog } from "@/components/ui/ModalDialog";
+import { ClosedTermBanner } from "@/components/ui/ClosedTermBanner";
 
 function CampusHubContent() {
   const searchParams = useSearchParams();
@@ -367,6 +368,9 @@ function CampusHubContent() {
 
         return (
         <div className="rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 sm:p-6 shadow-xs space-y-4">
+          {grades?.term?.isClosed ? (
+            <ClosedTermBanner termName={grades.term.name} sessionName={grades.term.sessionName} />
+          ) : null}
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="text-lg font-extrabold">Published Term Results</h2>

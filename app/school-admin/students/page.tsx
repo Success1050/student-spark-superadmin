@@ -8,10 +8,12 @@ import {
   AlertTriangle,
   ArrowRight,
   CheckCircle2,
+  Download,
   KeyRound,
   Layers,
   Pencil,
   Plus,
+  Printer,
   Search,
   Upload,
   Users,
@@ -31,6 +33,11 @@ import {
   useSchoolSeatUsage,
 } from "@/components/school-admin/SeatUsageBanner";
 import {
+  BulkImportInlineBanner,
+  bulkImportJobsQueryKey,
+  openBulkImportJob,
+} from "@/components/school-admin/BulkImportJobsTracker";
+import {
   EnrollStudentModal,
   StudentModalTerminology,
 } from "@/components/school-admin/EnrollStudentModal";
@@ -44,6 +51,15 @@ import {
   STAGE_METADATA,
 } from "@/lib/utils/class-categorization";
 import { STATIC_STALE_MS } from "@/lib/constants/query";
+import { realEmail } from "@/lib/utils/display-email";
+import { LoginSlip, normalizeLoginSlip, printLoginSlips } from "@/lib/utils/login-slips";
+import {
+  downloadStudentSample,
+  isSpreadsheetFile,
+  mapStudentSheet,
+  readSheetRows,
+} from "@/lib/utils/roster-import";
+import { ImportRowError, LoginSlipsPanel } from "@/components/school-admin/LoginSlipsPanel";
 
 export default function SchoolAdminStudentsPage() {
   const queryClient = useQueryClient();
@@ -77,6 +93,12 @@ export default function SchoolAdminStudentsPage() {
   // Bulk import preview state
   const [importPreview, setImportPreview] = useState<any[]>([]);
   const [importing, setImporting] = useState(false);
+  const [importResult, setImportResult] = useState<{
+    created: number;
+    slips: LoginSlip[];
+    errors: ImportRowError[];
+  } | null>(null);
+  const [printingClass, setPrintingClass] = useState(false);
 
   const { data: dashboard } = useQuery({
     queryKey: ["web", "school-admin", "dashboard", schoolId],
@@ -128,6 +150,7 @@ export default function SchoolAdminStudentsPage() {
   ].includes(institutionType);
   const schoolCode =
     dashboard?.school?.schoolCode || user?.schoolCode || undefined;
+  const schoolName: string | undefined = dashboard?.school?.name || undefined;
 
   const classes = useMemo(() => hierarchy?.allClasses || [], [hierarchy]);
   const depts = useMemo(
@@ -165,6 +188,8 @@ export default function SchoolAdminStudentsPage() {
       matricOrAdmissionNo: st.matricOrAdmissionNo,
       email: st.user?.email,
       level: st.schoolClass?.name || st.level,
+      parentLinkCode: st.parentLinkCode ?? null,
+      schoolName,
       initialPassword: "",
       avatarUrl: st.user?.avatarUrl || null,
     });
@@ -179,6 +204,7 @@ export default function SchoolAdminStudentsPage() {
         ...nextSlip,
         schoolCode: nextSlip.schoolCode || prev?.schoolCode || schoolCode,
         email: nextSlip.email || prev?.email,
+        parentLinkCode: nextSlip.parentLinkCode ?? prev?.parentLinkCode,
         avatarUrl: prev?.avatarUrl,
         userId,
       }));
@@ -192,6 +218,33 @@ export default function SchoolAdminStudentsPage() {
     const file = e.target.files?.[0];
     e.target.value = "";
     if (!file || !schoolId) return;
+    // Sheets with a header row are mapped here so guardian columns come through;
+    // PDFs and headerless sheets go to the server's smart parser.
+    if (isSpreadsheetFile(file)) {
+      void (async () => {
+        try {
+          const mapped = mapStudentSheet(await readSheetRows(file));
+          if (mapped) {
+            if (!mapped.length) {
+              toast.error("No student rows found in this file.");
+              return;
+            }
+            setImportResult(null);
+            setImportPreview(mapped);
+            toast.success(`Read ${mapped.length} students from ${file.name}`);
+          } else {
+            parseOnServer(file);
+          }
+        } catch {
+          parseOnServer(file);
+        }
+      })();
+      return;
+    }
+    parseOnServer(file);
+  };
+
+  const parseOnServer = (file: File) => {
     const reader = new FileReader();
     reader.onload = async () => {
       const raw = String(reader.result || "");
@@ -248,9 +301,37 @@ export default function SchoolAdminStudentsPage() {
     setImporting(true);
     try {
       const res = await schoolAdminPortalApi.bulkImportStudents(schoolId, importPreview);
-      toast.success(
-        res.message || `Imported ${res.importedCount ?? importPreview.length} students!`,
+      if (res?.queued && res?.jobId) {
+        const submittedCount = importPreview.length;
+        setImportPreview([]);
+        await queryClient.invalidateQueries({ queryKey: bulkImportJobsQueryKey(schoolId) });
+        toast.info(
+          `Importing ${submittedCount} student${submittedCount === 1 ? "" : "s"} in the background — you can continue working.`,
+          {
+            duration: 8000,
+            action: {
+              label: "View progress",
+              onClick: () => openBulkImportJob(res.jobId),
+            },
+          },
+        );
+        return;
+      }
+      const rawSlips: any[] = res?.slips || res?.credentialSlips || [];
+      const slips = rawSlips.map((sl) =>
+        normalizeLoginSlip(sl, { kind: "student", schoolCode, schoolName }),
       );
+      const errors: ImportRowError[] = (res?.errors || []).map((er: any) => ({
+        ...er,
+        fullName: er.fullName || importPreview[(er.row ?? 0) - 1]?.fullName,
+      }));
+      const created = res?.created ?? res?.createdCount ?? res?.importedCount ?? slips.length;
+      if (errors.length) {
+        toast.warning(`Imported ${created} students. ${errors.length} row(s) need fixing.`);
+      } else {
+        toast.success(res?.message || `Imported ${created} students!`);
+      }
+      setImportResult({ created, slips, errors });
       setImportPreview([]);
       await Promise.all([
         refetch(),
@@ -260,6 +341,39 @@ export default function SchoolAdminStudentsPage() {
       toast.error(extractWebApiError(err));
     } finally {
       setImporting(false);
+    }
+  };
+
+  const selectedClassName = classes.find((c: any) => c.id === classFilter)?.name || "";
+
+  const handlePrintClassSlips = async () => {
+    if (!classFilter || !schoolId || printingClass) return;
+    setPrintingClass(true);
+    try {
+      const res = await schoolAdminPortalApi.students(schoolId, { classId: classFilter, limit: 300 });
+      const list: any[] = res?.students || [];
+      if (!list.length) {
+        toast.error("No students in this class yet.");
+        return;
+      }
+      const slips = list.map((st) =>
+        normalizeLoginSlip(
+          {
+            fullName: st.user?.fullName,
+            loginId: st.user?.loginId || st.matricOrAdmissionNo,
+            parentLinkCode: st.parentLinkCode,
+            className: st.schoolClass?.name || st.level,
+          },
+          { kind: "student", schoolCode, schoolName },
+        ),
+      );
+      if (!printLoginSlips(slips, { mode: "class", title: `${selectedClassName} login slips` })) {
+        toast.error("Please allow popups to print the slips.");
+      }
+    } catch (err) {
+      toast.error(extractWebApiError(err));
+    } finally {
+      setPrintingClass(false);
     }
   };
 
@@ -290,6 +404,28 @@ export default function SchoolAdminStudentsPage() {
         title="Students & Bulk Import"
         subtitle={`Manage enrolled scholars (${students.length} shown), inspect login credentials, or batch import CSV / Excel sheets.`}
         actions={
+          <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={downloadStudentSample}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2 text-xs font-bold hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+            title="Download a sample CSV to fill in and import"
+          >
+            <Download className="h-4 w-4" />
+            Download sample
+          </button>
+          {classFilter && (
+            <button
+              type="button"
+              disabled={printingClass}
+              onClick={handlePrintClassSlips}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2 text-xs font-bold hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer disabled:opacity-60"
+              title="Login ID + parent code for every student in this class. Passwords can't be reprinted."
+            >
+              <Printer className="h-4 w-4" />
+              {printingClass ? "Preparing..." : `Print ${selectedClassName || "class"} slips`}
+            </button>
+          )}
           <button
             type="button"
             onClick={() => {
@@ -309,10 +445,13 @@ export default function SchoolAdminStudentsPage() {
             <Plus className="h-4 w-4" />
             {studentSeatsFull ? "Seat Limit Reached" : "Enroll Student"}
           </button>
+          </div>
         }
       />
 
       <SeatUsageBanner schoolId={schoolId} kind="students" />
+
+      <BulkImportInlineBanner schoolId={schoolId} kind="STUDENTS" />
 
       {/* Search, Class Filter & Bulk File Import Bar */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
@@ -358,7 +497,7 @@ export default function SchoolAdminStudentsPage() {
                 Bulk CSV / Excel / PDF Import
               </p>
               <p className="truncate text-[11px] text-slate-500">
-                Upload .csv, .xlsx or .pdf student sheet
+                Upload .csv, .xlsx or .pdf. Emails are optional.
               </p>
             </div>
           </div>
@@ -498,15 +637,25 @@ export default function SchoolAdminStudentsPage() {
                   <th className="p-2.5">ID / Matric</th>
                   <th className="p-2.5">Class</th>
                   <th className="p-2.5">Email</th>
+                  <th className="p-2.5">Guardian</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                 {importPreview.slice(0, 15).map((r: any, i: number) => (
                   <tr key={i}>
                     <td className="p-2.5 font-semibold">{r.fullName}</td>
-                    <td className="p-2.5 font-mono">{r.matricOrAdmissionNo || "Auto"}</td>
+                    <td className="p-2.5 font-mono">
+                      {r.matricOrAdmissionNo || (
+                        <span className="font-sans font-bold text-rose-600">Missing</span>
+                      )}
+                    </td>
                     <td className="p-2.5">{r.className || r.level || "—"}</td>
-                    <td className="p-2.5 text-slate-500">{r.email || "—"}</td>
+                    <td className="p-2.5 text-slate-500">{r.email || "No email"}</td>
+                    <td className="p-2.5 text-slate-500">
+                      {r.guardianName || r.guardianPhone
+                        ? [r.guardianName, r.guardianPhone].filter(Boolean).join(" · ")
+                        : "—"}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -514,6 +663,25 @@ export default function SchoolAdminStudentsPage() {
           </div>
         </div>
       )}
+
+      {/* Bulk import results: created count, per-row errors, printable slips */}
+      <ModalDialog
+        open={Boolean(importResult)}
+        onClose={() => setImportResult(null)}
+        title="Bulk import results"
+        subtitle="Print the login slips now. Temporary passwords can't be shown again."
+        maxWidthClass="max-w-3xl"
+      >
+        {importResult && (
+          <LoginSlipsPanel
+            slips={importResult.slips}
+            errors={importResult.errors}
+            createdCount={importResult.created}
+            fileBase="student-login-slips"
+            title="Student login slips"
+          />
+        )}
+      </ModalDialog>
 
       {/* Credential Slip Modal (with View Credentials + Reset inside) */}
       <StudentCredentialSlipModal
@@ -678,7 +846,7 @@ export default function SchoolAdminStudentsPage() {
                             ) : null}
                           </p>
                           <p className="text-[11px] text-slate-400 truncate">
-                            {st.user?.email || st.user?.loginId}
+                            {realEmail(st.user?.email) || st.user?.loginId || "No email"}
                           </p>
                         </div>
                       </div>

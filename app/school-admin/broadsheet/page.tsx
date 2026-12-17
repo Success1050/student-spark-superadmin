@@ -25,6 +25,7 @@ import { StatusBadge } from "@/components/ui/StatusBadge";
 import { ModalDialog } from "@/components/ui/ModalDialog";
 import { DataTableSkeleton, EmptyState } from "@/components/ui/DataState";
 import { ReportCardPreviewModal } from "@/components/grading/ReportCardPreviewModal";
+import { ClosedTermBanner } from "@/components/ui/ClosedTermBanner";
 import { printReportCardHtml } from "@/lib/utils/report-card-html";
 import { broadsheetPeriodLabel, buildBroadsheetHtml } from "@/lib/utils/broadsheet-html";
 import { STATIC_STALE_MS } from "@/lib/constants/query";
@@ -153,6 +154,11 @@ export default function SchoolAdminBroadsheetPage() {
 
   const sessionName: string = sheet?.term?.sessionName || "";
   const termName: string = sheet?.term?.name || "";
+  // Closed term: results stay viewable/exportable, but remarks and publishing are locked.
+  const termClosed = Boolean(
+    sheet?.term?.isClosed ||
+      allTerms.find((t: { id: string; isClosed?: boolean }) => t.id === (selectedTermId || sheet?.term?.id))?.isClosed,
+  );
   const periodLabel = broadsheetPeriodLabel(sessionName, termName);
   const fileBase = [sheet?.schoolClass?.name || "class", sessionName.replace(/\//g, "-"), termName]
     .filter(Boolean)
@@ -221,7 +227,7 @@ export default function SchoolAdminBroadsheetPage() {
             <button
               type="button"
               onClick={handleDraftAllRemarks}
-              disabled={draftingAll || !activeClassId}
+              disabled={draftingAll || !activeClassId || termClosed}
               className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 dark:border-indigo-700 bg-indigo-50/70 hover:bg-indigo-100/80 active:scale-[0.98] dark:bg-indigo-950/30 dark:hover:bg-indigo-950/60 px-3.5 py-2 text-xs font-bold text-indigo-700 dark:text-indigo-300 transition cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
             >
               {draftingAll ? (
@@ -251,7 +257,7 @@ export default function SchoolAdminBroadsheetPage() {
             <button
               type="button"
               onClick={() => handlePublishToggle(!isPublished)}
-              disabled={publishing || !activeClassId}
+              disabled={publishing || !activeClassId || termClosed}
               className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold text-white transition active:scale-[0.98] cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
                 isPublished ? "bg-amber-600 hover:bg-amber-700" : "bg-emerald-600 hover:bg-emerald-700"
               }`}
@@ -289,11 +295,16 @@ export default function SchoolAdminBroadsheetPage() {
           >
             <option value="">Active Term ({sheet?.term?.name || "Current"})</option>
             {allTerms.map((t: any) => (
-              <option key={t.id} value={t.id}>{t.sessionName} · {t.name}</option>
+              <option key={t.id} value={t.id}>
+                {t.sessionName} · {t.name}
+                {t.isClosed ? " (Closed)" : ""}
+              </option>
             ))}
           </select>
         </div>
       </PortalPageHeader>
+
+      {termClosed && <ClosedTermBanner termName={termName} sessionName={sessionName} isAdmin />}
 
       <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
         <KpiCard title="Students" value={stats.totalStudents ?? students.length} icon={Users} accent="indigo" />
@@ -390,7 +401,7 @@ export default function SchoolAdminBroadsheetPage() {
                           }}
                           className="rounded-lg border border-slate-200 dark:border-slate-700 px-2 py-1 text-[11px] font-bold cursor-pointer"
                         >
-                          Remarks
+                          {termClosed ? "View Remarks" : "Remarks"}
                         </button>
                         <button
                           type="button"
@@ -430,6 +441,7 @@ export default function SchoolAdminBroadsheetPage() {
       {/* Remarks Editor Modal */}
       <ModalDialog open={Boolean(remarkStudent)} onClose={() => setRemarkStudent(null)} title={`Remarks · ${remarkStudent?.fullName || ""}`}>
         <div className="space-y-3 text-xs">
+          {termClosed && <ClosedTermBanner termName={termName} sessionName={sessionName} isAdmin />}
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-1.5">
               {(["ENCOURAGING", "CONSTRUCTIVE", "FORMAL"] as const).map((tone) => (
@@ -449,9 +461,9 @@ export default function SchoolAdminBroadsheetPage() {
             </div>
             <button
               type="button"
-              disabled={draftingSingle}
+              disabled={draftingSingle || termClosed}
               onClick={async () => {
-                if (!remarkStudent || draftingSingle) return;
+                if (!remarkStudent || draftingSingle || termClosed) return;
                 setDraftingSingle(true);
                 try {
                   const res = await schoolAdminPortalApi.draftStudentRemarks(activeClassId, remarkStudent.studentId, {
@@ -479,17 +491,17 @@ export default function SchoolAdminBroadsheetPage() {
           </div>
           <div>
             <label className="font-bold">Form Teacher Remark</label>
-            <textarea rows={3} value={teacherRemark} onChange={(e) => setTeacherRemark(e.target.value)} className="mt-1 w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 p-3" />
+            <textarea rows={3} readOnly={termClosed} value={teacherRemark} onChange={(e) => setTeacherRemark(e.target.value)} className="mt-1 w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 p-3" />
           </div>
           <div>
             <label className="font-bold">Principal / Dean Remark</label>
-            <textarea rows={3} value={principalRemark} onChange={(e) => setPrincipalRemark(e.target.value)} className="mt-1 w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 p-3" />
+            <textarea rows={3} readOnly={termClosed} value={principalRemark} onChange={(e) => setPrincipalRemark(e.target.value)} className="mt-1 w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 p-3" />
           </div>
           <button
             type="button"
-            disabled={savingRemarks}
+            disabled={savingRemarks || termClosed}
             onClick={async () => {
-              if (!remarkStudent || savingRemarks) return;
+              if (!remarkStudent || savingRemarks || termClosed) return;
               setSavingRemarks(true);
               try {
                 await schoolAdminPortalApi.updateStudentRemarks(activeClassId, remarkStudent.studentId, {

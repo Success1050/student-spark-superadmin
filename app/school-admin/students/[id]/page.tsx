@@ -11,10 +11,12 @@ import {
   Calendar,
   CheckCircle2,
   ClipboardCheck,
+  Copy,
   FileText,
   KeyRound,
   Loader2,
   Pencil,
+  RefreshCw,
   ShieldCheck,
   UserCheck,
   Wallet,
@@ -28,12 +30,16 @@ import { UserAvatar } from "@/components/ui/Avatars";
 import { DataTableSkeleton } from "@/components/ui/DataState";
 import { ImageEditControls } from "@/components/ui/ImagePickerField";
 import { ReportCardPreviewModal } from "@/components/grading/ReportCardPreviewModal";
+import { ClosedTermBanner } from "@/components/ui/ClosedTermBanner";
 import {
   StudentCredentialSlipData,
   StudentCredentialSlipModal,
 } from "@/components/school-admin/StudentCredentialSlipModal";
 import { EnrollStudentModal } from "@/components/school-admin/EnrollStudentModal";
 import { STATIC_STALE_MS } from "@/lib/constants/query";
+import { displayEmail } from "@/lib/utils/display-email";
+import { formatParentCode, PARENT_CODE_HELP } from "@/lib/utils/login-slips";
+import { confirmDialog } from "@/lib/utils/confirm";
 
 type DossierTab = "OVERVIEW" | "SUBJECTS" | "ATTENDANCE" | "TRAITS" | "FEES";
 
@@ -83,6 +89,8 @@ export default function SchoolAdminStudentDetailPage() {
   const [loadingPdf, setLoadingPdf] = useState(false);
   const [slip, setSlip] = useState<StudentCredentialSlipData | null>(null);
   const [editOpen, setEditOpen] = useState(false);
+  const [regeneratedCode, setRegeneratedCode] = useState<string | null>(null);
+  const [regenerating, setRegenerating] = useState(false);
 
   const { data: dashboard } = useQuery({
     queryKey: ["web", "school-admin", "dashboard", schoolId],
@@ -166,6 +174,8 @@ export default function SchoolAdminStudentDetailPage() {
   const schoolCode = dashboard?.school?.schoolCode || user?.schoolCode || undefined;
   const isTertiary = Boolean(record?.school?.isTertiary);
   const termsList: any[] = record?.terms || [];
+  const viewedTerm: { name?: string; session?: string; sessionName?: string; isClosed?: boolean } | null =
+    termsList.find((t: { id: string }) => t.id === (selectedTermId || record?.term?.id)) || record?.term || null;
 
   const handleOpenReportCard = async () => {
     const clsId =
@@ -191,6 +201,31 @@ export default function SchoolAdminStudentDetailPage() {
     }
   };
 
+  const parentLinkCode: string | null =
+    regeneratedCode || record?.student?.parentLinkCode || directoryStudent?.parentLinkCode || null;
+
+  const handleRegenerateParentCode = async () => {
+    if (!schoolId || !id || regenerating) return;
+    const ok = await confirmDialog({
+      title: "Regenerate parent code?",
+      message:
+        "The old code stops working for new sign-ups. Parents already linked stay linked. Give the new code to the parent.",
+      confirmLabel: "Regenerate",
+    });
+    if (!ok) return;
+    setRegenerating(true);
+    try {
+      const res = await schoolAdminPortalApi.regenerateParentCode(schoolId, id);
+      setRegeneratedCode(res?.parentLinkCode || null);
+      toast.success("New parent code generated.");
+      void refetchStudents();
+    } catch (err) {
+      toast.error(extractWebApiError(err));
+    } finally {
+      setRegenerating(false);
+    }
+  };
+
   const handleResetPasswordFromSlip = async (uid: string) => {
     try {
       const res = await schoolAdminPortalApi.resetMemberPassword(schoolId, uid);
@@ -200,6 +235,7 @@ export default function SchoolAdminStudentDetailPage() {
         ...nextSlip,
         schoolCode: nextSlip.schoolCode || prev?.schoolCode || schoolCode,
         email: nextSlip.email || prev?.email,
+        parentLinkCode: nextSlip.parentLinkCode ?? prev?.parentLinkCode,
         avatarUrl: prev?.avatarUrl,
         userId: uid,
       }));
@@ -235,6 +271,8 @@ export default function SchoolAdminStudentDetailPage() {
                     matricOrAdmissionNo: studentMatric,
                     email: record?.student?.email || directoryStudent?.user?.email,
                     level: studentClassName,
+                    parentLinkCode,
+                    schoolName: record?.school?.name || dashboard?.school?.name,
                     initialPassword: "",
                     avatarUrl,
                   })
@@ -318,6 +356,49 @@ export default function SchoolAdminStudentDetailPage() {
         )}
       </div>
 
+      {/* Parent code: parents join with their phone number + this code */}
+      {studentUserId && (
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-emerald-200 dark:border-emerald-800/60 bg-emerald-50/60 dark:bg-emerald-950/20 p-4 text-xs">
+          <div className="min-w-0">
+            <p className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
+              Parent code
+            </p>
+            <p className="mt-0.5 font-mono text-lg font-extrabold tracking-widest text-slate-900 dark:text-white">
+              {formatParentCode(parentLinkCode) || "Not generated yet"}
+            </p>
+            <p className="mt-0.5 text-[11px] text-emerald-800 dark:text-emerald-200">{PARENT_CODE_HELP}</p>
+          </div>
+          <div className="flex shrink-0 gap-2">
+            {parentLinkCode && (
+              <button
+                type="button"
+                onClick={async () => {
+                  await navigator.clipboard.writeText(formatParentCode(parentLinkCode));
+                  toast.success("Parent code copied");
+                }}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-300 dark:border-emerald-700 bg-white dark:bg-slate-900 px-3 py-1.5 font-bold text-emerald-700 dark:text-emerald-300 cursor-pointer"
+              >
+                <Copy className="h-3.5 w-3.5" />
+                Copy
+              </button>
+            )}
+            <button
+              type="button"
+              disabled={regenerating}
+              onClick={handleRegenerateParentCode}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1.5 font-bold text-slate-700 dark:text-slate-200 cursor-pointer disabled:opacity-60"
+            >
+              {regenerating ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <RefreshCw className="h-3.5 w-3.5" />
+              )}
+              {parentLinkCode ? "Regenerate" : "Generate"}
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Term Selector Pills */}
       {termsList.length > 0 && (
         <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -336,7 +417,7 @@ export default function SchoolAdminStudentDetailPage() {
               >
                 {t.name}
                 {t.session ? ` (${t.session})` : ""}
-                {t.isCurrent ? " • Live" : ""}
+                {t.isClosed ? " • Closed" : t.isCurrent ? " • Live" : ""}
               </button>
             );
           })}
@@ -346,6 +427,9 @@ export default function SchoolAdminStudentDetailPage() {
             </span>
           )}
         </div>
+      )}
+      {viewedTerm?.isClosed && (
+        <ClosedTermBanner termName={viewedTerm.name} sessionName={viewedTerm.session || viewedTerm.sessionName} isAdmin />
       )}
 
       {/* 5 Sectioned Tabs (1:1 with mobile StudentRecordModal) */}
@@ -474,7 +558,7 @@ export default function SchoolAdminStudentDetailPage() {
                     ["Class / Cohort", `${record.student.className}${record.student.levelCode ? ` (${record.student.levelCode})` : ""}`],
                     ["Department", record.student.departmentName || "General"],
                     ...(record.student.unitName ? [[isTertiary ? "Faculty / College" : "School Section", record.student.unitName]] : []),
-                    ["Email", record.student.email || "N/A"],
+                    ["Email", displayEmail(record.student.email)],
                     ...(record.student.age != null ? [["Age", `${record.student.age} years`]] : []),
                     ["Enrolled Date", formatDateShort(record.student.enrolledAt)],
                   ].map(([k, v]) => (

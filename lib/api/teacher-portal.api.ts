@@ -34,6 +34,9 @@ export interface ExamPaperListItem {
   subjectName: string;
   sessionName: string | null;
   termName: string | null;
+  /** True when the paper's term is closed; records are then final. */
+  isTermClosed?: boolean;
+  termIsClosed?: boolean;
   difficulty: ExamPaperDifficulty | string;
   objectiveCount: number;
   theoryCount: number;
@@ -61,12 +64,16 @@ export interface ExamPaperSessionOption {
   id: string;
   name: string;
   isCurrent: boolean;
-  terms: Array<{ id: string; name: string; isCurrent: boolean }>;
+  /** True when every term in the session is closed. */
+  isClosed?: boolean;
+  terms: Array<{ id: string; name: string; isCurrent: boolean; isClosed?: boolean }>;
 }
 
 export interface ExamPaperOptions {
   classes: Array<{ id: string; name: string; subjects: Array<{ id: string; name: string; courseCode: string }> }>;
   sessions: ExamPaperSessionOption[];
+  /** True when no open term is left to create work in. */
+  allTermsClosed?: boolean;
 }
 
 export interface GenerateExamPaperBody {
@@ -118,6 +125,12 @@ export const teacherPortalApi = {
   studentDetail: (studentProfileId: string, termId?: string) =>
     webApiClient.get<any>(
       `/teacher/roster/${encodeURIComponent(studentProfileId)}/record${termId ? `?termId=${encodeURIComponent(termId)}` : ""}`,
+    ),
+  /** Form / class teacher only (403 otherwise). Returns `{ credentialSlip }`. */
+  resetStudentPassword: (studentProfileId: string) =>
+    webApiClient.post<any>(
+      `/teacher/students/${encodeURIComponent(studentProfileId)}/reset-password`,
+      {},
     ),
 
   // Attendance

@@ -8,7 +8,8 @@ import { ImageEditControls, ImagePickerField } from "@/components/ui/ImagePicker
 import { UserAvatar } from "@/components/ui/Avatars";
 import { schoolAdminPortalApi } from "@/lib/api/school-admin.api";
 import { extractWebApiError } from "@/lib/api/web-client";
-import { REAL_EMAIL_HINT, validateRealEmail } from "@/lib/utils/email-validation";
+import { validateRealEmail } from "@/lib/utils/email-validation";
+import { realEmail } from "@/lib/utils/display-email";
 
 export interface StudentModalTerminology {
   departmentLabel: string;
@@ -58,7 +59,7 @@ export function EnrollStudentModal({
     if (editingStudent) {
       setFullName(editingStudent.user?.fullName || "");
       setMatricNo(editingStudent.matricOrAdmissionNo || "");
-      setEmail(editingStudent.user?.email || "");
+      setEmail(realEmail(editingStudent.user?.email));
       setStudentAge(
         editingStudent.age !== null && editingStudent.age !== undefined
           ? String(editingStudent.age)
@@ -97,7 +98,8 @@ export function EnrollStudentModal({
       return;
     }
 
-    if (!editingStudent || email.trim()) {
+    // Email is optional: students without one sign in with their admission number + slip password.
+    if (email.trim()) {
       const emailErr = validateRealEmail(email, "Student email");
       if (emailErr) {
         toast.error(emailErr);
@@ -293,17 +295,19 @@ export function EnrollStudentModal({
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div className="sm:col-span-2">
             <label className="font-bold text-slate-700 dark:text-slate-200">
-              3. Student / Login Email *
+              3. Student Email (Optional)
             </label>
             <input
               type="email"
-              required={!editingStudent}
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="e.g. amina.yusuf@gmail.com"
               className="mt-1 w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2"
             />
-            <p className="mt-1 text-[11px] text-slate-500">{REAL_EMAIL_HINT}</p>
+            <p className="mt-1 text-[11px] text-slate-500">
+              No email? Leave it blank. They&rsquo;ll sign in with their admission number and the
+              password on their login slip.
+            </p>
           </div>
           <div>
             <label className="font-bold text-slate-700 dark:text-slate-200">

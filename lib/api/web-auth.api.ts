@@ -56,6 +56,19 @@ export const webAuthApi = {
     role: "STUDENT" | "TEACHER" | "PARENT";
   }) => webApiClient.post<WebSessionResponse>("/auth/register", payload),
 
+  /** Public parent sign-up with the code on the child's slip. 409 = phone already has an account. */
+  parentRegisterWithCode: (payload: {
+    fullName: string;
+    phone: string;
+    password: string;
+    code: string;
+    email?: string;
+  }) =>
+    webApiClient.post<WebSessionResponse>("/auth/parent/register-with-code", {
+      ...payload,
+      deviceId: getWebDeviceId(),
+    }),
+
   firstLoginChangePassword: (newPassword: string) =>
     webApiClient.post<{ message?: string }>(
       "/auth/first-login-change-password",
