@@ -2,6 +2,8 @@
 
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
+import { del as idbDel } from "idb-keyval";
+import { QUERY_CACHE_IDB_KEY } from "@/lib/constants/query";
 
 export type AppUserRole =
   | "STUDENT"
@@ -244,14 +246,17 @@ export const useWebAuthStore = create<WebAuthState>()(
       toggleDarkMode: () => set((state) => ({ darkMode: !state.darkMode })),
       setHydrated: (hydrated) => set({ hydrated }),
 
-      logout: () =>
+      logout: () => {
+        // Drop the persisted React Query cache so the next user never sees this one's data.
+        if (typeof window !== "undefined") void idbDel(QUERY_CACHE_IDB_KEY).catch(() => undefined);
         set({
           accessToken: null,
           refreshToken: null,
           user: null,
           activeSchoolId: null,
           entitlements: null,
-        }),
+        });
+      },
     }),
     {
       name: "studentspark_web_auth",

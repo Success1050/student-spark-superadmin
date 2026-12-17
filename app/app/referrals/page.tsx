@@ -20,6 +20,7 @@ import { extractWebApiError } from "@/lib/api/web-client";
 import { PortalPageHeader } from "@/components/ui/PortalPageHeader";
 import { KpiCard } from "@/components/ui/KpiCard";
 import { StatusBadge } from "@/components/ui/StatusBadge";
+import { STATIC_STALE_MS } from "@/lib/constants/query";
 
 export default function StudentReferralsWalletPage() {
   const user = useWebAuthStore((s) => s.user);
@@ -55,6 +56,7 @@ export default function StudentReferralsWalletPage() {
   const { data: banks = [] } = useQuery({
     queryKey: ["web", "referrals", "banks"],
     queryFn: () => walletAndPlansApi.banks(),
+    staleTime: STATIC_STALE_MS,
   });
 
   useEffect(() => {

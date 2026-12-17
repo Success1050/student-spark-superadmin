@@ -9,6 +9,7 @@ import { schoolAdminPortalApi } from "@/lib/api/school-admin.api";
 import { PortalPageHeader } from "@/components/ui/PortalPageHeader";
 import { ModalDialog } from "@/components/ui/ModalDialog";
 import { DataTableSkeleton, EmptyState, ErrorState, PaginationBar } from "@/components/ui/DataState";
+import { STATIC_STALE_MS } from "@/lib/constants/query";
 
 const PAGE_SIZE = 20;
 
@@ -102,11 +103,13 @@ export default function SchoolAdminLessonNotesPage() {
   const { data: hierarchy } = useQuery({
     queryKey: ["web", "school-admin", "hierarchy", schoolId],
     queryFn: () => schoolAdminPortalApi.hierarchy(schoolId),
+    staleTime: STATIC_STALE_MS,
     enabled: Boolean(schoolId),
   });
   const { data: termsRes } = useQuery({
     queryKey: ["web", "school-admin", "terms", schoolId],
     queryFn: () => schoolAdminPortalApi.terms(schoolId),
+    staleTime: STATIC_STALE_MS,
     enabled: Boolean(schoolId),
   });
   const { data: staffRes } = useQuery({

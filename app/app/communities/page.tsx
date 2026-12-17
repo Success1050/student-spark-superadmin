@@ -274,18 +274,20 @@ function CommunitiesContent() {
   }, [paramTab, paramDmId, paramChannelId, isIndependent]);
 
   const isChannelZone = zone === "MY_CAMPUS" || zone === "CROSS_SCHOOL";
+  // Poll only as a fallback while the /communities socket is down.
+  const [socketConnected, setSocketConnected] = useState(false);
 
   const { data: hub, refetch: refetchHub } = useQuery({
     queryKey: ["web", "communities", "hub"],
     queryFn: () => communitiesApi.hub(),
-    refetchInterval: 20_000,
+    refetchInterval: socketConnected ? false : 20_000,
   });
 
   // Always keep DMs loaded so unread counter & live incoming DM badges work even while on Channels tab
   const { data: dms = [], refetch: refetchDms } = useQuery({
     queryKey: ["web", "communities", "dms"],
     queryFn: () => communitiesApi.listDms(),
-    refetchInterval: 20_000,
+    refetchInterval: socketConnected ? false : 20_000,
   });
 
   const { data: peers = [] } = useQuery({
@@ -315,6 +317,7 @@ function CommunitiesContent() {
     });
 
     socket.on("connect", () => {
+      setSocketConnected(true);
       if (activeChannelRef.current) {
         socket.emit("join:channel", { channelId: activeChannelRef.current });
         socket.emit("channel:read", { channelId: activeChannelRef.current });
@@ -452,9 +455,12 @@ function CommunitiesContent() {
       }
     });
 
+    socket.on("disconnect", () => setSocketConnected(false));
+
     socketRef.current = socket;
     return () => {
       socket.disconnect();
+      setSocketConnected(false);
     };
   }, [accessToken, user?.id, queryClient, refetchChannelMsgs, refetchDmMsgs, refetchDms, refetchHub]);
 

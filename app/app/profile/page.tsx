@@ -35,6 +35,7 @@ import { IosInstallGuideModal } from "@/components/pwa/PwaSupport";
 import { DeleteAccountDialog } from "@/components/account/DeleteAccountDialog";
 import { formatDate } from "@/lib/utils/format";
 import { useModuleGate } from "@/hooks/useEntitlements";
+import { STATIC_STALE_MS } from "@/lib/constants/query";
 
 async function cropImageToBlob(imageSrc: string, crop: Area): Promise<Blob> {
   const img = new Image();
@@ -118,6 +119,7 @@ function StudentProfileContent() {
   const { data: plans, isLoading: loadingPlans } = useQuery({
     queryKey: ["web", "plans"],
     queryFn: () => walletAndPlansApi.plans(),
+    staleTime: STATIC_STALE_MS,
     enabled: tab === "PLANS",
   });
 
@@ -142,6 +144,7 @@ function StudentProfileContent() {
   const { data: banks = [] } = useQuery({
     queryKey: ["web", "referrals", "banks"],
     queryFn: () => walletAndPlansApi.banks(),
+    staleTime: STATIC_STALE_MS,
     enabled: tab === "REFERRALS",
   });
 

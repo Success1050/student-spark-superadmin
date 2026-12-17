@@ -43,6 +43,7 @@ import {
   SchoolStageKey,
   STAGE_METADATA,
 } from "@/lib/utils/class-categorization";
+import { STATIC_STALE_MS } from "@/lib/constants/query";
 
 export default function SchoolAdminStudentsPage() {
   const queryClient = useQueryClient();
@@ -86,12 +87,14 @@ export default function SchoolAdminStudentsPage() {
   const { data: termRes } = useQuery({
     queryKey: ["web", "school-admin", "terminology", schoolId],
     queryFn: () => schoolAdminPortalApi.terminology(schoolId),
+    staleTime: STATIC_STALE_MS,
     enabled: Boolean(schoolId),
   });
 
   const { data: hierarchy } = useQuery({
     queryKey: ["web", "school-admin", "hierarchy", schoolId],
     queryFn: () => schoolAdminPortalApi.hierarchy(schoolId),
+    staleTime: STATIC_STALE_MS,
     enabled: Boolean(schoolId),
   });
 

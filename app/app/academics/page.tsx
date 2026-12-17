@@ -205,8 +205,9 @@ function StudentAcademicsContent() {
     enabled: Boolean(userId),
     refetchInterval: (query) => {
       const list = (query.state.data as NoteRow[] | undefined) || [];
+      // Fallback only: the shell's note:progress socket updates this cache live.
       return list.some((n) => getNoteProcessing(n).isProcessing)
-        ? 2500
+        ? 15_000
         : false;
     },
   });

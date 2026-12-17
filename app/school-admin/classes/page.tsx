@@ -9,6 +9,7 @@ import { schoolAdminPortalApi } from "@/lib/api/school-admin.api";
 import { PortalPageHeader } from "@/components/ui/PortalPageHeader";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { DataTableSkeleton, EmptyState } from "@/components/ui/DataState";
+import { STATIC_STALE_MS } from "@/lib/constants/query";
 
 export default function SchoolAdminClassesPage() {
   const user = useWebAuthStore((s) => s.user);
@@ -18,6 +19,7 @@ export default function SchoolAdminClassesPage() {
   const { data: hierarchy, isLoading } = useQuery({
     queryKey: ["web", "school-admin", "hierarchy", schoolId],
     queryFn: () => schoolAdminPortalApi.hierarchy(schoolId),
+    staleTime: STATIC_STALE_MS,
     enabled: Boolean(schoolId),
   });
 

@@ -3,7 +3,6 @@
 import React, { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import confetti from "canvas-confetti";
 import { toast } from "sonner";
 import {
   ArrowDown,
@@ -492,7 +491,7 @@ function GamesArcadeContent() {
         displayPoints: finalPoints,
         timeSpentSeconds,
       });
-      void confetti({ particleCount: 70, spread: 60, origin: { y: 0.7 } });
+      void import("canvas-confetti").then(({ default: confetti }) => confetti({ particleCount: 70, spread: 60, origin: { y: 0.7 } }));
       void queryClient.invalidateQueries({ queryKey: ["web", "arcade"] });
       void queryClient.invalidateQueries({ queryKey: ["web", "games"] });
     } catch (err) {

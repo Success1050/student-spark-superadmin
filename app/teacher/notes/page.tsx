@@ -33,6 +33,7 @@ import { promptDialog } from "@/lib/utils/confirm";
 import { PortalPageHeader } from "@/components/ui/PortalPageHeader";
 import { KpiCard } from "@/components/ui/KpiCard";
 import { ModalDialog } from "@/components/ui/ModalDialog";
+import { STATIC_STALE_MS } from "@/lib/constants/query";
 
 interface SchemeWeek {
   weekNumber: number;
@@ -204,7 +205,7 @@ export default function TeacherNotesAndSchemePage() {
     queryKey: ["web", "teacher", "terms", user?.schoolId],
     queryFn: () => schoolAdminPortalApi.terms(String(user?.schoolId)),
     enabled: Boolean(user?.schoolId),
-    staleTime: 5 * 60_000,
+    staleTime: STATIC_STALE_MS,
   });
   const termSessions: any[] = termsRes?.sessions || [];
 
@@ -245,6 +246,7 @@ export default function TeacherNotesAndSchemePage() {
   const { data: banks = [] } = useQuery({
     queryKey: ["web", "finance", "banks"],
     queryFn: () => teacherPortalApi.banks(),
+    staleTime: STATIC_STALE_MS,
     enabled: tab === "ROYALTIES" && isTertiary,
   });
 

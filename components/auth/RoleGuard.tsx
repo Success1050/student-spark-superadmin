@@ -25,10 +25,12 @@ export function RoleGuard({ allowedRoles, children }: RoleGuardProps) {
     isAuthenticated && allowedRoles.includes(normalizedRole),
   );
 
+  const userId = user?.id;
+
   useEffect(() => {
     if (!hydrated) return;
 
-    if (!accessToken || !user) {
+    if (!accessToken || !userId) {
       router.replace("/auth/login");
       return;
     }
@@ -50,7 +52,7 @@ export function RoleGuard({ allowedRoles, children }: RoleGuardProps) {
         if (snap) setEntitlements(snap);
       })
       .catch(() => undefined);
-  }, [hydrated, accessToken, user, normalizedRole, allowedRoles, router, setEntitlements]);
+  }, [hydrated, accessToken, userId, normalizedRole, allowedRoles, router, setEntitlements]);
 
   if (!hydrated || !isAuthenticated) {
     return (

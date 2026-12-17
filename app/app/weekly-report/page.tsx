@@ -4,7 +4,6 @@ import React, { Suspense, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { toPng } from "html-to-image";
 import { toast } from "sonner";
 import {
   Award,
@@ -126,6 +125,7 @@ function StudentWeeklyReportContent() {
   const handleDownloadPng = async () => {
     if (!reportCardRef.current) return;
     try {
+      const { toPng } = await import("html-to-image");
       const dataUrl = await toPng(reportCardRef.current, { pixelRatio: 2 });
       const a = document.createElement("a");
       a.href = dataUrl;

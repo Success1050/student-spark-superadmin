@@ -3,7 +3,6 @@
 import React, { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import confetti from "canvas-confetti";
 import { io, type Socket } from "socket.io-client";
 import { toast } from "sonner";
 import {
@@ -284,7 +283,7 @@ function TournamentsPageContent() {
             accuracy: res.accuracyPercent ?? res.accuracy,
             xpEarned: res.xpEarned ?? res.xpAwarded,
           });
-          void confetti({ particleCount: 70, spread: 60 });
+          void import("canvas-confetti").then(({ default: confetti }) => confetti({ particleCount: 70, spread: 60 }));
           await refetchDetail();
           void queryClient.invalidateQueries({ queryKey: ["web", "tournaments", "hub"] });
         } else {
