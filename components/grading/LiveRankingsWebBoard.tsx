@@ -246,7 +246,7 @@ export function LiveRankingsWebBoard({
     [schoolId, role, queryParams],
   );
 
-  const { data, isLoading, isFetching, refetch } = useQuery({
+  const { data, isLoading, isFetching, isPlaceholderData, refetch } = useQuery({
     queryKey,
     queryFn: () => schoolAdminPortalApi.liveRankings(schoolId, queryParams),
     enabled: Boolean(schoolId),
@@ -316,6 +316,9 @@ export function LiveRankingsWebBoard({
   const isCgpaMode =
     isTertiary && scope !== "SUBJECT" && metricMode === "CUMULATIVE_CGPA";
 
+  const teacherClassCount: number =
+    data?.availableScopes?.classes?.length ?? 0;
+
   const roleTabs = useMemo<
     Array<{ key: LiveRankingScope; label: string; icon: string }>
   >(() => {
@@ -349,7 +352,11 @@ export function LiveRankingsWebBoard({
         ];
       }
       return [
-        { key: "CLASS", label: "My Class", icon: "people" },
+        {
+          key: "CLASS",
+          label: teacherClassCount === 1 ? "My Class" : "My Classes",
+          icon: "people",
+        },
         { key: "COMBINED_CLASS", label: "Combined Class", icon: "layers" },
         { key: "SUBJECT", label: "Subject", icon: "book" },
         { key: "SCHOOL_TOP_10", label: "School Top 10", icon: "trophy" },
@@ -392,6 +399,7 @@ export function LiveRankingsWebBoard({
     role,
     isTertiary,
     isCgpaMode,
+    teacherClassCount,
     data?.availableScopes?.departments?.length,
     data?.availableScopes?.faculties?.length,
   ]);
@@ -484,7 +492,19 @@ export function LiveRankingsWebBoard({
 
   const podium: LiveRankingRow[] = data?.podium || [];
   const summary = data?.summary || {};
-  const activeClassId = selectedClassId || availableClasses[0]?.id || "";
+  const activeClassId =
+    selectedClassId || data?.activeClassId || availableClasses[0]?.id || "";
+  const activeClass = availableClasses.find((c) => c.id === activeClassId);
+  const activeClassIsEmpty =
+    scope === "CLASS" &&
+    Boolean(data) &&
+    !isPlaceholderData &&
+    (activeClass
+      ? activeClass.studentCount === 0
+      : rawStandings.length === 0 && (summary.totalParticipants ?? 0) === 0);
+  const otherClassesHaveStudents = availableClasses.some(
+    (c) => c.id !== activeClassId && (c.studentCount ?? 0) > 0,
+  );
   const activeCombinedKey =
     selectedCombinedKey || allCombined[0]?.key || "";
   const activeSubjectId =
@@ -871,8 +891,10 @@ export function LiveRankingsWebBoard({
       <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800/80 bg-white dark:bg-slate-900 p-3 shadow-xs space-y-3">
         <div className="flex flex-wrap gap-2">
           {roleTabs.map((tab) => {
-            const active =
-              data?.activeScope === tab.key || scope === tab.key;
+            const shownScope = isPlaceholderData
+              ? scope
+              : (data?.activeScope ?? scope);
+            const active = shownScope === tab.key;
             return (
               <button
                 key={tab.key}
@@ -902,19 +924,38 @@ export function LiveRankingsWebBoard({
             </span>
             {availableClasses.map((cls: any) => {
               const active = activeClassId === cls.id;
+              const isEmpty = cls.studentCount === 0;
               return (
                 <button
                   key={cls.id}
                   type="button"
                   onClick={() => setSelectedClassId(cls.id)}
-                  className={`rounded-xl px-3 py-1.5 text-xs font-bold transition ${
+                  title={isEmpty ? "No students enrolled yet" : undefined}
+                  className={`inline-flex items-center gap-1 rounded-xl px-3 py-1.5 text-xs font-bold transition ${
                     active
                       ? "bg-slate-900 text-white dark:bg-indigo-500"
                       : "border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-300 hover:border-indigo-300"
-                  }`}
+                  } ${isEmpty ? "opacity-50" : ""}`}
                 >
+                  {(cls.isFormClass || cls.isFullClass) && (
+                    <Award className="h-3 w-3 text-amber-500" />
+                  )}
                   {cls.name}
                   {cls.departmentName ? ` (${cls.departmentName})` : ""}
+                  {typeof cls.studentCount === "number"
+                    ? ` · ${cls.studentCount}`
+                    : ""}
+                  {(cls.isFormClass || cls.isFullClass) && (
+                    <span
+                      className={`ml-0.5 rounded-md px-1 text-[9px] font-extrabold uppercase tracking-wide ${
+                        active
+                          ? "bg-white/20 text-white"
+                          : "bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300"
+                      }`}
+                    >
+                      {cls.roleLabel || "Form class"}
+                    </span>
+                  )}
                 </button>
               );
             })}
@@ -1292,6 +1333,14 @@ export function LiveRankingsWebBoard({
             )}
           </div>
         )
+      ) : activeClassIsEmpty ? (
+        <EmptyState
+          icon={Users}
+          title={`No students are enrolled in ${activeClass?.name || "this class"} yet.`}
+          description={
+            otherClassesHaveStudents ? "Pick another class above." : ""
+          }
+        />
       ) : filteredStandings.length === 0 ? (
         <EmptyState
           icon={Trophy}
