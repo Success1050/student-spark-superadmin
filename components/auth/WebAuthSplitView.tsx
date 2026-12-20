@@ -7,7 +7,6 @@ import { toast } from "sonner";
 import {
   ArrowLeft,
   ArrowRight,
-  Building2,
   CheckCircle2,
   Eye,
   EyeOff,
@@ -22,13 +21,13 @@ import {
   UserCheck,
   Users,
 } from "lucide-react";
-import { webAuthApi, WebSessionResponse } from "@/lib/api/web-auth.api";
+import { webAuthApi, WebAccountChoice, WebSessionResponse } from "@/lib/api/web-auth.api";
 import { ParentJoinWithCodeForm } from "@/components/auth/ParentJoinWithCodeForm";
+import { AccountChoicePicker } from "@/components/auth/AccountChoicePicker";
 import { extractWebApiError, WEB_API_BASE_URL } from "@/lib/api/web-client";
 import { getRoleHomeRoute } from "@/lib/auth/role-routing";
 import { useWebAuthStore } from "@/store/web-auth.store";
 
-type LoginMode = "PERSONAL" | "INSTITUTION" | "PARENT";
 type AuthView = "SIGNIN" | "SIGNUP" | "PARENT_JOIN";
 
 function GoogleGIcon() {
@@ -57,7 +56,6 @@ function GoogleGIcon() {
 function WebAuthSplitContent({ initialView = "SIGNIN" }: { initialView?: AuthView }) {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const initialMode = searchParams.get("mode")?.toUpperCase();
   const viewParam = searchParams.get("view")?.toUpperCase();
 
   const hydrated = useWebAuthStore((s) => s.hydrated);
@@ -69,20 +67,14 @@ function WebAuthSplitContent({ initialView = "SIGNIN" }: { initialView?: AuthVie
   const [authView, setAuthView] = useState<AuthView>(
     viewParam === "SIGNUP" ? "SIGNUP" : viewParam === "PARENT_JOIN" ? "PARENT_JOIN" : initialView,
   );
-  const [mode, setMode] = useState<LoginMode>(
-    initialMode === "INSTITUTION"
-      ? "INSTITUTION"
-      : initialMode === "PARENT"
-        ? "PARENT"
-        : "PERSONAL",
-  );
 
-  // Personal / Parent Sign-In credentials
-  const [email, setEmail] = useState("");
+  // One sign-in for everyone: email, phone, login ID, admission or staff number.
+  const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
 
-  // Institution Sign-In credentials
+  // Optional school code, tucked under "More options".
+  const [showMoreOptions, setShowMoreOptions] = useState(false);
   const [schoolCode, setSchoolCode] = useState("");
   const [verifiedSchool, setVerifiedSchool] = useState<{
     id: string;
@@ -92,11 +84,12 @@ function WebAuthSplitContent({ initialView = "SIGNIN" }: { initialView?: AuthVie
     logoUrl?: string | null;
   } | null>(null);
   const [lookingUpSchool, setLookingUpSchool] = useState(false);
-  const [identifier, setIdentifier] = useState("");
-  const [instPassword, setInstPassword] = useState("");
-  const [showInstPassword, setShowInstPassword] = useState(false);
 
-  // Independent Sign-Up fields
+  // Same password opens more than one account: ask which one.
+  const [accountChoices, setAccountChoices] = useState<WebAccountChoice[] | null>(null);
+  const [choosingAccountId, setChoosingAccountId] = useState<string | null>(null);
+
+  // Personal sign-up fields
   const [signupRole, setSignupRole] = useState<"STUDENT" | "TEACHER" | "PARENT">("STUDENT");
   const [fullName, setFullName] = useState("");
   const [signupEmail, setSignupEmail] = useState("");
@@ -215,45 +208,27 @@ function WebAuthSplitContent({ initialView = "SIGNIN" }: { initialView?: AuthVie
     }
   };
 
-  const handleSubmitLogin = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const runSignIn = async (accountId?: string) => {
     setErrorBanner(null);
-
-    if (mode === "INSTITUTION") {
-      if (!identifier.trim() || !instPassword) {
-        setErrorBanner(
-          "Enter your email, login ID or phone number and password.",
-        );
-        return;
-      }
-    } else {
-      if (!email.trim() || !password) {
-        setErrorBanner(
-          mode === "PARENT"
-            ? "Enter your email, login ID or phone number and password."
-            : "Enter your email and password.",
-        );
-        return;
-      }
-    }
-
-    setLoading(true);
+    if (accountId) setChoosingAccountId(accountId);
+    else setLoading(true);
     try {
-      const res =
-        mode === "INSTITUTION"
-          ? await webAuthApi.institutionLogin({
-              identifier: identifier.trim(),
-              password: instPassword,
-              schoolCode: schoolCode.trim() || undefined,
-            })
-          : await webAuthApi.login({
-              email: email.trim(),
-              password,
-            });
+      const res = await webAuthApi.institutionLogin({
+        identifier: identifier.trim(),
+        password,
+        schoolCode: schoolCode.trim() || undefined,
+        accountId,
+      });
+
+      if (res.needsAccountChoice && Array.isArray(res.accounts) && res.accounts.length > 0) {
+        setAccountChoices(res.accounts);
+        return;
+      }
+      setAccountChoices(null);
 
       if (res.requiresOtp) {
         setOtpTicket(res.tempTicket || "");
-        setMaskedEmail(res.maskedEmail || email.trim() || identifier.trim());
+        setMaskedEmail(res.maskedEmail || identifier.trim());
         setOtpCode("");
         setResendCooldown(60);
         setOtpModalOpen(true);
@@ -273,7 +248,23 @@ function WebAuthSplitContent({ initialView = "SIGNIN" }: { initialView?: AuthVie
       setErrorBanner(extractWebApiError(err));
     } finally {
       setLoading(false);
+      setChoosingAccountId(null);
     }
+  };
+
+  const handleSubmitLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorBanner(null);
+    if (!identifier.trim() || !password) {
+      setErrorBanner("Enter your email, phone number or login ID, and your password.");
+      return;
+    }
+    await runSignIn();
+  };
+
+  const leaveAccountPicker = () => {
+    setAccountChoices(null);
+    setErrorBanner(null);
   };
 
   // Parent joined with phone + code: finish sign-in exactly like a normal login.
@@ -295,9 +286,8 @@ function WebAuthSplitContent({ initialView = "SIGNIN" }: { initialView?: AuthVie
       );
       return;
     }
-    // No session returned: drop them on the parent sign-in with their phone filled in.
-    setMode("PARENT");
-    setEmail(phone);
+    // No session returned: drop them on sign-in with their phone filled in.
+    setIdentifier(phone);
     setAuthView("SIGNIN");
   };
 
@@ -333,9 +323,9 @@ function WebAuthSplitContent({ initialView = "SIGNIN" }: { initialView?: AuthVie
         role: signupRole,
       });
       toast.success("Account created! Please sign in to verify your email.");
-      setEmail(normalizedEmail);
+      setIdentifier(normalizedEmail);
       setPassword("");
-      setMode("PERSONAL");
+      setAccountChoices(null);
       setAuthView("SIGNIN");
     } catch (err) {
       setErrorBanner(extractWebApiError(err));
@@ -434,6 +424,7 @@ function WebAuthSplitContent({ initialView = "SIGNIN" }: { initialView?: AuthVie
 
   const switchAuthView = (nextView: AuthView) => {
     setErrorBanner(null);
+    setAccountChoices(null);
     setAuthView(nextView);
   };
 
@@ -466,22 +457,22 @@ function WebAuthSplitContent({ initialView = "SIGNIN" }: { initialView?: AuthVie
 
         <div className="max-w-md space-y-5">
           <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-500/20 border border-indigo-400/30 px-3 py-1 text-xs font-bold text-indigo-300">
-            {authView === "SIGNUP" ? "Independent Portal Onboarding" : "Triple-Path Portal Sign-In"}
+            {authView === "SIGNUP" ? "Free to start" : "One sign-in for everyone"}
           </span>
           <h1 className="text-4xl font-extrabold leading-tight">
             {authView === "SIGNUP"
-              ? "Start Learning. Built for Every Scholar."
-              : "One Sign-In. Tailored to Your Campus Role."}
+              ? "Start learning today."
+              : "Welcome back. Sign in to continue."}
           </h1>
           <p className="text-sm leading-relaxed text-slate-300">
-            Whether you&apos;re an Independent JAMB/Uni Scholar, Institutional Student, Course Rep, Lecturer, School Admin, Bursar, or Parent — you are routed straight to your protected workspace.
+            Students, teachers, parents and school staff all use the same sign-in. We take you straight to the right place.
           </p>
 
           <div className="grid grid-cols-1 gap-2.5 pt-2 text-xs">
             {[
-              { label: "Personal / Independent", desc: "Email & Google sign-in with AI Study Studio & Exam Tracks" },
-              { label: "Institution Member", desc: "School Code + Matric / Admission No / Staff Email" },
-              { label: "Parent / Guardian", desc: "Phone number + the parent code on your child's slip" },
+              { label: "Learning on your own?", desc: "Create a free account with your email or Google." },
+              { label: "Your school uses StudentSpark?", desc: "No need to sign up. Your school gives you your login details. Just sign in." },
+              { label: "Parent?", desc: "Sign in with the details from the school, or join with your phone number and the parent code." },
             ].map((item) => (
               <div
                 key={item.label}
@@ -524,49 +515,26 @@ function WebAuthSplitContent({ initialView = "SIGNIN" }: { initialView?: AuthVie
             {authView === "PARENT_JOIN" ? (
               <ParentJoinWithCodeForm
                 onJoined={handleParentJoined}
-                onBack={() => {
-                  setMode("PARENT");
-                  switchAuthView("SIGNIN");
-                }}
+                onBack={() => switchAuthView("SIGNIN")}
+              />
+            ) : authView === "SIGNIN" && accountChoices ? (
+              <AccountChoicePicker
+                title="Which account do you want to open?"
+                description="You have more than one StudentSpark account with this email or phone. Pick one. You can sign out and open another later."
+                accounts={accountChoices}
+                busyAccountId={choosingAccountId}
+                error={errorBanner}
+                onChoose={(accountId) => void runSignIn(accountId)}
+                onBack={leaveAccountPicker}
               />
             ) : authView === "SIGNIN" ? (
               <>
                 <h2 className="text-2xl font-extrabold text-slate-900 dark:text-white">
-                  Sign In to StudentSpark
+                  Sign in
                 </h2>
                 <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                  Choose how your account was created.
+                  Students, teachers, parents and school staff all sign in here.
                 </p>
-
-                {/* Triple Mode Tabs */}
-                <div className="mt-5 grid grid-cols-3 gap-1.5 rounded-2xl bg-slate-100 dark:bg-slate-950 p-1">
-                  {[
-                    { key: "PERSONAL" as const, label: "Personal", icon: UserCheck },
-                    { key: "INSTITUTION" as const, label: "School", icon: Building2 },
-                    { key: "PARENT" as const, label: "Parent", icon: Users },
-                  ].map((tab) => {
-                    const Icon = tab.icon;
-                    const active = mode === tab.key;
-                    return (
-                      <button
-                        key={tab.key}
-                        type="button"
-                        onClick={() => {
-                          setMode(tab.key);
-                          setErrorBanner(null);
-                        }}
-                        className={`flex items-center justify-center gap-1.5 rounded-xl py-2.5 text-xs font-bold transition-all cursor-pointer ${
-                          active
-                            ? "bg-indigo-600 text-white shadow-sm"
-                            : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
-                        }`}
-                      >
-                        <Icon className="h-3.5 w-3.5" />
-                        {tab.label}
-                      </button>
-                    );
-                  })}
-                </div>
 
                 {errorBanner && (
                   <div className="mt-4 flex items-start gap-2.5 rounded-xl border border-rose-500/40 bg-rose-500/10 p-3 text-xs text-rose-600 dark:text-rose-300">
@@ -576,145 +544,121 @@ function WebAuthSplitContent({ initialView = "SIGNIN" }: { initialView?: AuthVie
                 )}
 
                 <form onSubmit={handleSubmitLogin} className="mt-5 space-y-4">
-                  {mode === "INSTITUTION" ? (
-                    <>
-                      <div>
-                        <label className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                          School Code (optional if using email)
-                        </label>
-                        <div className="flex gap-2">
-                          <input
-                            value={schoolCode}
-                            onChange={(e) => {
-                              setSchoolCode(e.target.value.toUpperCase());
-                              setVerifiedSchool(null);
-                            }}
-                            onBlur={() => void handleSchoolLookup()}
-                            placeholder="e.g. UNILAG-01"
-                            className="flex-1 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3.5 py-2.5 text-sm font-mono uppercase focus:border-indigo-500 focus:outline-none"
-                          />
-                          <button
-                            type="button"
-                            onClick={() => void handleSchoolLookup()}
-                            disabled={lookingUpSchool || !schoolCode.trim()}
-                            className="rounded-xl border border-slate-200 dark:border-slate-700 px-3 text-xs font-bold hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-50 cursor-pointer"
-                          >
-                            {lookingUpSchool ? "..." : "Verify"}
-                          </button>
-                        </div>
-                        {verifiedSchool && (
-                          <div className="mt-2 flex items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-700 dark:text-emerald-300">
-                            <CheckCircle2 className="h-4 w-4 shrink-0" />
-                            <span className="truncate font-semibold">
-                              {verifiedSchool.name}
-                            </span>
-                          </div>
-                        )}
-                      </div>
+                  <div>
+                    <label className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                      Email, phone number or login ID
+                    </label>
+                    <div className="relative">
+                      <User className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+                      <input
+                        type="text"
+                        required
+                        autoComplete="username"
+                        autoCapitalize="none"
+                        spellCheck={false}
+                        value={identifier}
+                        onChange={(e) => setIdentifier(e.target.value)}
+                        placeholder="you@gmail.com, 0803 123 4567 or login ID"
+                        className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 py-2.5 pl-10 pr-4 text-sm focus:border-indigo-500 focus:outline-none"
+                      />
+                    </div>
+                    <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                      Got a login slip from your school? Use the login ID or admission/staff number on it.
+                    </p>
+                  </div>
 
-                      <div>
-                        <label className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                          Email, login ID or phone number
+                  <div>
+                    <div className="mb-1.5 flex items-center justify-between">
+                      <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                        Password
+                      </label>
+                      <Link
+                        href="/auth/forgot-password"
+                        className="text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline"
+                      >
+                        Forgot password?
+                      </Link>
+                    </div>
+                    <div className="relative">
+                      <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+                      <input
+                        type={showPassword ? "text" : "password"}
+                        required
+                        autoComplete="current-password"
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        placeholder="Enter password"
+                        className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 py-2.5 pl-10 pr-10 text-sm focus:border-indigo-500 focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword((v) => !v)}
+                        aria-label={showPassword ? "Hide password" : "Show password"}
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400"
+                      >
+                        {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                      </button>
+                    </div>
+                  </div>
+
+                  {showMoreOptions ? (
+                    <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/60 p-3">
+                      <div className="mb-1.5 flex items-center justify-between">
+                        <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                          School code (optional)
                         </label>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowMoreOptions(false);
+                            setSchoolCode("");
+                            setVerifiedSchool(null);
+                          }}
+                          className="text-[11px] font-semibold text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 cursor-pointer"
+                        >
+                          Hide
+                        </button>
+                      </div>
+                      <div className="flex gap-2">
                         <input
-                          required
-                          value={identifier}
-                          onChange={(e) => setIdentifier(e.target.value)}
-                          placeholder="e.g. CSC/2023/041 or you@gmail.com"
-                          className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3.5 py-2.5 text-sm focus:border-indigo-500 focus:outline-none"
+                          value={schoolCode}
+                          onChange={(e) => {
+                            setSchoolCode(e.target.value.toUpperCase());
+                            setVerifiedSchool(null);
+                          }}
+                          onBlur={() => void handleSchoolLookup()}
+                          placeholder="e.g. UNILAG-01"
+                          className="flex-1 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3.5 py-2.5 text-sm font-mono uppercase focus:border-indigo-500 focus:outline-none"
                         />
-                        <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-                          Matric, admission or staff number from your login slip, or your email.
-                        </p>
+                        <button
+                          type="button"
+                          onClick={() => void handleSchoolLookup()}
+                          disabled={lookingUpSchool || !schoolCode.trim()}
+                          className="rounded-xl border border-slate-200 dark:border-slate-700 px-3 text-xs font-bold hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-50 cursor-pointer"
+                        >
+                          {lookingUpSchool ? "..." : "Check"}
+                        </button>
                       </div>
-
-                      <div>
-                        <div className="mb-1.5 flex items-center justify-between">
-                          <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                            Password
-                          </label>
-                          <Link
-                            href="/auth/forgot-password"
-                            className="text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline"
-                          >
-                            Forgot password?
-                          </Link>
+                      {verifiedSchool && (
+                        <div className="mt-2 flex items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-700 dark:text-emerald-300">
+                          <CheckCircle2 className="h-4 w-4 shrink-0" />
+                          <span className="truncate font-semibold">
+                            {verifiedSchool.name}
+                          </span>
                         </div>
-                        <div className="relative">
-                          <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
-                          <input
-                            type={showInstPassword ? "text" : "password"}
-                            required
-                            value={instPassword}
-                            onChange={(e) => setInstPassword(e.target.value)}
-                            placeholder="Enter password"
-                            className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 py-2.5 pl-10 pr-10 text-sm focus:border-indigo-500 focus:outline-none"
-                          />
-                          <button
-                            type="button"
-                            onClick={() => setShowInstPassword((v) => !v)}
-                            className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400"
-                          >
-                            {showInstPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                          </button>
-                        </div>
-                      </div>
-                    </>
+                      )}
+                      <p className="mt-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+                        Only needed if your school told you to use it with your admission or staff number.
+                      </p>
+                    </div>
                   ) : (
-                    <>
-                      <div>
-                        <label className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                          {mode === "PARENT" ? "Email, login ID or phone number" : "Email Address"}
-                        </label>
-                        <div className="relative">
-                          <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
-                          <input
-                            type={mode === "PARENT" ? "text" : "email"}
-                            required
-                            value={email}
-                            onChange={(e) => setEmail(e.target.value)}
-                            placeholder={
-                              mode === "PARENT"
-                                ? "0803 123 4567, parent@email.com or PAR-2026-..."
-                                : "you@example.com"
-                            }
-                            className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 py-2.5 pl-10 pr-4 text-sm focus:border-indigo-500 focus:outline-none"
-                          />
-                        </div>
-                      </div>
-
-                      <div>
-                        <div className="mb-1.5 flex items-center justify-between">
-                          <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                            Password
-                          </label>
-                          <Link
-                            href="/auth/forgot-password"
-                            className="text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline"
-                          >
-                            Forgot password?
-                          </Link>
-                        </div>
-                        <div className="relative">
-                          <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
-                          <input
-                            type={showPassword ? "text" : "password"}
-                            required
-                            value={password}
-                            onChange={(e) => setPassword(e.target.value)}
-                            placeholder="Enter password"
-                            className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 py-2.5 pl-10 pr-10 text-sm focus:border-indigo-500 focus:outline-none"
-                          />
-                          <button
-                            type="button"
-                            onClick={() => setShowPassword((v) => !v)}
-                            className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400"
-                          >
-                            {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                          </button>
-                        </div>
-                      </div>
-                    </>
+                    <button
+                      type="button"
+                      onClick={() => setShowMoreOptions(true)}
+                      className="text-xs font-semibold text-slate-500 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:underline cursor-pointer"
+                    >
+                      More options
+                    </button>
                   )}
 
                   <button
@@ -722,63 +666,59 @@ function WebAuthSplitContent({ initialView = "SIGNIN" }: { initialView?: AuthVie
                     disabled={loading || googleLoading}
                     className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 py-3 text-sm font-bold text-white shadow-lg shadow-indigo-600/25 hover:from-indigo-500 hover:to-violet-500 disabled:opacity-60 cursor-pointer"
                   >
-                    {loading ? "Signing In..." : "Sign In"}
+                    {loading ? "Signing in..." : "Sign in"}
                     <ArrowRight className="h-4 w-4" />
                   </button>
                 </form>
 
-                {mode === "PARENT" && (
+                <div className="mt-4 space-y-3">
+                  <div className="relative flex items-center">
+                    <div className="flex-1 border-t border-slate-200 dark:border-slate-800" />
+                    <span className="px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                      or
+                    </span>
+                    <div className="flex-1 border-t border-slate-200 dark:border-slate-800" />
+                  </div>
+
                   <button
                     type="button"
-                    onClick={() => switchAuthView("PARENT_JOIN")}
-                    className="mt-4 flex w-full items-center justify-between gap-2 rounded-xl border border-emerald-300 dark:border-emerald-700/60 bg-emerald-50 dark:bg-emerald-950/30 px-4 py-3 text-left text-xs cursor-pointer hover:bg-emerald-100 dark:hover:bg-emerald-950/50"
+                    disabled={googleLoading || loading}
+                    onClick={() => handleGoogleContinue("signin")}
+                    className="flex w-full items-center justify-center gap-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 py-2.5 px-4 text-sm font-bold text-slate-800 dark:text-slate-100 shadow-xs hover:bg-slate-50 dark:hover:bg-slate-800/80 disabled:opacity-60 cursor-pointer transition-colors"
                   >
-                    <span>
-                      <span className="block font-bold text-emerald-800 dark:text-emerald-200">
-                        New parent? Join with a code
-                      </span>
-                      <span className="text-emerald-700 dark:text-emerald-300">
-                        Use your phone number and the parent code on your child&rsquo;s slip.
-                      </span>
-                    </span>
-                    <ArrowRight className="h-4 w-4 shrink-0 text-emerald-700 dark:text-emerald-300" />
+                    <GoogleGIcon />
+                    {googleLoading ? "Connecting to Google..." : "Continue with Google"}
                   </button>
-                )}
+                  <p className="text-center text-[11px] text-slate-400">
+                    Google works for accounts you created yourself. If your school gave you login details, use them above.
+                  </p>
+                </div>
 
-                {mode === "PERSONAL" && (
-                  <div className="mt-4 space-y-3">
-                    <div className="relative flex items-center">
-                      <div className="flex-1 border-t border-slate-200 dark:border-slate-800" />
-                      <span className="px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                        or
-                      </span>
-                      <div className="flex-1 border-t border-slate-200 dark:border-slate-800" />
-                    </div>
-
-                    <button
-                      type="button"
-                      disabled={googleLoading || loading}
-                      onClick={() => handleGoogleContinue("signin")}
-                      className="flex w-full items-center justify-center gap-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 py-2.5 px-4 text-sm font-bold text-slate-800 dark:text-slate-100 shadow-xs hover:bg-slate-50 dark:hover:bg-slate-800/80 disabled:opacity-60 cursor-pointer transition-colors"
-                    >
-                      <GoogleGIcon />
-                      {googleLoading ? "Connecting to Google..." : "Continue with Google"}
-                    </button>
-                    <p className="text-center text-[11px] text-slate-400">
-                      For independent accounts only. School &amp; Parent accounts sign in above.
-                    </p>
-                  </div>
-                )}
+                <button
+                  type="button"
+                  onClick={() => switchAuthView("PARENT_JOIN")}
+                  className="mt-4 flex w-full items-center justify-between gap-2 rounded-xl border border-emerald-300 dark:border-emerald-700/60 bg-emerald-50 dark:bg-emerald-950/30 px-4 py-3 text-left text-xs cursor-pointer hover:bg-emerald-100 dark:hover:bg-emerald-950/50"
+                >
+                  <span>
+                    <span className="block font-bold text-emerald-800 dark:text-emerald-200">
+                      Parent with a code from your child&rsquo;s school?
+                    </span>
+                    <span className="text-emerald-700 dark:text-emerald-300">
+                      Join with your phone number and the parent code. No email needed.
+                    </span>
+                  </span>
+                  <ArrowRight className="h-4 w-4 shrink-0 text-emerald-700 dark:text-emerald-300" />
+                </button>
 
                 <div className="mt-6 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 dark:border-slate-800 pt-4 text-xs text-slate-500 dark:text-slate-400">
                   <span>
-                    New to StudentSpark?{" "}
+                    New here?{" "}
                     <button
                       type="button"
                       onClick={() => switchAuthView("SIGNUP")}
                       className="font-bold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
                     >
-                      Create account
+                      Create a free account
                     </button>
                   </span>
                   <Link
@@ -792,14 +732,47 @@ function WebAuthSplitContent({ initialView = "SIGNIN" }: { initialView?: AuthVie
             ) : (
               <>
                 <h2 className="text-2xl font-extrabold text-slate-900 dark:text-white">
-                  Create Your Account
+                  Create your free account
                 </h2>
                 <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                  Independent sign-up for learners, educators, and parents.
+                  For students, teachers and parents learning on their own.
                 </p>
 
+                <div className="mt-4 space-y-2 rounded-2xl border border-sky-200 dark:border-sky-800/60 bg-sky-50 dark:bg-sky-950/30 p-3.5 text-xs text-sky-900 dark:text-sky-100">
+                  <p>
+                    <span className="font-bold">In a school that uses StudentSpark?</span> You don&rsquo;t need to sign up. Your school gives you your login details.{" "}
+                    <button
+                      type="button"
+                      onClick={() => switchAuthView("SIGNIN")}
+                      className="font-bold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
+                    >
+                      Sign in
+                    </button>
+                  </p>
+                  <p>
+                    <span className="font-bold">Parent with a code from your child&rsquo;s school?</span>{" "}
+                    <button
+                      type="button"
+                      onClick={() => switchAuthView("PARENT_JOIN")}
+                      className="font-bold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
+                    >
+                      Join with your code
+                    </button>
+                  </p>
+                  <p>
+                    <span className="font-bold">Want StudentSpark for your school?</span>{" "}
+                    <Link
+                      href="/support"
+                      className="font-bold text-indigo-600 dark:text-indigo-400 hover:underline"
+                    >
+                      Contact us
+                    </Link>
+                  </p>
+                </div>
+
                 {/* Role Selector */}
-                <div className="mt-4 grid grid-cols-3 gap-1.5 rounded-2xl bg-slate-100 dark:bg-slate-950 p-1">
+                <p className="mt-4 text-xs font-semibold text-slate-700 dark:text-slate-300">I am a</p>
+                <div className="mt-1.5 grid grid-cols-3 gap-1.5 rounded-2xl bg-slate-100 dark:bg-slate-950 p-1">
                   {[
                     { id: "STUDENT" as const, label: "Student", icon: GraduationCap },
                     { id: "TEACHER" as const, label: "Teacher", icon: UserCheck },
@@ -832,25 +805,7 @@ function WebAuthSplitContent({ initialView = "SIGNIN" }: { initialView?: AuthVie
                   </div>
                 )}
 
-                {signupRole === "PARENT" && (
-                  <button
-                    type="button"
-                    onClick={() => switchAuthView("PARENT_JOIN")}
-                    className="mt-4 flex w-full items-center justify-between gap-2 rounded-xl border border-emerald-300 dark:border-emerald-700/60 bg-emerald-50 dark:bg-emerald-950/30 px-4 py-3 text-left text-xs cursor-pointer hover:bg-emerald-100 dark:hover:bg-emerald-950/50"
-                  >
-                    <span>
-                      <span className="block font-bold text-emerald-800 dark:text-emerald-200">
-                        I&rsquo;m a parent — join with a code
-                      </span>
-                      <span className="text-emerald-700 dark:text-emerald-300">
-                        Got a parent code on your child&rsquo;s login slip? Use your phone number, no email needed.
-                      </span>
-                    </span>
-                    <ArrowRight className="h-4 w-4 shrink-0 text-emerald-700 dark:text-emerald-300" />
-                  </button>
-                )}
-
-                {/* Continue with Google (Independent accounts only) */}
+                {/* Continue with Google (personal accounts) */}
                 <div className="mt-4 space-y-3">
                   <button
                     type="button"
@@ -980,7 +935,7 @@ function WebAuthSplitContent({ initialView = "SIGNIN" }: { initialView?: AuthVie
                       onClick={() => switchAuthView("SIGNIN")}
                       className="font-bold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
                     >
-                      Sign In
+                      Sign in
                     </button>
                   </span>
                   <Link
@@ -1074,7 +1029,7 @@ function WebAuthSplitContent({ initialView = "SIGNIN" }: { initialView?: AuthVie
               Set Your New Password
             </h3>
             <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-              Your institution provisioned a temporary password. Choose a personal password to secure your account.
+              Your school gave you a temporary password. Choose your own password to keep your account safe.
             </p>
 
             <form

@@ -5,10 +5,11 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import { ArrowLeft, CheckCircle2, Eye, EyeOff, KeyRound, Lock, School, User } from "lucide-react";
-import { webAuthApi, type ForgotPasswordResponse } from "@/lib/api/web-auth.api";
+import { webAuthApi, type ForgotPasswordResponse, type WebAccountChoice } from "@/lib/api/web-auth.api";
+import { AccountChoicePicker } from "@/components/auth/AccountChoicePicker";
 import { extractWebApiError } from "@/lib/api/web-client";
 
-type Step = "IDENTIFIER" | "CODE" | "SCHOOL_ADMIN" | "DONE";
+type Step = "IDENTIFIER" | "CODE" | "CHOOSE_ACCOUNT" | "SCHOOL_ADMIN" | "DONE";
 
 const inputClass =
   "w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 py-2.5 pl-10 pr-4 text-sm focus:border-indigo-500 focus:outline-none";
@@ -33,6 +34,9 @@ function ForgotPasswordFlow() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [resendIn, setResendIn] = useState(0);
+  // The email has more than one account: ask which one to reset (each has its own password).
+  const [accountChoices, setAccountChoices] = useState<WebAccountChoice[]>([]);
+  const [choosingAccountId, setChoosingAccountId] = useState<string | null>(null);
 
   useEffect(() => {
     if (resendIn <= 0) return;
@@ -99,15 +103,31 @@ function ForgotPasswordFlow() {
       setError("The passwords do not match.");
       return;
     }
+    await submitReset();
+  };
+
+  const submitReset = async (accountId?: string) => {
     setError("");
-    setLoading(true);
+    if (accountId) setChoosingAccountId(accountId);
+    else setLoading(true);
     try {
-      await webAuthApi.resetPassword({ ticket, code: code.trim(), newPassword });
+      const res = await webAuthApi.resetPassword({
+        ticket,
+        code: code.trim(),
+        newPassword,
+        accountId,
+      });
+      if (res?.needsAccountChoice && Array.isArray(res.accounts) && res.accounts.length > 0) {
+        setAccountChoices(res.accounts);
+        setStep("CHOOSE_ACCOUNT");
+        return;
+      }
       setStep("DONE");
     } catch (err) {
       setError(extractWebApiError(err));
     } finally {
       setLoading(false);
+      setChoosingAccountId(null);
     }
   };
 
@@ -239,6 +259,22 @@ function ForgotPasswordFlow() {
               </button>
             </div>
           </>
+        )}
+
+        {step === "CHOOSE_ACCOUNT" && (
+          <div>
+            <AccountChoicePicker
+              title="Which account do you want to reset?"
+              description="This email has more than one StudentSpark account, and each one has its own password. Pick the one to change. The others keep their passwords."
+              accounts={accountChoices}
+              busyAccountId={choosingAccountId}
+              onChoose={(accountId) => void submitReset(accountId)}
+              onBack={() => {
+                setError("");
+                setStep("CODE");
+              }}
+            />
+          </div>
         )}
 
         {step === "SCHOOL_ADMIN" && (

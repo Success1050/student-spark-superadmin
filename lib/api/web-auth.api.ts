@@ -2,7 +2,20 @@ import { getWebDeviceId } from "@/lib/auth/device-id";
 import { webApiClient, WEB_API_BASE_URL } from "./web-client";
 import type { WebAuthUser, WebEntitlementsSnapshot } from "@/store/web-auth.store";
 
+/** One account the typed password opens (sent when the same email has a personal and/or school accounts). */
+export interface WebAccountChoice {
+  accountId: string;
+  kind: "personal" | "school";
+  role?: string;
+  roleLabel?: string;
+  schoolName?: string | null;
+  label?: string;
+}
+
 export interface WebSessionResponse {
+  /** The password matched more than one account: ask which one, then re-send with accountId. */
+  needsAccountChoice?: boolean;
+  accounts?: WebAccountChoice[];
   requiresOtp?: boolean;
   tempTicket?: string;
   maskedEmail?: string;
@@ -28,15 +41,25 @@ export interface ForgotPasswordResponse {
 }
 
 export const webAuthApi = {
-  login: (payload: { email: string; password: string }) =>
-    webApiClient.post<WebSessionResponse>("/auth/login", { ...payload, deviceId: getWebDeviceId() }),
+  login: (payload: { email: string; password: string; accountId?: string }) =>
+    webApiClient.post<WebSessionResponse>("/auth/login", {
+      ...payload,
+      deviceId: getWebDeviceId(),
+      allowAccountChoice: true,
+    }),
 
+  /** One sign-in for everyone: email, phone, login ID, admission or staff number. */
   institutionLogin: (payload: {
     identifier: string;
     password: string;
     schoolCode?: string;
+    accountId?: string;
   }) =>
-    webApiClient.post<WebSessionResponse>("/auth/institution-login", { ...payload, deviceId: getWebDeviceId() }),
+    webApiClient.post<WebSessionResponse>("/auth/institution-login", {
+      ...payload,
+      deviceId: getWebDeviceId(),
+      allowAccountChoice: true,
+    }),
 
   // deviceId: remember this browser after a correct code.
   verifyLoginOtp: (payload: { tempTicket: string; code: string }) =>
@@ -79,9 +102,18 @@ export const webAuthApi = {
   forgotPassword: (identifier: string) =>
     webApiClient.post<ForgotPasswordResponse>("/auth/forgot-password", { identifier }),
 
-  /** Step 2: sets the new password and signs the account out everywhere. */
-  resetPassword: (payload: { ticket: string; code: string; newPassword: string }) =>
-    webApiClient.post<{ success?: boolean; message?: string }>("/auth/reset-password", payload),
+  /**
+   * Step 2: sets the new password on ONE account and signs it out everywhere.
+   * If the email has several accounts and no accountId is sent, nothing changes and
+   * `needsAccountChoice` + `accounts` come back; re-send with the chosen accountId.
+   */
+  resetPassword: (payload: { ticket: string; code: string; newPassword: string; accountId?: string }) =>
+    webApiClient.post<{
+      success?: boolean;
+      message?: string;
+      needsAccountChoice?: boolean;
+      accounts?: WebAccountChoice[];
+    }>("/auth/reset-password", payload),
 
   /** Anonymises the signed-in account. `confirm` must be "DELETE". */
   deleteAccount: (payload: { password?: string; confirm: string }) =>

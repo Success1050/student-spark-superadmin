@@ -138,7 +138,7 @@ export const ADMIN_GUIDES: HelpGuide[] = [
     ],
     notes: [
       "Add parent or guardian details when you add students, so auto-provision can find them.",
-      "Parents sign in under the Parent tab on the login screen.",
+      "Parents sign in on the normal sign-in screen with the email, phone number or login ID on their slip. If they have more than one account, they pick which one to open.",
       "You can set the default temporary password for parents on the Parents tab.",
       "The School Ads and Admissions tabs on this page are explained in the Admissions & School Ads guide.",
     ],

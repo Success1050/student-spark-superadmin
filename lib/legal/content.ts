@@ -13,7 +13,7 @@ export interface LegalSection {
 }
 
 export const LEGAL_LAST_UPDATED = "December 5, 2026";
-export const LEGAL_SUPPORT_EMAIL = "successtravel31@gmail.com";
+export const LEGAL_SUPPORT_EMAIL = "success@studentspark.online";
 
 export const TERMS_SECTIONS: LegalSection[] = [
   {
