@@ -20,6 +20,7 @@ import { schoolFinanceApi } from "@/lib/api/finance-parent.api";
 import { WEB_WS_BASE_URL } from "@/lib/api/web-client";
 import { PortalPageHeader } from "@/components/ui/PortalPageHeader";
 import { KpiCard } from "@/components/ui/KpiCard";
+import { StaffSignInCard } from "@/components/staff-attendance/StaffSignInCard";
 
 export default function SchoolFinanceOverviewPage() {
   const queryClient = useQueryClient();
@@ -140,6 +141,11 @@ export default function SchoolFinanceOverviewPage() {
           </div>
         }
       />
+
+      {/* Bursars sign in like teachers; school admins viewing finance don't. */}
+      {schoolId && ["SCHOOL_FINANCE", "BURSAR"].includes(String(user?.role || "").toUpperCase()) ? (
+        <StaffSignInCard />
+      ) : null}
 
       <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
         <KpiCard

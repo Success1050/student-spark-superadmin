@@ -3,9 +3,10 @@
 import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BookOpen, ChevronDown, ChevronRight, HelpCircle, Lightbulb, LifeBuoy, Search, X } from "lucide-react";
+import { BookOpen, ChevronDown, ChevronRight, HelpCircle, Lightbulb, LifeBuoy, PlayCircle, Search, X } from "lucide-react";
 import { useWebAuthStore } from "@/store/web-auth.store";
 import { useAdminAccess } from "@/lib/auth/admin-access";
+import { startTour, useCurrentPageTour } from "@/components/tour";
 import {
   findGuideForPath,
   groupByArea,
@@ -105,6 +106,7 @@ export function HelpHeaderButton() {
 /** Slide-in help panel. Mount once in the portal shell. */
 export function HelpDrawer({ supportHref }: { supportHref: string }) {
   const { pathname, visible, current } = useHelpGuides();
+  const pageTour = useCurrentPageTour();
   // The page it was opened on: changing page closes it.
   const [openPath, setOpenPath] = useState<string | null>(null);
   const open = openPath !== null && openPath === pathname;
@@ -179,6 +181,20 @@ export function HelpDrawer({ supportHref }: { supportHref: string }) {
           >
             All guides
           </button>
+          {pageTour && (
+            <button
+              type="button"
+              onClick={() => {
+                setOpen(false);
+                // Let the panel close first so the tour can highlight the page.
+                window.setTimeout(() => startTour(pageTour.id), 250);
+              }}
+              className="ml-auto inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-500 cursor-pointer"
+              title={`Walk me through ${pageTour.title} step by step`}
+            >
+              <PlayCircle className="h-3.5 w-3.5" /> Show me how
+            </button>
+          )}
         </div>
 
         <div className="flex-1 overflow-y-auto px-5 py-4">

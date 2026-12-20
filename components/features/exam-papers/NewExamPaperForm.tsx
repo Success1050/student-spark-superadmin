@@ -273,7 +273,7 @@ export function NewExamPaperForm({
       ) : null}
 
       {/* 1. Class and subject */}
-      <div className={cardClass}>
+      <div data-tour="exam-paper-class" className={cardClass}>
         <p className="text-sm font-extrabold text-slate-900 dark:text-white">1. Class and subject</p>
         <div>
           <p className={labelClass}>Class</p>
@@ -357,7 +357,7 @@ export function NewExamPaperForm({
       {/* 3. Questions */}
       <div className={cardClass}>
         <p className="text-sm font-extrabold text-slate-900 dark:text-white">3. Questions</p>
-        <div>
+        <div data-tour="exam-paper-type">
           <p className={labelClass}>Type of questions</p>
           <div className="flex flex-wrap gap-1.5">
             {(
@@ -515,7 +515,7 @@ export function NewExamPaperForm({
       </div>
 
       {/* 4. Notes */}
-      <div className={cardClass}>
+      <div data-tour="exam-paper-notes" className={cardClass}>
         <div>
           <p className="text-sm font-extrabold text-slate-900 dark:text-white">4. Your notes</p>
           <p className="text-[11px] text-slate-500">
@@ -602,6 +602,7 @@ export function NewExamPaperForm({
           Cancel
         </button>
         <button
+          data-tour="exam-paper-generate"
           type="button"
           onClick={() => void handleGenerate()}
           disabled={generating || noOpenTerm}

@@ -463,6 +463,7 @@ export default function SchoolAdminStudentsPage() {
         actions={
           <div className="flex flex-wrap gap-2">
           <button
+            data-tour="students-sample"
             type="button"
             onClick={() =>
               void downloadStudentSample({
@@ -489,6 +490,7 @@ export default function SchoolAdminStudentsPage() {
             </button>
           )}
           <button
+            data-tour="students-enroll"
             type="button"
             onClick={() => {
               if (studentSeatsFull) {
@@ -517,7 +519,7 @@ export default function SchoolAdminStudentsPage() {
 
       {/* Search, Class Filter & Bulk File Import Bar */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-        <div className="lg:col-span-8 flex flex-col sm:flex-row gap-3 rounded-2xl border border-slate-200/80 dark:border-slate-800/80 bg-white dark:bg-slate-900/80 p-4 shadow-xs">
+        <div data-tour="students-search" className="lg:col-span-8 flex flex-col sm:flex-row gap-3 rounded-2xl border border-slate-200/80 dark:border-slate-800/80 bg-white dark:bg-slate-900/80 p-4 shadow-xs">
           <div className="relative flex-1">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <input
@@ -542,6 +544,7 @@ export default function SchoolAdminStudentsPage() {
         </div>
 
         <label
+          data-tour="students-bulk-import"
           onClick={(e) => {
             if (studentSeatsFull) {
               e.preventDefault();

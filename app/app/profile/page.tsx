@@ -258,7 +258,7 @@ function StudentProfileContent() {
           </p>
         </div>
 
-        <div className="flex gap-1.5 overflow-x-auto rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-1 self-start">
+        <div data-tour="profile-tabs" className="flex gap-1.5 overflow-x-auto rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-1 self-start">
           {[
             { id: "PLANS" as const, label: "Plans" },
             { id: "CREDITS" as const, label: "Spark Credits" },
@@ -267,6 +267,7 @@ function StudentProfileContent() {
           ].map((t) => (
             <button
               key={t.id}
+              data-tour={`profile-tab-${t.id.toLowerCase()}`}
               type="button"
               onClick={() => setTab(t.id)}
               className={`shrink-0 rounded-xl px-3.5 py-2 text-xs font-bold cursor-pointer ${
@@ -369,7 +370,7 @@ function StudentProfileContent() {
 
           {/* Current Feature & Daily Quota Breakdown (matching mobile PlanFeaturesCard) */}
           {entitlements && (
-            <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-3">
+            <div data-tour="plans-allowances" className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="font-extrabold text-sm">Your Current Plan Allowances</p>
                 <span className="rounded-full bg-indigo-500/15 px-3 py-0.5 font-bold text-indigo-600 dark:text-indigo-300">
@@ -462,7 +463,7 @@ function StudentProfileContent() {
             ))}
           </div>
 
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+          <div data-tour="plans-grid" className="grid grid-cols-1 gap-4 md:grid-cols-3">
             {(["free", "premium", "pro"] as const).map((key) => {
               const p = plans?.[key];
               const price =
@@ -545,7 +546,7 @@ function StudentProfileContent() {
             </div>
           )}
 
-          <div className="rounded-3xl bg-gradient-to-r from-amber-500 to-orange-600 p-6 text-white shadow-lg flex flex-wrap items-center justify-between gap-4">
+          <div data-tour="credits-balance" className="rounded-3xl bg-gradient-to-r from-amber-500 to-orange-600 p-6 text-white shadow-lg flex flex-wrap items-center justify-between gap-4">
             <div>
               <p className="font-bold uppercase text-amber-100">Spark Credits Balance</p>
               <p className="mt-1 text-3xl font-extrabold">
@@ -570,7 +571,7 @@ function StudentProfileContent() {
             </button>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div data-tour="credits-packs" className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             {(wallet?.packs || []).map((pack: any) => (
               <div
                 key={pack.id}

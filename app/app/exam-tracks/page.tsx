@@ -787,6 +787,7 @@ export default function ExamTracksPage() {
         </div>
 
         <button
+          data-tour="exam-tracks-add"
           type="button"
           onClick={() => setEnrollOpen(true)}
           className="inline-flex items-center gap-1.5 self-start rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-4 py-2.5 text-xs font-bold text-white shadow-md cursor-pointer"
@@ -870,6 +871,7 @@ export default function ExamTracksPage() {
 
                   <div className="flex flex-wrap items-center gap-2">
                     <button
+                      data-tour="exam-tracks-mock"
                       type="button"
                       disabled={busyAction}
                       onClick={handleOpenMockSetup}
@@ -923,7 +925,7 @@ export default function ExamTracksPage() {
 
               {/* Subjects Grid + Syllabus Drilldown */}
               <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-                <div className="lg:col-span-5 space-y-3">
+                <div data-tour="exam-tracks-subjects" className="lg:col-span-5 space-y-3">
                   <p className="text-xs font-bold uppercase tracking-wider text-slate-400">
                     Enrolled Subjects ({activeTrack.subjects?.length || 0})
                   </p>
@@ -1211,7 +1213,7 @@ export default function ExamTracksPage() {
             className="relative z-10 w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-2xl space-y-4 text-xs"
           >
             <h2 className="text-lg font-extrabold">Enroll in an Exam Track</h2>
-            <div className={`grid gap-1.5 ${isTertiary ? "grid-cols-3 sm:grid-cols-5" : "grid-cols-2 sm:grid-cols-4"}`}>
+            <div data-tour="exam-tracks-exam-choice" className={`grid gap-1.5 ${isTertiary ? "grid-cols-3 sm:grid-cols-5" : "grid-cols-2 sm:grid-cols-4"}`}>
               {(isTertiary
                 ? (["JAMB", "WAEC", "NECO", "POST_UTME", "UNIVERSITY"] as ExamCode[])
                 : (["JAMB", "WAEC", "NECO", "POST_UTME"] as ExamCode[])
@@ -1360,6 +1362,7 @@ export default function ExamTracksPage() {
                 Cancel
               </button>
               <button
+                data-tour="exam-tracks-save"
                 type="submit"
                 disabled={enrolling}
                 className="rounded-xl bg-indigo-600 px-5 py-2 font-bold text-white cursor-pointer"

@@ -22,6 +22,7 @@ export const FINANCE_GUIDES: HelpGuide[] = [
       "The numbers update by themselves when a new payment comes in.",
       "Revenue Channel Breakdown on the web shows money paid online, by transfer, by cash and by POS.",
       "School admins can open this desk too.",
+      "Bursars: sign in each morning with the 4-digit code on the school's Sign-in Board, using the Sign in for today box on this page.",
     ],
     keywords: ["bursar", "bursary", "finance", "dashboard", "collected", "outstanding", "school fees"],
   },

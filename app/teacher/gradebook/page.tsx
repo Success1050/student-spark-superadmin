@@ -488,6 +488,7 @@ export default function TeacherGradebookPage() {
         actions={
           <div className="flex flex-wrap gap-2">
             <button
+              data-tour="gradebook-ca-slots"
               type="button"
               disabled={isTermReadOnly || !gb}
               onClick={() => setConfigModalOpen(true)}
@@ -497,6 +498,7 @@ export default function TeacherGradebookPage() {
               {isTertiary ? "Quiz Slots" : "CA Slots"}
             </button>
             <button
+              data-tour="gradebook-import-cbt"
               type="button"
               disabled={isTermReadOnly}
               onClick={() => setCbtModalOpen(true)}
@@ -505,6 +507,7 @@ export default function TeacherGradebookPage() {
               <Sparkles className="h-3.5 w-3.5" /> Import CBT Scores
             </button>
             <button
+              data-tour="gradebook-save"
               type="button"
               disabled={saving || isTermReadOnly || !students.length}
               onClick={() => void handleSave()}
@@ -515,7 +518,7 @@ export default function TeacherGradebookPage() {
           </div>
         }
       >
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-12 text-xs">
+        <div data-tour="gradebook-filters" className="grid grid-cols-1 gap-3 md:grid-cols-12 text-xs">
           <div className="md:col-span-3">
             <label className="mb-1 block font-bold uppercase text-[10px] tracking-wider text-slate-400">
               {isTertiary ? "Level / Cohort" : "Class"}
@@ -674,7 +677,7 @@ export default function TeacherGradebookPage() {
       </div>
 
       <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800/80 bg-white dark:bg-slate-900 overflow-hidden shadow-xs">
-        <div className="overflow-x-auto">
+        <div data-tour="gradebook-table" className="overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead className="border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950 text-[11px] uppercase text-slate-500">
               <tr>

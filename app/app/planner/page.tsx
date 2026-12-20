@@ -702,7 +702,7 @@ function PlannerAndDrillsContent() {
           </p>
         </div>
 
-        <div className="flex gap-1.5 overflow-x-auto rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-1 self-start">
+        <div data-tour="planner-tabs" className="flex gap-1.5 overflow-x-auto rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-1 self-start">
           {[
             { id: "PLANNER" as const, label: "Study Planner & Timer" },
             { id: "DRILLS" as const, label: "Daily Drills" },
@@ -727,7 +727,7 @@ function PlannerAndDrillsContent() {
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
           <div className="lg:col-span-7 space-y-5">
             {/* What should I study now? */}
-            <div className="rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/90 p-5 shadow-xs space-y-3">
+            <div data-tour="planner-study-now" className="rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/90 p-5 shadow-xs space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="flex items-center gap-2 text-sm font-extrabold text-slate-900 dark:text-white">
                   <Compass className="h-4 w-4 text-indigo-500" />
@@ -824,7 +824,7 @@ function PlannerAndDrillsContent() {
             </div>
 
             {/* Today's Adaptive Overview */}
-            <div className="rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/90 p-5 shadow-xs space-y-4">
+            <div data-tour="planner-today" className="rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/90 p-5 shadow-xs space-y-4">
               {adaptive?.plan &&
                 adaptive.plan.daysToExam !== null &&
                 adaptive.plan.daysToExam !== undefined && (
@@ -1279,7 +1279,7 @@ function PlannerAndDrillsContent() {
 
           <div className="lg:col-span-5 space-y-5">
             {/* Focus timer */}
-            <div ref={focusRef} className="space-y-2 scroll-mt-24">
+            <div ref={focusRef} data-tour="planner-focus" className="space-y-2 scroll-mt-24">
               {focusHint && (
                 <p className="rounded-xl bg-indigo-50 dark:bg-indigo-500/10 px-3 py-2 text-[11px] font-semibold text-indigo-700 dark:text-indigo-300">
                   Start a focus session for: {focusHint}
@@ -1290,6 +1290,7 @@ function PlannerAndDrillsContent() {
 
             {/* Generate AI Study Plan (matching all mobile customizations) */}
             <form
+              data-tour="planner-generate"
               onSubmit={handleGeneratePlan}
               noValidate
               className="rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/90 p-5 shadow-xs space-y-4 text-xs"

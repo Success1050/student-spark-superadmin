@@ -16,6 +16,7 @@ import {
   Calendar,
   CalendarDays,
   CheckCircle2,
+  ClipboardCheck,
   Coins,
   Compass,
   CreditCard,
@@ -54,6 +55,7 @@ import {
 import { useWebAuthStore } from "@/store/web-auth.store";
 import { DeleteAccountDialog } from "@/components/account/DeleteAccountDialog";
 import { FirstVisitTip, HelpDrawer, HelpHeaderButton, openHelp } from "@/components/help/HelpCenter";
+import { TourProvider } from "@/components/tour";
 import {
   logoutWebSession,
   subscribeCreditSync,
@@ -157,6 +159,7 @@ const ADMIN_NAV: PortalNavItem[] = [
   { section: "Command", href: "/school-admin", label: "Admin Overview", shortLabel: "Home", icon: Home },
   { section: "People", href: "/school-admin/students", label: "Students & Bulk Import", shortLabel: "Students", icon: Users },
   { section: "People", href: "/school-admin/staff", label: "Staff & Faculty", shortLabel: "Staff", icon: UserCheck },
+  { section: "People", href: "/school-admin/staff-sign-in", label: "Staff Daily Sign-in", shortLabel: "Sign-in", icon: ClipboardCheck },
   { section: "People", href: "/school-admin/parent-circulars", label: "Parents & Circulars", shortLabel: "Parents", icon: Megaphone, instModuleKey: "PARENT_TERMINAL_REPORTS" },
   { section: "Academics", href: "/school-admin/hierarchy", label: "Units, Depts & Subjects", shortLabel: "Hierarchy", icon: Building2 },
   { section: "Academics", href: "/school-admin/classes", label: "Classes & Arms", shortLabel: "Classes", icon: Layers },
@@ -914,6 +917,7 @@ export function WebPortalShell({ children }: { children: React.ReactNode }) {
       {/* Outside the sidebar: its transform would trap a fixed-position dialog. */}
       <DeleteAccountDialog open={deleteAccountOpen} onClose={() => setDeleteAccountOpen(false)} />
       <HelpDrawer supportHref={helpHref} />
+      <TourProvider />
 
       {/* Main Content */}
       <div className="flex flex-1 flex-col min-w-0">

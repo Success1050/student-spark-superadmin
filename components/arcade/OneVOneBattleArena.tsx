@@ -379,7 +379,7 @@ export function OneVOneBattleArena({
       {!battleState ? (
         <div className="space-y-5">
           {/* Personal / 1v1 Game Settings & Game of Choice */}
-          <div className="rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 sm:p-6 shadow-xs space-y-4 text-xs">
+          <div data-tour="battle-settings" className="rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 sm:p-6 shadow-xs space-y-4 text-xs">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h2 className="text-sm font-extrabold text-slate-900 dark:text-white">
@@ -621,7 +621,7 @@ export function OneVOneBattleArena({
 
           <div className="grid grid-cols-1 gap-4 md:grid-cols-3 text-xs">
             {/* Quick Match */}
-            <div className="rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-xs flex flex-col justify-between gap-4">
+            <div data-tour="battle-quick-match" className="rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-xs flex flex-col justify-between gap-4">
               <div className="space-y-2">
                 <div className="inline-flex h-11 w-11 items-center justify-center rounded-2xl bg-indigo-500/15 text-indigo-600">
                   <Search className="h-5 w-5" />
@@ -641,7 +641,7 @@ export function OneVOneBattleArena({
             </div>
 
             {/* Host Private PIN */}
-            <div className="rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-xs flex flex-col justify-between gap-4">
+            <div data-tour="battle-host" className="rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-xs flex flex-col justify-between gap-4">
               <div className="space-y-2">
                 <div className="inline-flex h-11 w-11 items-center justify-center rounded-2xl bg-pink-500/15 text-pink-600">
                   <Swords className="h-5 w-5" />

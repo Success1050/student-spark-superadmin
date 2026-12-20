@@ -42,6 +42,7 @@ export default function SchoolAdminClassesPage() {
         subtitle="Inspect student rosters, subject counts, invite codes, and top performers per class."
         actions={
           <Link
+            data-tour="classes-manage"
             href="/school-admin/hierarchy"
             className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-indigo-700"
           >
@@ -52,7 +53,7 @@ export default function SchoolAdminClassesPage() {
       />
 
       <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800/80 bg-white dark:bg-slate-900/80 p-4 shadow-xs">
-        <div className="relative max-w-md">
+        <div data-tour="classes-search" className="relative max-w-md">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
           <input
             value={search}
@@ -69,9 +70,10 @@ export default function SchoolAdminClassesPage() {
         <EmptyState icon={Layers} title="No classes configured" description="Create classes in the Units & Hierarchy builder." />
       ) : (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 text-xs">
-          {classes.map((c: any) => (
+          {classes.map((c: any, i: number) => (
             <Link
               key={c.id}
+              data-tour={i === 0 ? "classes-card" : undefined}
               href={`/school-admin/classes/${c.id}`}
               className="group rounded-2xl border border-slate-200/80 dark:border-slate-800/80 bg-white dark:bg-slate-900 p-5 space-y-3 shadow-xs transition-all hover:-translate-y-0.5 hover:border-indigo-300 dark:hover:border-indigo-500/50 hover:shadow-md"
             >

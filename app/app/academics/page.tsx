@@ -664,7 +664,7 @@ function StudentAcademicsContent() {
           </p>
         </div>
 
-        <div className="flex items-center gap-1.5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-1 self-start">
+        <div data-tour="study-tabs" className="flex items-center gap-1.5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-1 self-start">
           <button
             type="button"
             onClick={() => setMainTab("NOTES")}
@@ -695,6 +695,7 @@ function StudentAcademicsContent() {
           {/* Left Column: Upload + Notes List */}
           <div className="lg:col-span-4 space-y-4">
             <form
+              data-tour="study-upload"
               onSubmit={handleUploadNote}
               className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/90 p-4 shadow-xs space-y-3"
             >
@@ -770,6 +771,7 @@ function StudentAcademicsContent() {
                 </div>
               )}
               <button
+                data-tour="study-upload-submit"
                 type="submit"
                 disabled={uploading || !selectedFile}
                 className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-indigo-600 py-2.5 text-xs font-bold text-white hover:bg-indigo-500 disabled:opacity-50 cursor-pointer"
@@ -787,7 +789,7 @@ function StudentAcademicsContent() {
               )}
             </form>
 
-            <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/90 p-3 shadow-xs space-y-2.5">
+            <div data-tour="study-notes-list" className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/90 p-3 shadow-xs space-y-2.5">
               <div className="flex items-center justify-between gap-2 px-1">
                 <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
                   Your Notes ({filteredNotes.length})
@@ -922,7 +924,7 @@ function StudentAcademicsContent() {
           </div>
 
           {/* Right Column: Note Study Workspace */}
-          <div className="lg:col-span-8">
+          <div data-tour="study-workspace" className="lg:col-span-8">
             {!activeNote ? (
               <div className="flex min-h-[340px] flex-col items-center justify-center rounded-3xl border border-dashed border-slate-300 dark:border-slate-700 p-8 text-center">
                 <BookOpen className="h-10 w-10 text-indigo-400" />

@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
@@ -14,6 +15,7 @@ import {
   KeyRound,
   Layers,
   Loader2,
+  MessageCircle,
   Plus,
   Search,
   ShieldCheck,
@@ -23,6 +25,7 @@ import {
 } from "lucide-react";
 import { useWebAuthStore } from "@/store/web-auth.store";
 import { schoolAdminPortalApi } from "@/lib/api/school-admin.api";
+import { communitiesApi } from "@/lib/api/student-social-campus.api";
 import { emitEnforcementEvent } from "@/lib/api/enforcement-events";
 import { extractWebApiError } from "@/lib/api/web-client";
 import { PortalPageHeader } from "@/components/ui/PortalPageHeader";
@@ -58,8 +61,11 @@ import { STATIC_STALE_MS } from "@/lib/constants/query";
 
 export default function SchoolAdminStaffPage() {
   const queryClient = useQueryClient();
+  const router = useRouter();
   const user = useWebAuthStore((s) => s.user);
   const schoolId = user?.schoolId || "";
+  // userId of the staff member whose DM is being opened (shows a spinner on that card)
+  const [startingChatUserId, setStartingChatUserId] = useState<string | null>(null);
   const { data: seatUsage } = useSchoolSeatUsage(schoolId);
   const staffBucket = seatUsage?.staff;
   const staffSeatsFull = Boolean(
@@ -484,6 +490,23 @@ export default function SchoolAdminStaffPage() {
       initialPassword: "",
       avatarUrl: st.user?.avatarUrl || null,
     });
+  };
+
+  // Open (or create) a direct-message conversation with this staff member's user account,
+  // then jump straight into it on the Communities DMs tab.
+  const handleStartChat = async (st: { user?: { id?: string } | null; userId?: string }) => {
+    const recipientId: string | undefined = st.user?.id || st.userId;
+    if (!recipientId || startingChatUserId) return;
+    setStartingChatUserId(recipientId);
+    try {
+      const dm = await communitiesApi.startDm(recipientId);
+      const conversationId = dm?.id || dm?.conversation?.id;
+      if (!conversationId) throw new Error("Could not open the conversation. Please try again.");
+      router.push(`/school-admin/communities?dmId=${encodeURIComponent(conversationId)}`);
+    } catch (err) {
+      toast.error(extractWebApiError(err));
+      setStartingChatUserId(null);
+    }
   };
 
   const handleResetPasswordFromSlip = async (userId: string) => {
@@ -1160,6 +1183,23 @@ export default function SchoolAdminStaffPage() {
                           <GitBranch className="h-3 w-3" />
                           Assign
                         </button>
+                        {st.user?.id && st.user.id !== user?.id && (
+                          <button
+                            type="button"
+                            onClick={() => handleStartChat(st)}
+                            disabled={Boolean(startingChatUserId)}
+                            aria-label={`Chat with ${st.user?.fullName || "staff member"}`}
+                            title={`Chat with ${st.user?.fullName || "staff member"}`}
+                            className="rounded-lg border border-emerald-200 dark:border-emerald-800 bg-emerald-50/60 dark:bg-emerald-950/30 px-2.5 py-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-300 inline-flex items-center gap-1 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+                          >
+                            {startingChatUserId === st.user.id ? (
+                              <Loader2 className="h-3 w-3 animate-spin" />
+                            ) : (
+                              <MessageCircle className="h-3 w-3" />
+                            )}
+                            {startingChatUserId === st.user.id ? "Opening..." : "Chat"}
+                          </button>
+                        )}
                         {st.user?.id && (
                           <button
                             type="button"

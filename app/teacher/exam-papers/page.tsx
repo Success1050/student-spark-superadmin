@@ -132,13 +132,13 @@ export default function TeacherExamPapersPage() {
         title="Exam Papers"
         subtitle="Let AI write exam or test questions from your notes. Check them, send to your school admin, and print once approved."
         actions={
-          <button type="button" onClick={() => setCreating(true)} className={primaryBtn}>
+          <button data-tour="exam-papers-new" type="button" onClick={() => setCreating(true)} className={primaryBtn}>
             <Plus className="h-4 w-4" /> New paper
           </button>
         }
       />
 
-      <div className="flex flex-wrap items-center gap-2 text-xs">
+      <div data-tour="exam-papers-filters" className="flex flex-wrap items-center gap-2 text-xs">
         {STATUS_FILTERS.map((f) => (
           <button
             key={f.value || "ALL"}

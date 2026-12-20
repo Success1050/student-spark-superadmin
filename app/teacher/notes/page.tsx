@@ -612,6 +612,7 @@ export default function TeacherNotesAndSchemePage() {
               <CalendarRange className="h-4 w-4" /> Scheme of Work
             </button>
             <button
+              data-tour="notes-create"
               type="button"
               onClick={() => openCreateModalForTopic()}
               className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white cursor-pointer"
@@ -622,7 +623,7 @@ export default function TeacherNotesAndSchemePage() {
         }
       />
 
-      <div className="flex flex-wrap gap-2">
+      <div data-tour="notes-tabs" className="flex flex-wrap gap-2">
         <button
           type="button"
           onClick={() => setTab("NOTES")}
@@ -1252,7 +1253,7 @@ export default function TeacherNotesAndSchemePage() {
           </div>
 
           {!editingNoteId && (
-            <div className="flex gap-2">
+            <div data-tour="notes-ai-topic" className="flex gap-2">
               <input
                 value={topic}
                 onChange={(e) => setTopic(e.target.value)}
@@ -1303,6 +1304,7 @@ export default function TeacherNotesAndSchemePage() {
           />
 
           <textarea
+            data-tour="notes-content"
             rows={9}
             value={content}
             onChange={(e) => setContent(e.target.value)}
@@ -1362,6 +1364,7 @@ export default function TeacherNotesAndSchemePage() {
               </button>
             )}
             <button
+              data-tour="notes-publish"
               type="button"
               disabled={savingNote}
               onClick={() => void handleSaveNote()}

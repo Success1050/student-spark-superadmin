@@ -36,6 +36,7 @@ import { PortalPageHeader } from "@/components/ui/PortalPageHeader";
 import { KpiCard } from "@/components/ui/KpiCard";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { useModuleGate } from "@/hooks/useEntitlements";
+import { StaffSignInCard } from "@/components/staff-attendance/StaffSignInCard";
 
 export default function TeacherOverviewPage() {
   const queryClient = useQueryClient();
@@ -299,6 +300,7 @@ export default function TeacherOverviewPage() {
               <KeyRound className="h-3.5 w-3.5" /> Take Attendance
             </Link>
             <Link
+              data-tour="teacher-open-gradebook"
               href="/teacher/gradebook"
               className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 px-3.5 py-2 text-xs font-bold"
             >
@@ -308,6 +310,8 @@ export default function TeacherOverviewPage() {
           </div>
         }
       />
+
+      {user?.schoolId ? <StaffSignInCard /> : null}
 
       <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
         <KpiCard

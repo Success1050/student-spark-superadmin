@@ -218,7 +218,7 @@ export function EnrollStudentModal({
       }
       maxWidthClass="max-w-2xl"
     >
-      <form onSubmit={handleSubmit} className="space-y-4 text-xs">
+      <form data-tour="enroll-student-form" onSubmit={handleSubmit} className="space-y-4 text-xs">
         {/* Student Photo */}
         {editingStudent && editUserId ? (
           <div className="flex items-center gap-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-900/40 p-3">

@@ -675,7 +675,7 @@ function OpportunitiesContent() {
       </div>
 
       {/* Search Bar */}
-      <div className="relative max-w-md">
+      <div data-tour="opps-search" className="relative max-w-md">
         <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
         <input
           value={search}
@@ -691,7 +691,7 @@ function OpportunitiesContent() {
 
       {tab === "OPPORTUNITIES" ? (
         <div className="space-y-4">
-          <div className="flex gap-2 overflow-x-auto pb-1">
+          <div data-tour="opps-categories" className="flex gap-2 overflow-x-auto pb-1">
             {["ALL", "SCHOLARSHIP", "GRANT_HACKATHON", "ACADEMIC_EVENT", "NEWS", "JOB_VACANCY"].map(
               (cat) => (
                 <button
@@ -720,7 +720,7 @@ function OpportunitiesContent() {
               No matching opportunities found.
             </div>
           ) : (
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3 text-xs">
+            <div data-tour="opps-list" className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3 text-xs">
               {opps.map((item: any) => {
                 const badge = deadlineBadge(item.deadlineAt || item.deadline || item.expiresAt);
                 const org = item.organizationName || item.organization;

@@ -1209,7 +1209,7 @@ function GamesArcadeContent() {
           </p>
         </div>
 
-        <div className="flex gap-1.5 overflow-x-auto rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-1 self-start">
+        <div data-tour="arcade-tabs" className="flex gap-1.5 overflow-x-auto rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-1 self-start">
           {[
             { id: "ARCADE" as const, label: "Solo Games" },
             { id: "BATTLE" as const, label: "1v1 Battle" },
@@ -1220,6 +1220,7 @@ function GamesArcadeContent() {
           ].map((t) => (
             <button
               key={t.id}
+              data-tour={`arcade-tab-${t.id.toLowerCase()}`}
               type="button"
               onClick={() => setTab(t.id)}
               className={`shrink-0 rounded-xl px-3.5 py-2 text-xs font-bold cursor-pointer ${

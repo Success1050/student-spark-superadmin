@@ -317,6 +317,7 @@ export default function SchoolFinanceStructuresPage() {
               </button>
             )}
             <button
+              data-tour="fees-new"
               type="button"
               onClick={openCreateModal}
               className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 px-4 py-2 text-xs font-bold text-white cursor-pointer"
@@ -328,7 +329,7 @@ export default function SchoolFinanceStructuresPage() {
       />
 
       {/* Class Filter Bar */}
-      <div className="flex flex-wrap gap-1.5 text-xs">
+      <div data-tour="fees-filter" className="flex flex-wrap gap-1.5 text-xs">
         <button
           type="button"
           onClick={() => setClassFilter("ALL")}
@@ -566,7 +567,7 @@ export default function SchoolFinanceStructuresPage() {
         maxWidthClass="max-w-2xl"
       >
         <div className="space-y-4 text-xs">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div data-tour="fees-title" className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="font-bold text-slate-700 dark:text-slate-200">Fee Title *</label>
               <input
@@ -590,7 +591,7 @@ export default function SchoolFinanceStructuresPage() {
           </div>
 
           {/* Target Scope */}
-          <div className="space-y-1.5">
+          <div data-tour="fees-scope" className="space-y-1.5">
             <label className="font-bold text-slate-700 dark:text-slate-200">Target Scope *</label>
             <div className="flex flex-wrap gap-1.5">
               {(isTertiary
@@ -788,7 +789,7 @@ export default function SchoolFinanceStructuresPage() {
           )}
 
           {/* Fee Items Breakdown Builder */}
-          <div className="rounded-xl border border-slate-200 dark:border-slate-700 p-3.5 space-y-2.5">
+          <div data-tour="fees-items" className="rounded-xl border border-slate-200 dark:border-slate-700 p-3.5 space-y-2.5">
             <div className="flex items-center justify-between">
               <span className="font-extrabold">
                 Fee Items Breakdown ({feeItems.length})
@@ -847,7 +848,7 @@ export default function SchoolFinanceStructuresPage() {
           isAdmin &&
           (editingFee.approvalStatus === "PENDING_APPROVAL" ||
             editingFee.approvalStatus === "REJECTED") ? (
-            <div className="flex gap-2">
+            <div data-tour="fees-save" className="flex gap-2">
               <button
                 type="button"
                 disabled={savingFee}
@@ -867,6 +868,7 @@ export default function SchoolFinanceStructuresPage() {
             </div>
           ) : (
             <button
+              data-tour="fees-save"
               type="button"
               disabled={savingFee}
               onClick={() => handleSaveFee(false)}
