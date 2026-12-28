@@ -234,6 +234,10 @@ function getNavForRole(
           !isTertiary && i.section === "Campus & Library"
             ? "School & Library"
             : i.section;
+        // PIN check-in is tertiary-only; primary & secondary teachers take the class register.
+        if (!isTertiary && i.href === "/teacher/attendance") {
+          return { ...i, section: nextSection, label: "Class Attendance" };
+        }
         if (!isTertiary && i.href === "/teacher/notes") {
           return { ...i, section: nextSection, label: "Lesson Notes & Schemes" };
         }

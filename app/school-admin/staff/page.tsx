@@ -105,17 +105,13 @@ export default function SchoolAdminStaffPage() {
   const [address, setAddress] = useState("");
   const [dateHired, setDateHired] = useState("");
   const [createFormClassIds, setCreateFormClassIds] = useState<string[]>([]);
-  const [createHandlesAllSubjects, setCreateHandlesAllSubjects] = useState(false);
-  const [createAssignedClassIds, setCreateAssignedClassIds] = useState<string[]>([]);
   const [createAssignedSubjectIds, setCreateAssignedSubjectIds] = useState<string[]>([]);
   const [submitting, setSubmitting] = useState(false);
 
   // Assign Classes & Subjects Modal state
   const [assignStaff, setAssignStaff] = useState<any | null>(null);
-  const [assignedClassIds, setAssignedClassIds] = useState<string[]>([]);
   const [assignedSubjectIds, setAssignedSubjectIds] = useState<string[]>([]);
   const [formClassIds, setFormClassIds] = useState<string[]>([]);
-  const [handlesAllSubjects, setHandlesAllSubjects] = useState(false);
   const [savingAssignments, setSavingAssignments] = useState(false);
 
   // Quick-Create Subject helper state (shared across Create & Assign modals)
@@ -250,8 +246,6 @@ export default function SchoolAdminStaffPage() {
     setAddress("");
     setDateHired("");
     setCreateFormClassIds([]);
-    setCreateHandlesAllSubjects(false);
-    setCreateAssignedClassIds([]);
     setCreateAssignedSubjectIds([]);
     setQuickSubjectName("");
     setQuickSubjectClassId(allClasses[0]?.id || "");
@@ -293,24 +287,6 @@ export default function SchoolAdminStaffPage() {
 
     setSubmitting(true);
     try {
-      const derivedSubjectClassIds = Array.from(
-        new Set(
-          createAssignedSubjectIds
-            .map((sid) => allSubjects.find((s: any) => s.id === sid)?.classId)
-            .filter((cid): cid is string => Boolean(cid)),
-        ),
-      );
-      const effectiveAssignedClasses =
-        role === "SCHOOL_FINANCE"
-          ? []
-          : isTertiary
-            ? derivedSubjectClassIds
-            : createAssignedClassIds.length > 0
-              ? createAssignedClassIds
-              : createHandlesAllSubjects && createFormClassIds.length > 0
-                ? createFormClassIds
-                : [];
-
       const res = await schoolAdminPortalApi.createStaff(schoolId, {
         fullName: fullName.trim(),
         role,
@@ -331,13 +307,11 @@ export default function SchoolAdminStaffPage() {
         employmentType: employmentType.trim() || undefined,
         yearsOfExperience: parsedYears,
         dateHired: dateHired || undefined,
-        handlesAllSubjects: role === "TEACHER" && !isTertiary ? createHandlesAllSubjects : false,
         formClassIds:
           role === "TEACHER" && !isTertiary && createFormClassIds.length > 0
             ? createFormClassIds
             : undefined,
-        assignedClassIds:
-          effectiveAssignedClasses.length > 0 ? effectiveAssignedClasses : undefined,
+        // Classes (and "teaches every subject") are worked out on the server from these subjects.
         assignedSubjectIds:
           role === "TEACHER" && createAssignedSubjectIds.length > 0
             ? createAssignedSubjectIds
@@ -391,10 +365,7 @@ export default function SchoolAdminStaffPage() {
     mode: "create" | "assign" = "assign",
   ) => {
     const targetName = (presetName || quickSubjectName).trim();
-    const currentClassIds =
-      mode === "create" ? createAssignedClassIds : assignedClassIds;
-    const targetClassId =
-      quickSubjectClassId || currentClassIds[0] || allClasses[0]?.id || "";
+    const targetClassId = quickSubjectClassId || allClasses[0]?.id || "";
     if (!targetName) {
       toast.error(`Enter or pick a ${terminology.courseLabel.toLowerCase()} name.`);
       return;
@@ -427,15 +398,9 @@ export default function SchoolAdminStaffPage() {
           setCreateAssignedSubjectIds((prev) =>
             prev.includes(createdSubId) ? prev : [...prev, createdSubId],
           );
-          setCreateAssignedClassIds((prev) =>
-            prev.includes(targetClassId) ? prev : [...prev, targetClassId],
-          );
         } else {
           setAssignedSubjectIds((prev) =>
             prev.includes(createdSubId) ? prev : [...prev, createdSubId],
-          );
-          setAssignedClassIds((prev) =>
-            prev.includes(targetClassId) ? prev : [...prev, targetClassId],
           );
         }
         setQuickSubjectName("");
@@ -450,10 +415,23 @@ export default function SchoolAdminStaffPage() {
 
   const openAssignModal = (st: any) => {
     setAssignStaff(st);
-    setAssignedClassIds((st.assignedClasses || []).map((c: any) => c.id));
-    setAssignedSubjectIds((st.assignedSubjects || []).map((s: any) => s.id));
+    // Teachers set up with the old "teaches every subject" switch: show every subject of their
+    // classes as ticked, so saving keeps them on all those subjects.
+    const fullClassIds: string[] =
+      !isTertiary && st.handlesAllSubjects
+        ? (st.assignedClasses || []).map((c: { id: string }) => c.id)
+        : [];
+    setAssignedSubjectIds(
+      Array.from(
+        new Set<string>([
+          ...(st.assignedSubjects || []).map((s: { id: string }) => s.id),
+          ...allSubjects
+            .filter((s: { classId: string }) => fullClassIds.includes(s.classId))
+            .map((s: { id: string }) => s.id),
+        ]),
+      ),
+    );
     setFormClassIds((st.formClasses || []).map((c: any) => c.id));
-    setHandlesAllSubjects(Boolean(st.handlesAllSubjects));
     setQuickSubjectClassId(allClasses[0]?.id || "");
   };
 
@@ -463,10 +441,9 @@ export default function SchoolAdminStaffPage() {
     setSavingAssignments(true);
     try {
       await schoolAdminPortalApi.assignStaffCourses(schoolId, assignStaff.id, {
-        classIds: assignedClassIds,
+        // Classes and "teaches every subject" follow from the subjects on the server.
         subjectIds: assignedSubjectIds,
         formClassIds,
-        handlesAllSubjects: isTertiary ? false : handlesAllSubjects,
       });
       toast.success("Class, subject & Form Teacher assignments saved!");
       setAssignStaff(null);
@@ -997,10 +974,6 @@ export default function SchoolAdminStaffPage() {
                 isTertiary={isTertiary}
                 formClassIds={createFormClassIds}
                 onChangeFormClassIds={setCreateFormClassIds}
-                handlesAllSubjects={createHandlesAllSubjects}
-                onChangeHandlesAllSubjects={setCreateHandlesAllSubjects}
-                assignedClassIds={createAssignedClassIds}
-                onChangeAssignedClassIds={setCreateAssignedClassIds}
                 assignedSubjectIds={createAssignedSubjectIds}
                 onChangeAssignedSubjectIds={setCreateAssignedSubjectIds}
                 selectedDepartmentId={departmentId}
@@ -1054,10 +1027,6 @@ export default function SchoolAdminStaffPage() {
             isTertiary={isTertiary}
             formClassIds={formClassIds}
             onChangeFormClassIds={setFormClassIds}
-            handlesAllSubjects={handlesAllSubjects}
-            onChangeHandlesAllSubjects={setHandlesAllSubjects}
-            assignedClassIds={assignedClassIds}
-            onChangeAssignedClassIds={setAssignedClassIds}
             assignedSubjectIds={assignedSubjectIds}
             onChangeAssignedSubjectIds={setAssignedSubjectIds}
             selectedDepartmentId={assignStaff?.departmentId}

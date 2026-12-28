@@ -165,7 +165,7 @@ function CampusHubContent() {
         <p className="text-xs text-slate-500 dark:text-slate-400">
           {isTertiary
             ? "Attendance PINs, semester results, school fees, Course Rep slips, SUG elections & live rankings."
-            : "Class attendance PINs, term report cards, school fees & live class rankings."}
+            : "Attendance records, term report cards, school fees & live class rankings."}
         </p>
       </div>
 
@@ -203,34 +203,38 @@ function CampusHubContent() {
       {tab === "ATTENDANCE" && (
         <div className="space-y-6">
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-            <form
-              onSubmit={handlePinCheckIn}
-              className="lg:col-span-5 rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-xs space-y-4 text-xs"
-            >
-              <h2 className="text-base font-extrabold">
-                {isTertiary ? "Lecture PIN Check-In" : "Class Attendance Check-In"}
-              </h2>
-              <p className="text-slate-500">
-                {isTertiary
-                  ? "Enter the 4-digit PIN displayed by your lecturer to record today's attendance."
-                  : "Enter the 4-digit PIN shared by your teacher to mark today's attendance."}
-              </p>
-              <input
-                value={pinInput}
-                onChange={(e) => setPinInput(e.target.value.replace(/\D/g, "").slice(0, 6))}
-                placeholder="e.g. 4821"
-                className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 py-3 text-center font-mono text-2xl font-bold tracking-[0.4em]"
-              />
-              <button
-                type="submit"
-                disabled={checkingIn || !pinInput.trim()}
-                className="w-full rounded-xl bg-indigo-600 py-3 font-bold text-white hover:bg-indigo-500 disabled:opacity-50 cursor-pointer"
+            {/* PIN check-in is tertiary-only: primary & secondary students don't bring phones
+                to school, so their teachers take the class roll call instead. */}
+            {isTertiary && (
+              <form
+                onSubmit={handlePinCheckIn}
+                className="lg:col-span-5 rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-xs space-y-4 text-xs"
               >
-                {checkingIn ? "Checking In..." : "Mark Me Present"}
-              </button>
-            </form>
+                <h2 className="text-base font-extrabold">
+                  {isTertiary ? "Lecture PIN Check-In" : "Class Attendance Check-In"}
+                </h2>
+                <p className="text-slate-500">
+                  {isTertiary
+                    ? "Enter the 4-digit PIN displayed by your lecturer to record today's attendance."
+                    : "Enter the 4-digit PIN shared by your teacher to mark today's attendance."}
+                </p>
+                <input
+                  value={pinInput}
+                  onChange={(e) => setPinInput(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                  placeholder="e.g. 4821"
+                  className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 py-3 text-center font-mono text-2xl font-bold tracking-[0.4em]"
+                />
+                <button
+                  type="submit"
+                  disabled={checkingIn || !pinInput.trim()}
+                  className="w-full rounded-xl bg-indigo-600 py-3 font-bold text-white hover:bg-indigo-500 disabled:opacity-50 cursor-pointer"
+                >
+                  {checkingIn ? "Checking In..." : "Mark Me Present"}
+                </button>
+              </form>
+            )}
 
-            <div className="lg:col-span-7 space-y-3">
+            <div className={`${isTertiary ? "lg:col-span-7" : "lg:col-span-12"} space-y-3`}>
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                 <p className="font-bold uppercase tracking-wider text-slate-400">
                   Attendance Breakdown

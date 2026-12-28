@@ -193,7 +193,7 @@ export default function StudentPortalHomePage() {
       title: "Results, Attendance & Fees",
       desc: isTertiary
         ? "Check term CGPA/grades, lecture PIN check-in & Paystack fee clearance"
-        : "Check term report cards, class PIN attendance check-in & school fees",
+        : "Check term report cards, attendance records & school fees",
       icon: CreditCard,
       color: "bg-emerald-500/15 text-emerald-600 dark:text-emerald-300",
       show: isInstitutional,

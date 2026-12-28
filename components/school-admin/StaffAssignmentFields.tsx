@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import { CheckSquare, Loader2, PlusCircle, Search, Shield, ShieldCheck, Square } from "lucide-react";
+import { Loader2, PlusCircle, Search, Shield, ShieldCheck } from "lucide-react";
 
 const TEACHER_SUBJECT_PRESETS = [
   "Mathematics",
@@ -40,10 +40,6 @@ export function StaffAssignmentFields({
   isTertiary = false,
   formClassIds,
   onChangeFormClassIds,
-  handlesAllSubjects,
-  onChangeHandlesAllSubjects,
-  assignedClassIds,
-  onChangeAssignedClassIds,
   assignedSubjectIds,
   onChangeAssignedSubjectIds,
   selectedDepartmentId,
@@ -60,10 +56,6 @@ export function StaffAssignmentFields({
   isTertiary?: boolean;
   formClassIds: string[];
   onChangeFormClassIds: React.Dispatch<React.SetStateAction<string[]>>;
-  handlesAllSubjects: boolean;
-  onChangeHandlesAllSubjects: (value: boolean) => void;
-  assignedClassIds: string[];
-  onChangeAssignedClassIds: React.Dispatch<React.SetStateAction<string[]>>;
   assignedSubjectIds: string[];
   onChangeAssignedSubjectIds: React.Dispatch<React.SetStateAction<string[]>>;
   selectedDepartmentId?: string;
@@ -225,53 +217,6 @@ export function StaffAssignmentFields({
               <p className="text-[11px] text-slate-400">No matching classes found.</p>
             )}
           </div>
-
-          {/* 2. Classes Assigned (Teaches In) + Handles All Subjects */}
-          <div className="space-y-2 pt-1">
-            <p className="font-extrabold text-slate-800 dark:text-slate-100">
-              {terminology.levelLabel.includes("Class") ? "Classes" : `${terminology.levelLabel}s`} This {terminology.educatorLabel} Is Assigned To ({assignedClassIds.length}):
-            </p>
-
-            <label className="flex items-center justify-between gap-3 rounded-xl border border-indigo-200 dark:border-indigo-800/70 bg-indigo-50/50 dark:bg-indigo-950/25 p-3 cursor-pointer">
-              <div>
-                <p className="font-bold text-slate-900 dark:text-white">
-                  Teaches Every {terminology.courseLabel} in Their Class(es)
-                </p>
-                <p className="text-[11px] text-slate-500">
-                  Turn ON for class teachers (Nursery/Primary) who teach all subjects. Leave OFF for subject teachers.
-                </p>
-              </div>
-              <input
-                type="checkbox"
-                checked={handlesAllSubjects}
-                onChange={(e) => onChangeHandlesAllSubjects(e.target.checked)}
-                className="h-4 w-4 accent-indigo-600"
-              />
-            </label>
-
-            {filteredClasses.length > 0 && (
-              <div className="flex flex-wrap gap-1.5">
-                {filteredClasses.map((c: any) => {
-                  const checked = assignedClassIds.includes(c.id);
-                  return (
-                    <button
-                      key={`cls-${c.id}`}
-                      type="button"
-                      onClick={() => toggleId(onChangeAssignedClassIds, c.id)}
-                      className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 font-bold cursor-pointer transition ${
-                        checked
-                          ? "bg-indigo-600 text-white shadow-xs"
-                          : "border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:border-indigo-300"
-                      }`}
-                    >
-                      {checked ? <CheckSquare className="h-3.5 w-3.5" /> : <Square className="h-3.5 w-3.5 text-slate-400" />}
-                      {c.name}
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </div>
         </>
       )}
 
@@ -303,11 +248,9 @@ export function StaffAssignmentFields({
       <div className="space-y-2 pt-1">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="font-extrabold text-slate-800 dark:text-slate-100">
-            {!isTertiary && handlesAllSubjects
-              ? `Extra ${terminology.courseLabel}s in Other Classes (${assignedSubjectIds.length}) — Optional`
-              : isTertiary
-                ? `Courses Handled Across Levels (${assignedSubjectIds.length})`
-                : `${terminology.courseLabel}s & Classes They Teach (${assignedSubjectIds.length})`}
+            {isTertiary
+              ? `Courses Handled Across Levels (${assignedSubjectIds.length})`
+              : `${terminology.courseLabel}s & Classes They Teach (${assignedSubjectIds.length})`}
           </p>
           <div className="flex items-center gap-1.5">
             {filteredSubjects.length > 0 && (
@@ -340,6 +283,12 @@ export function StaffAssignmentFields({
             )}
           </div>
         </div>
+
+        {!isTertiary && (
+          <p className="text-[11px] text-slate-500">
+            Their classes are set from the {terminology.courseLabel.toLowerCase()}s you pick. Class teacher who teaches everything? Switch to &ldquo;By {terminology.levelLabel}&rdquo; and tap &ldquo;Select all&rdquo; for their class.
+          </p>
+        )}
 
         {/* Inline Quick-Add Subject */}
         {showQuickAdd && onQuickCreateSubject && (
@@ -437,16 +386,25 @@ export function StaffAssignmentFields({
               );
             })
           ) : (
-            subjectsGroupedByClass.map((grp) => (
+            subjectsGroupedByClass.map((grp) => {
+              // Every subject of the class (not just the ones matching the filter): one tap for a
+              // class teacher who teaches everything.
+              const classSubjectIds = allSubjects
+                .filter((s) => s.classId === grp.classId)
+                .map((s) => s.id);
+              const allInClassChecked = classSubjectIds.every((id) => assignedSubjectIds.includes(id));
+              return (
               <div key={grp.classId} className="rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-2.5 space-y-2">
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-extrabold text-slate-800 dark:text-slate-100">{grp.className}</span>
                   <button
                     type="button"
-                    onClick={() => toggleManySubjects(grp.subjects.map((s) => s.id))}
+                    onClick={() => toggleManySubjects(classSubjectIds)}
                     className="text-[11px] font-bold text-indigo-600 hover:underline cursor-pointer"
                   >
-                    Toggle all ({grp.subjects.length})
+                    {allInClassChecked
+                      ? `Unselect all in this ${isTertiary ? terminology.levelLabel.toLowerCase() : "class"}`
+                      : `Select all ${terminology.courseLabel.toLowerCase()}s in this ${isTertiary ? terminology.levelLabel.toLowerCase() : "class"} (${classSubjectIds.length})`}
                   </button>
                 </div>
                 <div className="flex flex-wrap gap-1.5">
@@ -470,7 +428,8 @@ export function StaffAssignmentFields({
                   })}
                 </div>
               </div>
-            ))
+              );
+            })
           )}
         </div>
       </div>

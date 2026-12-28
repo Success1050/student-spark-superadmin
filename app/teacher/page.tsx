@@ -122,7 +122,8 @@ export default function TeacherOverviewPage() {
     {
       href: "/teacher/attendance",
       moduleKey: "ATTENDANCE",
-      title: "Smart Attendance & PINs",
+      // PIN check-in is tertiary-only (non-tertiary students don't bring phones to school)
+      title: isTertiary ? "Smart Attendance & PINs" : "Class Attendance",
       desc: isTertiary
         ? "Generate 4-digit lecture check-in PINs, run roll call & export Excel registers."
         : "Record daily class roll call, calendar views & export attendance sheets.",

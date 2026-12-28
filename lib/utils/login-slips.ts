@@ -127,7 +127,7 @@ function slipCardHtml(slip: LoginSlip, mode: SlipPrintMode): string {
   const note =
     mode === "credentials" && slip.temporaryPassword
       ? "Change your password at first sign-in."
-      : "Ask your teacher if you've forgotten your password.";
+      : "Forgotten your password? Ask your school admin to reset it.";
   const parentBox =
     slip.kind === "student" && slip.parentLinkCode
       ? `<div class="parent"><div class="pc-label">Parent code</div><div class="pc">${esc(formatParentCode(slip.parentLinkCode))}</div><div class="pc-help">${esc(PARENT_CODE_HELP)}</div></div>`

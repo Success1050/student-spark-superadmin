@@ -88,9 +88,9 @@ export const ADMIN_GUIDES: HelpGuide[] = [
     steps: [
       "Tap Onboard Staff (on the app, tap + Add).",
       "Choose the staff category (teacher or Bursar / Finance), fill in their name, email and other details.",
-      "Optionally pick their classes and subjects, and make them Form Teacher of a class.",
+      "Optionally make them Form Teacher of a class, and tick the subjects and classes they teach. Their classes are set automatically from those subjects. For a class teacher who teaches everything, use By Class and tap Select all subjects in this class.",
       "Tap Create Staff & Issue Slip and give them their login slip.",
-      "Later, tap Assign or Manage on a staff member to change classes, subjects or profile details, then save.",
+      "Later, tap Assign or Manage on a staff member to change their form class, subjects or profile details, then save.",
     ],
     notes: [
       "Create your classes and subjects in Units & Hierarchy first, so you can assign them.",

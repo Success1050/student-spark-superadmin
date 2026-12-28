@@ -358,14 +358,17 @@ export default function TeacherAttendancePage() {
         }
         actions={
           <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              disabled={!isEditable}
-              onClick={handleGeneratePin}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-bold text-white disabled:opacity-45 cursor-pointer"
-            >
-              <KeyRound className="h-3.5 w-3.5" /> Generate PIN
-            </button>
+            {/* PIN check-in is tertiary-only: primary & secondary students don't bring phones to school */}
+            {isTertiary && (
+              <button
+                type="button"
+                disabled={!isEditable}
+                onClick={handleGeneratePin}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-bold text-white disabled:opacity-45 cursor-pointer"
+              >
+                <KeyRound className="h-3.5 w-3.5" /> Generate PIN
+              </button>
+            )}
             <button
               type="button"
               onClick={() => void handleExportCurrentXlsx()}
@@ -583,7 +586,7 @@ export default function TeacherAttendancePage() {
         </div>
       )}
 
-      {livePin && (
+      {isTertiary && livePin && (
         <div className="rounded-2xl border border-indigo-300 bg-indigo-600 p-5 text-center text-white shadow-lg">
           <p className="text-xs font-bold uppercase tracking-widest text-indigo-100">
             Active {byClass ? "Class" : "Lecture"} Check-In PIN (Valid 10 Mins)

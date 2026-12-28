@@ -126,12 +126,6 @@ export const teacherPortalApi = {
     webApiClient.get<any>(
       `/teacher/roster/${encodeURIComponent(studentProfileId)}/record${termId ? `?termId=${encodeURIComponent(termId)}` : ""}`,
     ),
-  /** Form / class teacher only (403 otherwise). Returns `{ credentialSlip }`. */
-  resetStudentPassword: (studentProfileId: string) =>
-    webApiClient.post<any>(
-      `/teacher/students/${encodeURIComponent(studentProfileId)}/reset-password`,
-      {},
-    ),
 
   // Attendance
   attendanceSummary: (

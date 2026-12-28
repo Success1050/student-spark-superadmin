@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
@@ -115,10 +115,8 @@ export default function SchoolAdminTeacherDetailPage() {
   const [dateHired, setDateHired] = useState("");
 
   // Assignments state
-  const [selectedAssignedClassIds, setSelectedAssignedClassIds] = useState<string[]>([]);
   const [selectedSubjectIds, setSelectedSubjectIds] = useState<string[]>([]);
   const [selectedFormClassIds, setSelectedFormClassIds] = useState<string[]>([]);
-  const [handlesAllSubjects, setHandlesAllSubjects] = useState(false);
 
   // Quick-add subject
   const [quickSubjectName, setQuickSubjectName] = useState("");
@@ -147,14 +145,27 @@ export default function SchoolAdminTeacherDetailPage() {
         : "",
     );
     setDateHired(staff.dateHired ? String(staff.dateHired).slice(0, 10) : "");
-    setSelectedAssignedClassIds((staff.assignedClasses || []).map((c: any) => c.id));
     setSelectedSubjectIds((staff.assignedSubjects || []).map((s: any) => s.id));
     setSelectedFormClassIds((staff.formClasses || []).map((c: any) => c.id));
-    setHandlesAllSubjects(Boolean(staff.handlesAllSubjects));
   }, [staff]);
 
   const allSubjects = useMemo(() => hierarchy?.allSubjects || [], [hierarchy]);
   const allClasses = useMemo(() => hierarchy?.allClasses || [], [hierarchy]);
+
+  // Teachers set up with the old "teaches every subject" switch: tick every subject of their
+  // classes (once per load), so saving keeps them on all those subjects.
+  const prefilledStaffRef = useRef<unknown>(null);
+  useEffect(() => {
+    if (!staff || isTertiary || !staff.handlesAllSubjects || allSubjects.length === 0) return;
+    if (prefilledStaffRef.current === staff) return;
+    prefilledStaffRef.current = staff;
+    const fullClassIds: string[] = (staff.assignedClasses || []).map((c: { id: string }) => c.id);
+    const extra: string[] = allSubjects
+      .filter((s: { classId: string }) => fullClassIds.includes(s.classId))
+      .map((s: { id: string }) => s.id);
+    // Only adds ticks once per loaded profile (guarded above), so it can't loop.
+    setSelectedSubjectIds((prev) => Array.from(new Set([...prev, ...extra])));
+  }, [staff, allSubjects, isTertiary]);
   const departments = useMemo(
     () => [
       ...(hierarchy?.academicUnits || []).flatMap((u: any) => u.departments || []),
@@ -216,10 +227,9 @@ export default function SchoolAdminTeacherDetailPage() {
         dateHired: dateHired || null,
       });
       await schoolAdminPortalApi.assignStaffCourses(schoolId, id, {
-        classIds: selectedAssignedClassIds,
+        // Classes and "teaches every subject" follow from the subjects on the server.
         subjectIds: selectedSubjectIds,
         formClassIds: selectedFormClassIds,
-        handlesAllSubjects: isTertiary ? false : handlesAllSubjects,
       });
       toast.success("Staff profile, classes & subject allocations saved!");
       await refetch();
@@ -233,7 +243,7 @@ export default function SchoolAdminTeacherDetailPage() {
   const handleQuickCreateSubject = async (presetName?: string) => {
     const targetName = (presetName || quickSubjectName).trim();
     const targetClassId =
-      quickSubjectClassId || selectedAssignedClassIds[0] || allClasses[0]?.id || "";
+      quickSubjectClassId || allClasses[0]?.id || "";
     if (!targetName) {
       toast.error(`Please enter or click a ${terminology.courseLabel.toLowerCase()} name.`);
       return;
@@ -261,9 +271,6 @@ export default function SchoolAdminTeacherDetailPage() {
       if (createdSubId) {
         setSelectedSubjectIds((prev) =>
           prev.includes(createdSubId) ? prev : [...prev, createdSubId],
-        );
-        setSelectedAssignedClassIds((prev) =>
-          prev.includes(targetClassId) ? prev : [...prev, targetClassId],
         );
         setQuickSubjectName("");
         toast.success(`Added ${targetName}! Remember to save changes.`);
@@ -729,10 +736,6 @@ export default function SchoolAdminTeacherDetailPage() {
                   isTertiary={isTertiary}
                   formClassIds={selectedFormClassIds}
                   onChangeFormClassIds={setSelectedFormClassIds}
-                  handlesAllSubjects={handlesAllSubjects}
-                  onChangeHandlesAllSubjects={setHandlesAllSubjects}
-                  assignedClassIds={selectedAssignedClassIds}
-                  onChangeAssignedClassIds={setSelectedAssignedClassIds}
                   assignedSubjectIds={selectedSubjectIds}
                   onChangeAssignedSubjectIds={setSelectedSubjectIds}
                   selectedDepartmentId={departmentId}

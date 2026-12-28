@@ -349,12 +349,14 @@ export function OnboardingGuideView({
           <div className="flex flex-wrap items-center justify-between gap-2 mb-5">
             <div>
               <h2 className="text-lg font-bold text-slate-900 dark:text-white">
-                Built for every role on campus
+                {/* Tertiary (universities/polytechnics) — hidden while we focus on primary & secondary schools: "Built for every role on campus" */}
+                Built for every role in your school
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400">
                 Choose how you want to enter StudentSpark — each role stays strictly scoped to its workspace.
               </p>
             </div>
+            {/* Tertiary (universities/polytechnics) — hidden while we focus on primary & secondary schools
             <Link
               href="/auth/sug-join"
               className="inline-flex items-center gap-1.5 rounded-xl border border-amber-300 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-500/10 px-3.5 py-2 text-xs font-bold text-amber-700 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-500/20"
@@ -362,20 +364,17 @@ export function OnboardingGuideView({
               <Sparkles className="h-3.5 w-3.5" />
               Have an SUG / Association Code? Fast Join →
             </Link>
+            */}
           </div>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {[
               {
-                title: "Students & Exam Candidates",
-                desc: "AI Study Studio, Exam Tracks (JAMB/WAEC/Uni), Games Arcade, E-Library, Results & Fees.",
-                href: "/auth/login?mode=PERSONAL",
-                icon: GraduationCap,
-                accent: "from-indigo-600 to-violet-600",
-              },
-              {
-                title: "Teachers & Lecturers",
-                desc: "Class rosters, AI CBT builder, Gradebook, Live Attendance PINs & Handout Royalties.",
+                // Tertiary (universities/polytechnics) — hidden while we focus on primary & secondary schools
+                // title: "Teachers & Lecturers",
+                // desc: "Class rosters, AI CBT builder, Gradebook, Live Attendance PINs & Handout Royalties.",
+                title: "Teachers",
+                desc: "Class rosters, AI CBT builder, Gradebook, class attendance & lesson notes.",
                 href: "/auth/login?mode=INSTITUTION",
                 icon: UserCheck,
                 accent: "from-sky-500 to-indigo-600",
@@ -393,6 +392,15 @@ export function OnboardingGuideView({
                 href: "/auth/login?mode=PARENT",
                 icon: Users,
                 accent: "from-pink-500 to-rose-600",
+              },
+              {
+                title: "Students & Exam Candidates",
+                // Tertiary (universities/polytechnics) — hidden while we focus on primary & secondary schools
+                // desc: "AI Study Studio, Exam Tracks (JAMB/WAEC/Uni), Games Arcade, E-Library, Results & Fees.",
+                desc: "AI Study Studio, Exam Tracks (BECE/WAEC/NECO/JAMB), Games Arcade, E-Library, Results & Fees.",
+                href: "/auth/login?mode=PERSONAL",
+                icon: GraduationCap,
+                accent: "from-indigo-600 to-violet-600",
               },
             ].map((roleCard) => {
               const Icon = roleCard.icon;
