@@ -555,7 +555,7 @@ export default function SchoolAdminStudentDetailPage() {
                   <h3 className="text-sm font-extrabold">Enrollment & Identity</h3>
                   {[
                     [isTertiary ? "Matriculation No" : "Admission / ID No", record.student.matricOrAdmissionNo],
-                    ["Class / Cohort", `${record.student.className}${record.student.levelCode ? ` (${record.student.levelCode})` : ""}`],
+                    ["Class / Cohort", record.student.className],
                     ["Department", record.student.departmentName || "General"],
                     ...(record.student.unitName ? [[isTertiary ? "Faculty / College" : "School Section", record.student.unitName]] : []),
                     ["Email", displayEmail(record.student.email)],

@@ -34,7 +34,6 @@ export default function SchoolAdminHierarchyPage() {
   const [deptCode, setDeptCode] = useState("");
   const [deptUnitId, setDeptUnitId] = useState("");
   const [className, setClassName] = useState("");
-  const [classLevel, setClassLevel] = useState("");
   const [classDeptId, setClassDeptId] = useState("");
   const [subName, setSubName] = useState("");
   const [subCode, setSubCode] = useState("");
@@ -80,11 +79,9 @@ export default function SchoolAdminHierarchyPage() {
       } else if (modal === "CLASS") {
         await schoolAdminPortalApi.createClass(schoolId, {
           name: className.trim(),
-          levelCode: classLevel.trim() || undefined,
           departmentId: classDeptId || undefined,
         });
         setClassName("");
-        setClassLevel("");
       } else if (modal === "SUBJECT") {
         await schoolAdminPortalApi.createSubject(schoolId, {
           name: subName.trim(),
@@ -248,7 +245,7 @@ export default function SchoolAdminHierarchyPage() {
                 </div>
                 <div className="flex items-center justify-between text-[11px]">
                   <span className="font-mono rounded-lg bg-slate-100 dark:bg-slate-800 px-2 py-0.5">
-                    Code: {c.inviteCode}
+                    Invite code: {c.inviteCode}
                   </span>
                   <span className="text-slate-500">{c._count?.studentProfiles ?? 0} students</span>
                 </div>
@@ -307,8 +304,7 @@ export default function SchoolAdminHierarchyPage() {
           )}
           {modal === "CLASS" && (
             <>
-              <input required value={className} onChange={(e) => setClassName(e.target.value)} placeholder={isTertiary ? "Level Name (e.g. 200 Level)" : "Class Name (e.g. JSS 1A or Primary 4A)"} className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2" />
-              <input value={classLevel} onChange={(e) => setClassLevel(e.target.value)} placeholder={isTertiary ? "Level Code (e.g. 200L)" : "Class Code (e.g. JSS1)"} className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2" />
+              <input required value={className} onChange={(e) => setClassName(e.target.value)} aria-label={isTertiary ? "Level name" : "Class name"} placeholder={isTertiary ? "Level name, e.g. 200 Level" : "Class name, e.g. JSS1A, JSS 1, Primary 4"} className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2" />
               <select value={classDeptId} onChange={(e) => setClassDeptId(e.target.value)} className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2">
                 <option value="">General Curriculum</option>
                 {depts.map((d: any) => <option key={d.id} value={d.id}>{d.name}</option>)}
