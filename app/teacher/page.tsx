@@ -226,7 +226,7 @@ export default function TeacherOverviewPage() {
     {
       href: "/teacher/opportunities",
       moduleKey: "INSTITUTION_VACANCIES",
-      title: "Opportunities & Staff Vacancies",
+      title: "Opportunities",
       desc: "Browse verified grants, fellowships, academic events & staff openings.",
       icon: Award,
       color: "bg-sky-50 text-sky-600 dark:bg-sky-500/15 dark:text-sky-300",

@@ -136,7 +136,7 @@ export default function SchoolFinanceOverviewPage() {
               href="/school-finance/opportunities"
               className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2 text-xs font-bold hover:bg-slate-50"
             >
-              <Compass className="h-3.5 w-3.5 text-emerald-500" /> Opportunities & Events
+              <Compass className="h-3.5 w-3.5 text-emerald-500" /> Opportunities
             </Link>
           </div>
         }

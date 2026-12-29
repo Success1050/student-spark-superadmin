@@ -149,7 +149,7 @@ const TEACHER_NAV: PortalNavItem[] = [
   { section: "School Activity", href: "/teacher/sug-hub", label: "SUG Hub & Elections", shortLabel: "SUG Hub", icon: Shield, instModuleKey: "SUG_GOVERNANCE" },
   { section: "Student Core", href: "/teacher/elibrary", label: "E-Library Course Shelf", shortLabel: "Library", icon: Layers, instModuleKey: "ELIBRARY_MARKETPLACE" },
   { section: "Student Core", href: "/teacher/tournaments", label: "Inter-School Olympiads", shortLabel: "Olympiads", icon: Trophy, instModuleKey: "INTER_SCHOOL_OLYMPIADS" },
-  { section: "Student Core", href: "/teacher/opportunities", label: "Opportunities & Vacancies", shortLabel: "Opps", icon: Award, instModuleKey: "INSTITUTION_VACANCIES" },
+  { section: "Student Core", href: "/teacher/opportunities", label: "Opportunities", shortLabel: "Opps", icon: Award, instModuleKey: "INSTITUTION_VACANCIES" },
   { section: "Student Core", href: "/schools", label: "Schools Directory", shortLabel: "Schools", icon: Building2 },
   { section: "Account & Settings", href: "/teacher/referrals", label: "Refer & Earn", shortLabel: "Refer", icon: Wallet },
   { section: "Account & Settings", href: "/teacher/support", label: "Help & Support", shortLabel: "Help", icon: LifeBuoy },
@@ -181,7 +181,7 @@ const ADMIN_NAV: PortalNavItem[] = [
   { section: "Student Core", href: "/school-admin/elibrary", label: "E-Library & Bookstore", shortLabel: "E-Library", icon: Layers, instModuleKey: "ELIBRARY_MARKETPLACE" },
   { section: "Student Core", href: "/school-admin/arcade", label: "Games Arcade", shortLabel: "Arcade", icon: Gamepad2, instModuleKey: "GAMES_ARCADE" },
   { section: "Student Core", href: "/school-admin/tournaments", label: "Inter-School Olympiads", shortLabel: "Olympiads", icon: Trophy, instModuleKey: "INTER_SCHOOL_OLYMPIADS" },
-  { section: "Student Core", href: "/school-admin/opportunities", label: "Opportunities & Grants", shortLabel: "Opps", icon: Award },
+  { section: "Student Core", href: "/school-admin/opportunities", label: "Opportunities", shortLabel: "Opps", icon: Award },
   { section: "Account & Settings", href: "/school-admin/grading-settings", label: "Grading & Traits Config", shortLabel: "Grading", icon: SlidersHorizontal, instModuleKey: "AUTO_GRADING_REPORT_CARDS" },
   { section: "Account & Settings", href: "/school-admin/settings", label: "School Settings & Secret", shortLabel: "Settings", icon: Settings },
   { section: "Account & Settings", href: "/school-admin/admins", label: "Admins & Access", shortLabel: "Admins", icon: KeyRound },
@@ -197,7 +197,7 @@ const FINANCE_NAV: PortalNavItem[] = [
   { section: "School Activity", href: "/school-finance/structures", label: "Fee Structures", shortLabel: "Fees", icon: CreditCard, instModuleKey: "FEE_COLLECTION" },
   { section: "School Activity", href: "/school-finance/accounts", label: "Bank Accounts & QR Verify", shortLabel: "Accounts", icon: QrCode, instModuleKey: "FEE_COLLECTION" },
   { section: "School Activity", href: "/school-finance/broadcasts", label: "HQ Broadcasts", shortLabel: "Broadcasts", icon: Megaphone },
-  { section: "Student Core", href: "/school-finance/opportunities", label: "Opportunities & Events", shortLabel: "Opportunities", icon: Compass },
+  { section: "Student Core", href: "/school-finance/opportunities", label: "Opportunities", shortLabel: "Opportunities", icon: Compass },
   { section: "Account & Settings", href: "/school-finance/support", label: "Help & Support", shortLabel: "Help", icon: LifeBuoy },
 ];
 
@@ -257,8 +257,8 @@ function getNavForRole(
         isTertiary
           ? ADMIN_NAV
           : ADMIN_NAV.filter(
-              (i) => i.href !== "/school-admin/sug-hub" && i.href !== "/school-admin/sug-continuity",
-            )
+            (i) => i.href !== "/school-admin/sug-hub" && i.href !== "/school-admin/sug-continuity",
+          )
       ).map((i) => {
         if (!isTertiary) {
           if (i.href === "/school-admin/staff") return { ...i, label: "Teachers & Staff" };
@@ -1032,9 +1032,8 @@ export function WebPortalShell({ children }: { children: React.ReactNode }) {
                             }
                             router.push(mapNotificationDeepLink(n, user?.role));
                           }}
-                          className={`w-full py-2.5 text-left hover:bg-slate-50 dark:hover:bg-slate-800/50 rounded-lg px-2 cursor-pointer ${
-                            !n.isRead ? "bg-indigo-50/40 dark:bg-indigo-950/20" : ""
-                          }`}
+                          className={`w-full py-2.5 text-left hover:bg-slate-50 dark:hover:bg-slate-800/50 rounded-lg px-2 cursor-pointer ${!n.isRead ? "bg-indigo-50/40 dark:bg-indigo-950/20" : ""
+                            }`}
                         >
                           <p className={`text-xs ${!n.isRead ? "font-extrabold" : "font-semibold"} text-slate-900 dark:text-white`}>
                             {n.title}
@@ -1078,8 +1077,8 @@ export function WebPortalShell({ children }: { children: React.ReactNode }) {
             if (!activeNavItem || !activeRouteLocked) return null;
             const isCreditEligible = Boolean(
               (!isInstitutional || isPersonalFeature(activeGateKey)) &&
-                activeGateKey &&
-                CREDIT_ELIGIBLE_IND_KEYS.has(activeGateKey),
+              activeGateKey &&
+              CREDIT_ELIGIBLE_IND_KEYS.has(activeGateKey),
             );
             const balance = wallet?.balance ?? 0;
             const autoUseOff = Boolean(wallet && !wallet.autoUse && balance > 0);

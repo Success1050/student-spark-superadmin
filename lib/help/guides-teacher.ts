@@ -402,7 +402,7 @@ export const TEACHER_GUIDES: HelpGuide[] = [
   },
   {
     id: "teacher-opportunities",
-    title: "Opportunities & Vacancies",
+    title: "Opportunities",
     area: "Campus & Community",
     audiences: ["teacher"],
     web: ["/teacher/opportunities"],

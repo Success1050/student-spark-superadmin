@@ -176,7 +176,7 @@ export const FINANCE_GUIDES: HelpGuide[] = [
     why: "HQ notices tell you about important changes. Help lets you report a problem and follow the reply.",
     steps: [
       "Tap HQ Broadcasts on the Finance Desk to read official notices.",
-      "Tap Opportunities & Events to see scholarships, news and events.",
+      "Tap Opportunities to see scholarships, news and events.",
       "To get help, open Help & Support and tap New ticket (web) or Send a ticket (app).",
       "Give it a short title, explain what happened and add screenshots if you can.",
       "Send it, then check My tickets for replies.",
